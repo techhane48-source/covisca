@@ -6,7 +6,7 @@ declare(strict_types=1);
  *
  * Kullanım:
  *   php server/php/import-melontik.php 3 [xlsx-yolu]
- *   php server/php/import-melontik.php live-test-1081168@covisca.com
+ *   php server/php/import-melontik.php ornek@covisca.com
  *
  * Kaynak: melontik → Ürün Ayarları → "Excel Dosyasını İndir" (maliyet + maliyet KDV + desi).
  * Kargo: melontik → Ayarlar → Kargo Ayarları → "Kargo Barem Fiyatları" (desi → ücret, KDV dahil).

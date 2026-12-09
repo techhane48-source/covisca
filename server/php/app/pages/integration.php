@@ -111,7 +111,7 @@ function app_integration_page(PDO $db): void {
         <input type="hidden" name="action" value="save">
         <div class="field">
           <label for="seller_id">Satıcı ID</label>
-          <input class="input" id="seller_id" name="seller_id" value="<?= view_e((string)($row['seller_id'] ?? '')) ?>" placeholder="örn. 1081168" required>
+          <input class="input" id="seller_id" name="seller_id" value="<?= view_e((string)($row['seller_id'] ?? '')) ?>" placeholder="örn. 1234567" required>
         </div>
         <div class="field">
           <label for="api_key">API Key</label>
