@@ -71,10 +71,17 @@ function app_campaign_builder_page(PDO $db): void {
                 if ($n !== null) $prices[(string)$b] = $n;
             }
             $rows = campaign_rows($db, (int)$upload['id']);
+            $headers = json_decode((string)($upload['headers_json'] ?? '[]'), true);
+            $top = json_decode((string)($upload['top_json'] ?? '[]'), true);
+            if (!is_array($headers) || !$headers) {
+                flash_set('bad', 'Dosya başlıkları bulunamadı; Excel’i tekrar yükleyin.');
+                header('Location: ' . $base);
+                exit;
+            }
             if (!is_dir($exportsDir)) @mkdir($exportsDir, 0700, true);
             $name = 'covisca-kampanya-' . $uid . '-' . date('Ymd-His') . '.xlsx';
             $path = $exportsDir . '/' . $name;
-            if (!campaign_export_xlsx($path, (string)$upload['campaign_name'], $rows, $selected, $prices)) {
+            if (!campaign_export_xlsx($path, (string)$upload['campaign_name'], $headers, is_array($top) ? $top : [], (int)$upload['price_col'], $rows, $selected, $prices)) {
                 flash_set('bad', 'Excel oluşturulamadı.');
                 header('Location: ' . $base);
                 exit;
@@ -116,9 +123,9 @@ function app_campaign_builder_page(PDO $db): void {
           <button class="btn" type="submit">Yükle</button>
         </div>
         <p class="muted" style="margin:8px 0 0">
-          Beklenen: <strong>Barkod</strong> · Ürün Adı · Ürün Kodu · Kategori · Marka · Renk · Beden · Stok Kodu ·
-          Mevcut Stok · Mevcut Satış Fiyatı · <strong>İndirim Uygulanmadan Önceki Maksimum Fiyat</strong> ·
-          İndirim Uygulanmadan Önceki Fiyat · ListingId
+          Beklenen: <strong>Barkod</strong> + <strong>Kampanya Maksimum Fiyatı</strong> (varsa Kampanya Fiyatı, Mevcut Satış Fiyatı,
+          Ürün Adı, Kategori, Marka, Stok, ListingId). Trendyol’dan: <strong>Kampanyalar → Ürün Ekle → Excel ile Toplu Ekle → Excel Oluştur</strong>.
+          “İndirim Uygulanmadan Önceki Maksimum Fiyat” içeren çoklu kampanya dosyası bu ekrana uygun değildir.
         </p>
       </form>
     </div>

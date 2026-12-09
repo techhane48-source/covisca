@@ -69,6 +69,21 @@ function campaign_parse(array $rows): array {
 
     $map = [];
     foreach ((array)$rows[$headerIdx] as $j => $h) $map[campaign_norm((string)$h)] = $j;
+
+    // Melontik'in kabul ettiği format: "Kampanya Maksimum Fiyatı" sütunu şart.
+    // (Senin gönderdiğin "İndirim Uygulanmadan Önceki Maksimum Fiyat" dosyası melontik tarafından reddediliyor.)
+    $cMax = null;
+    foreach ($map as $h => $j) {
+        if (str_contains($h, 'kampanya maksimum fiyati')) { $cMax = $j; break; }
+    }
+    if ($cMax === null) {
+        return [
+            'campaign_name' => $campaignName,
+            'rows' => [],
+            'errors' => ['Bu dosya kampanya Excel’i değil: "Kampanya Maksimum Fiyatı" sütunu yok. Trendyol’dan Kampanyalar → Ürün Ekle → Excel ile Toplu Ekle → Excel Oluştur dosyasını indir.'],
+        ];
+    }
+
     $col = static function (array $needles) use ($map): ?int {
         foreach ($needles as $n) if (isset($map[$n])) return $map[$n];
         foreach ($needles as $n) {
@@ -78,28 +93,25 @@ function campaign_parse(array $rows): array {
     };
     $cBarcode = $col(['barkod']);
     $cTitle = $col(['urun adi']);
-    $cCode = $col(['urun kodu']);
+    $cCode = $col(['urun kodu', 'model kodu']);
     $cCategory = $col(['kategori']);
     $cBrand = $col(['marka']);
     $cColor = $col(['renk']);
     $cSize = $col(['beden']);
     $cStockCode = $col(['stok kodu']);
-    $cStock = $col(['mevcut stok']);
-    $cCurrent = $col(['mevcut satis fiyati']);
-    // Maksimum önce denenir; "maksimum" içermeyen sütun satıcı fiyatıdır.
-    $cMax = null; $cSeller = null;
-    foreach ($map as $h => $j) {
-        if (str_contains($h, 'maksimum fiyat')) { $cMax = $j; break; }
-    }
-    if ($cMax === null) $cMax = $col(['kampanya maksimum fiyati', 'indirim maksimum fiyati', 'maksimum fiyat']);
-    foreach ($map as $h => $j) {
-        if (str_contains($h, 'onceki fiyat') && !str_contains($h, 'maksimum')) { $cSeller = $j; break; }
-    }
-    if ($cSeller === null) $cSeller = $col(['kampanya fiyati']);
+    $cStock = $col(['mevcut stok', 'stok']);
+    $cCurrent = $col(['mevcut satis fiyati', 'guncel satis fiyati', 'trendyol satis fiyati']);
+    $cSeller = $col(['kampanya fiyati']);
     $cListing = $col(['listingid', 'listing id']);
 
-    if ($cBarcode === null || $cMax === null) {
-        return ['campaign_name' => $campaignName, 'rows' => [], 'errors' => ['Barkod veya maksimum fiyat sütunu bulunamadı.']];
+    $headers = array_map(static fn($v) => (string)$v, (array)$rows[$headerIdx]);
+    $top = $headerIdx > 0
+        ? array_map(static fn($v) => (string)$v, array_pad((array)$rows[$headerIdx - 1], count($headers), ''))
+        : array_fill(0, count($headers), '');
+    $top = array_slice($top, 0, count($headers));
+    $priceCol = $cSeller ?? $cMax;
+    if ($cBarcode === null) {
+        return ['campaign_name' => $campaignName, 'rows' => [], 'errors' => ['Barkod sütunu bulunamadı.']];
     }
 
     $rowNo = 0;
@@ -125,9 +137,10 @@ function campaign_parse(array $rows): array {
             'max_price' => $max,
             'seller_price' => $cSeller !== null ? campaign_num((string)($r[$cSeller] ?? '')) : $max,
             'listing_id' => $cListing !== null ? trim((string)($r[$cListing] ?? '')) : '',
+            'raw' => array_map(static fn($v) => (string)$v, array_pad((array)$r, count($headers), '')),
         ];
     }
-    return ['campaign_name' => $campaignName, 'rows' => $out, 'errors' => $errors];
+    return ['campaign_name' => $campaignName, 'headers' => $headers, 'top' => $top, 'price_col' => $priceCol, 'rows' => $out, 'errors' => $errors];
 }
 
 /** @return array{ok:bool, upload_id?:int, rows?:int, error?:string} */
@@ -144,15 +157,21 @@ function campaign_import(PDO $db, int $userId, array $parsed, string $fileName =
     if ($own) $db->beginTransaction();
     try {
         $db->prepare("UPDATE promo_uploads SET is_active = 0 WHERE user_id = ? AND file_type = 'campaign'")->execute([$userId]);
-        $ins = $db->prepare("INSERT INTO promo_uploads (user_id, marketplace, file_type, period_start, period_end, file_name, campaign_name, row_count, error_count, is_active)
-            VALUES (?, ?, 'campaign', NULL, NULL, ?, ?, ?, ?, 1)");
-        $ins->execute([$userId, $marketplace, $fileName, $name, count($rows), count((array)($parsed['errors'] ?? []))]);
+        $ins = $db->prepare("INSERT INTO promo_uploads (user_id, marketplace, file_type, period_start, period_end, file_name, campaign_name, headers_json, top_json, price_col, row_count, error_count, is_active)
+            VALUES (?, ?, 'campaign', NULL, NULL, ?, ?, ?, ?, ?, ?, ?, 1)");
+        $ins->execute([
+            $userId, $marketplace, $fileName, $name,
+            json_encode(array_values((array)($parsed['headers'] ?? [])), JSON_UNESCAPED_UNICODE),
+            json_encode(array_values((array)($parsed['top'] ?? [])), JSON_UNESCAPED_UNICODE),
+            (int)($parsed['price_col'] ?? 0),
+            count($rows), count((array)($parsed['errors'] ?? [])),
+        ]);
         $uploadId = (int)$db->lastInsertId();
 
         $rowIns = $db->prepare('INSERT INTO promo_campaign
             (upload_id, user_id, row_no, barcode, title, product_code, category, brand, color, size, stock_code,
-             stock, current_price, max_price, seller_price, listing_id, cost, kdv, cost_vat, desi, commission_rate, profit, margin)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+             stock, current_price, max_price, seller_price, listing_id, cost, kdv, cost_vat, desi, commission_rate, profit, margin, raw_json)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
         foreach ($rows as $r) {
             $p = $products[(string)$r['barcode']] ?? null;
             $profit = null; $margin = null; $rate = null; $cost = null; $kdv = null; $cvat = null; $desi = null;
@@ -178,6 +197,7 @@ function campaign_import(PDO $db, int $userId, array $parsed, string $fileName =
                 (string)$r['category'], (string)$r['brand'], (string)$r['color'], (string)$r['size'], (string)$r['stock_code'],
                 $r['stock'], $r['current_price'], $r['max_price'], $r['seller_price'], (string)$r['listing_id'],
                 $cost, $kdv, $cvat, $desi, $rate, $profit, $margin,
+                json_encode(array_values((array)($r['raw'] ?? [])), JSON_UNESCAPED_UNICODE),
             ]);
         }
         if ($own) $db->commit();
@@ -202,32 +222,44 @@ function campaign_rows(PDO $db, int $uploadId): array {
 }
 
 /**
- * Trendyol'a yüklenecek dosyayı üretir: seçilenlerde "İndirim Uygulanmadan Önceki Fiyat" dolar.
+ * Trendyol'a yüklenecek dosyayı üretir: yüklenen dosyanın başlık/üst satırı ve sütunları korunur;
+ * seçilenlerde fiyat sütunu doldurulur, seçilmeyenlerde boş bırakılır.
+ * @param array<int,string> $headers
+ * @param array<int,string> $top
  * @param array<string,bool> $selected barcode => true
  * @param array<string,float> $prices barcode => satıcı fiyatı
  */
-function campaign_export_xlsx(string $path, string $campaignName, array $rows, array $selected, array $prices): bool {
-    $out = [];
-    $top = array_fill(0, 13, '');
-    $top[10] = $campaignName;
-    $top[11] = $campaignName;
-    $out[] = $top;
-    $out[] = ['Barkod', 'Ürün Adı', 'Ürün Kodu', 'Kategori', 'Marka', 'Renk', 'Beden', 'Stok Kodu',
-        'Mevcut Stok', 'Mevcut Satış Fiyatı', 'İndirim Uygulanmadan Önceki Maksimum Fiyat',
-        'İndirim Uygulanmadan Önceki Fiyat', 'ListingId'];
+function campaign_export_xlsx(string $path, string $campaignName, array $headers, array $top, int $priceCol, array $rows, array $selected, array $prices): bool {
+    $n = count($headers);
+    $priceCol = max(0, min($n - 1, $priceCol));
+    $numericCols = [];
+    foreach ($headers as $i => $h) {
+        $hn = campaign_norm($h);
+        if (str_contains($hn, 'stok') || str_contains($hn, 'fiyat')) $numericCols[$i] = true;
+    }
+
+    $topRow = array_pad(array_slice(array_values($top), 0, $n), $n, '');
+    if (trim((string)($topRow[$priceCol] ?? '')) === '') $topRow[$priceCol] = $campaignName;
+    $out = [$topRow, array_values($headers)];
+
     foreach ($rows as $r) {
+        $raw = json_decode((string)($r['raw_json'] ?? '[]'), true);
+        if (!is_array($raw)) $raw = [];
+        $raw = array_pad(array_slice(array_values($raw), 0, $n), $n, '');
         $bc = (string)$r['barcode'];
         $sell = null;
         if (isset($selected[$bc])) {
             $sell = $prices[$bc] ?? ($r['seller_price'] !== null ? (float)$r['seller_price'] : (float)$r['max_price']);
             if ($sell > (float)$r['max_price'] + 0.001) $sell = (float)$r['max_price'];
         }
-        $out[] = [
-            $bc, (string)$r['title'], (string)$r['product_code'], (string)$r['category'], (string)$r['brand'],
-            (string)$r['color'], (string)$r['size'], (string)$r['stock_code'],
-            $r['stock'] !== null ? (float)$r['stock'] : '', $r['current_price'] !== null ? (float)$r['current_price'] : '',
-            (float)$r['max_price'], $sell !== null ? $sell : '', (string)$r['listing_id'],
-        ];
+        $raw[$priceCol] = $sell !== null ? $sell : '';
+        foreach ($raw as $i => $v) {
+            if (isset($numericCols[$i]) && $v !== '' && $v !== null) {
+                $num = campaign_num((string)$v);
+                if ($num !== null) $raw[$i] = $num;
+            }
+        }
+        $out[] = $raw;
     }
     return xlsx_write($path, $out, 'Kampanya');
 }
