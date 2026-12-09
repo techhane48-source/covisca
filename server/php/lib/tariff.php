@@ -507,9 +507,11 @@ function tariff_export_rows(PDO $db, int $uploadId): array {
             $r['shown_price'] !== null ? (float)$r['shown_price'] : ($r['p1_end'] !== null ? (float)$r['p1_end'] : null),
             $r['plus_price'] !== null ? (float)$r['plus_price'] : null,
             (string)($r['promotions'] ?? ''),
-            $selected ? (float)$r['selected_price'] : null,
+            // Seçim yapılmayan ürünler MEVCUT fiyatıyla yazılır (Trendyol'da değişiklik olmaz,
+            // boş hücre nedeniyle yükleme hatası çıkmaz). Seçilenlerde bandın fiyatı yazılır.
+            $selected ? (float)$r['selected_price'] : ($r['p1_end'] !== null ? (float)$r['p1_end'] : null),
             0,
-            $selected ? '7 Günlük Fiyat' : '',
+            $selected ? '7 Günlük Fiyat' : 'Mevcut Fiyat',
             (string)($r['external_id'] ?? ''),
             (string)($r['tariff_group'] ?? ''),
         ];

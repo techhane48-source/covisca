@@ -113,7 +113,8 @@ $row1 = $exp[1];
 check('seçili satır fiyatı (band 2 üst sınır)', calc_format((float)$row1[25]), '633,99');
 check('tarife seçimi', (string)$row1[27], '7 Günlük Fiyat');
 $row2 = $exp[2];
-check('seçili olmayan satır boş', $row2[25] === null ? '1' : '0', '1');
+check('seçili olmayan satır mevcut fiyatla dolu', $row2[25] !== null && (float)$row2[25] === (float)$row2[21] ? '1' : '0', '1');
+check('seçili olmayan satır etiketi', (string)$row2[27], 'Mevcut Fiyat');
 
 // Tek varyant seçimi: aynı ürünün bir varyantını 4. banda al → diğerleri değişmez
 tariff_set_variant_selection($db, $uplId, 'p-1b', 4);
