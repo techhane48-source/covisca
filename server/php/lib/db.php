@@ -350,6 +350,9 @@ function covisca_migrate(PDO $db): void {
         'headers_json' => 'TEXT',
         'top_json' => 'TEXT',
         'price_col' => 'INTEGER',
+        'promo_type' => 'TEXT',
+        'promo_condition' => 'REAL',
+        'promo_reward' => 'REAL',
     ] as $col => $type) {
         if (!in_array($col, $promoCols, true)) $db->exec("ALTER TABLE promo_uploads ADD COLUMN {$col} {$type}");
     }
@@ -379,6 +382,7 @@ function covisca_migrate(PDO $db): void {
         commission_rate REAL,
         profit REAL,
         margin REAL,
+        calc_price REAL,
         raw_json TEXT,
         UNIQUE(upload_id, row_no)
     )");
@@ -386,6 +390,9 @@ function covisca_migrate(PDO $db): void {
     $campCols = array_column($db->query('PRAGMA table_info(promo_campaign)')->fetchAll(PDO::FETCH_ASSOC), 'name');
     if (!in_array('raw_json', $campCols, true)) {
         $db->exec('ALTER TABLE promo_campaign ADD COLUMN raw_json TEXT');
+    }
+    if (!in_array('calc_price', $campCols, true)) {
+        $db->exec('ALTER TABLE promo_campaign ADD COLUMN calc_price REAL');
     }
 
     if ($db->query("SELECT name FROM sqlite_master WHERE type='table' AND name='promo_flash'")->fetchColumn()) {

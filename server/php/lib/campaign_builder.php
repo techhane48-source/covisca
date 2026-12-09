@@ -74,13 +74,13 @@ function campaign_parse(array $rows): array {
     // (Senin gönderdiğin "İndirim Uygulanmadan Önceki Maksimum Fiyat" dosyası melontik tarafından reddediliyor.)
     $cMax = null;
     foreach ($map as $h => $j) {
-        if (str_contains($h, 'kampanya maksimum fiyati')) { $cMax = $j; break; }
+        if (str_contains($h, 'kampanya maksimum fiyati') || str_contains($h, 'maksimum girebilecegin fiyat')) { $cMax = $j; break; }
     }
     if ($cMax === null) {
         return [
             'campaign_name' => $campaignName,
             'rows' => [],
-            'errors' => ['Bu dosya kampanya Excel’i değil: "Kampanya Maksimum Fiyatı" sütunu yok. Trendyol’dan Kampanyalar → Ürün Ekle → Excel ile Toplu Ekle → Excel Oluştur dosyasını indir.'],
+            'errors' => ['Bu dosya kampanya Excel’i değil: "Kampanya Maksimum Fiyatı" veya "Maksimum Girebileceğin Fiyat" sütunu yok. Trendyol’dan Kampanyalar → Ürün Ekle → Excel ile Toplu Ekle → Excel Oluştur dosyasını indir.'],
         ];
     }
 
@@ -101,7 +101,7 @@ function campaign_parse(array $rows): array {
     $cStockCode = $col(['stok kodu']);
     $cStock = $col(['mevcut stok', 'stok']);
     $cCurrent = $col(['mevcut satis fiyati', 'guncel satis fiyati', 'trendyol satis fiyati']);
-    $cSeller = $col(['kampanya fiyati']);
+    $cSeller = $col(['kampanya indirimi oncesi fiyat', 'kampanya fiyati']);
     $cListing = $col(['listingid', 'listing id']);
 
     $headers = array_map(static fn($v) => (string)$v, (array)$rows[$headerIdx]);
@@ -143,12 +143,56 @@ function campaign_parse(array $rows): array {
     return ['campaign_name' => $campaignName, 'headers' => $headers, 'top' => $top, 'price_col' => $priceCol, 'rows' => $out, 'errors' => $errors];
 }
 
+/** Kampanya indirimi uygulanmış hesaplama fiyatı. */
+function campaign_effective_price(float $price, string $type, float $condition, float $reward): float {
+    if ($reward <= 0) return $price;
+    switch ($type) {
+        case 'fixed_cart_discount':
+            return $condition > 0 && $price >= $condition ? max(0.0, $price - $reward) : $price;
+        case 'percentage_cart_discount':
+            return $condition > 0 && $price >= $condition ? max(0.0, $price * (1 - $reward / 100)) : $price;
+        case 'fixed_item_discount':
+            return max(0.0, $price - $reward);
+        case 'percentage_item_discount':
+            return max(0.0, $price * (1 - $reward / 100));
+        default:
+            return $price;
+    }
+}
+
+/** Dosya/kampanya adından indirim parametrelerini tahmin eder. */
+function campaign_guess_params(string $name): array {
+    $n = campaign_norm($name);
+    $cond = 0.0; $reward = 0.0;
+    if (preg_match('/(\d+(?:[.,]\d+)?)\s*tl\s*uzerine\s*(\d+(?:[.,]\d+)?)\s*tl/', $n, $m)) {
+        $cond = (float)str_replace(',', '.', $m[1]);
+        $reward = (float)str_replace(',', '.', $m[2]);
+        return ['type' => 'fixed_cart_discount', 'condition' => $cond, 'reward' => $reward];
+    }
+    if (preg_match('/(\d+(?:[.,]\d+)?)\s*tl\s*uzerine\s*%\s*(\d+(?:[.,]\d+)?)/', $n, $m)) {
+        $cond = (float)str_replace(',', '.', $m[1]);
+        $reward = (float)str_replace(',', '.', $m[2]);
+        return ['type' => 'percentage_cart_discount', 'condition' => $cond, 'reward' => $reward];
+    }
+    if (preg_match('/%\s*(\d+(?:[.,]\d+)?)/', $n, $m)) {
+        return ['type' => 'percentage_item_discount', 'condition' => 0.0, 'reward' => (float)str_replace(',', '.', $m[1])];
+    }
+    return ['type' => 'fixed_cart_discount', 'condition' => 0.0, 'reward' => 0.0];
+}
+
 /** @return array{ok:bool, upload_id?:int, rows?:int, error?:string} */
-function campaign_import(PDO $db, int $userId, array $parsed, string $fileName = '', string $marketplace = 'trendyol'): array {
+function campaign_import(PDO $db, int $userId, array $parsed, string $fileName = '', string $marketplace = 'trendyol', array $promo = []): array {
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
     $rows = $parsed['rows'] ?? [];
     if (!$rows) return ['ok' => false, 'error' => 'Anlaşılır ürün satırı bulunamadı.'];
     $name = (string)($parsed['campaign_name'] ?? '');
+    if ($name === '' && $fileName !== '') $name = pathinfo($fileName, PATHINFO_FILENAME);
+    $promoType = (string)($promo['type'] ?? 'fixed_cart_discount');
+    if (!in_array($promoType, ['fixed_cart_discount', 'percentage_cart_discount', 'fixed_item_discount', 'percentage_item_discount'], true)) {
+        $promoType = 'fixed_cart_discount';
+    }
+    $condition = max(0.0, (float)($promo['condition'] ?? 0));
+    $reward = max(0.0, (float)($promo['reward'] ?? 0));
     $settings = settings_get($db, $userId);
     $rates = cargo_rates_load($db, $userId, $marketplace);
     $products = products_by_barcode($db, $userId, $marketplace);
@@ -157,32 +201,34 @@ function campaign_import(PDO $db, int $userId, array $parsed, string $fileName =
     if ($own) $db->beginTransaction();
     try {
         $db->prepare("UPDATE promo_uploads SET is_active = 0 WHERE user_id = ? AND file_type = 'campaign'")->execute([$userId]);
-        $ins = $db->prepare("INSERT INTO promo_uploads (user_id, marketplace, file_type, period_start, period_end, file_name, campaign_name, headers_json, top_json, price_col, row_count, error_count, is_active)
-            VALUES (?, ?, 'campaign', NULL, NULL, ?, ?, ?, ?, ?, ?, ?, 1)");
+        $ins = $db->prepare("INSERT INTO promo_uploads (user_id, marketplace, file_type, period_start, period_end, file_name, campaign_name, headers_json, top_json, price_col, promo_type, promo_condition, promo_reward, row_count, error_count, is_active)
+            VALUES (?, ?, 'campaign', NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)");
         $ins->execute([
             $userId, $marketplace, $fileName, $name,
             json_encode(array_values((array)($parsed['headers'] ?? [])), JSON_UNESCAPED_UNICODE),
             json_encode(array_values((array)($parsed['top'] ?? [])), JSON_UNESCAPED_UNICODE),
             (int)($parsed['price_col'] ?? 0),
+            $promoType, $condition, $reward,
             count($rows), count((array)($parsed['errors'] ?? [])),
         ]);
         $uploadId = (int)$db->lastInsertId();
 
         $rowIns = $db->prepare('INSERT INTO promo_campaign
             (upload_id, user_id, row_no, barcode, title, product_code, category, brand, color, size, stock_code,
-             stock, current_price, max_price, seller_price, listing_id, cost, kdv, cost_vat, desi, commission_rate, profit, margin, raw_json)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+             stock, current_price, max_price, seller_price, listing_id, cost, kdv, cost_vat, desi, commission_rate, profit, margin, calc_price, raw_json)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
         foreach ($rows as $r) {
+            $calcPrice = campaign_effective_price((float)$r['max_price'], $promoType, $condition, $reward);
             $p = $products[(string)$r['barcode']] ?? null;
             $profit = null; $margin = null; $rate = null; $cost = null; $kdv = null; $cvat = null; $desi = null;
             if ($p !== null) {
                 $cost = $p['cost']; $kdv = $p['vat_rate']; $cvat = $p['cost_vat_rate']; $desi = $p['desi'];
                 $rate = $p['commission_rate'];
-                $hit = tariff_lookup($db, $userId, $marketplace, (string)$r['barcode'], (float)$r['max_price']);
+                $hit = tariff_lookup($db, $userId, $marketplace, (string)$r['barcode'], $calcPrice);
                 if ($hit !== null) $rate = (float)$hit['rate'];
                 if ($cost !== null && $rate !== null) {
                     $prod = [
-                        'price' => (float)$r['max_price'], 'cost' => (float)$cost, 'commission_rate' => (float)$rate,
+                        'price' => $calcPrice, 'cost' => (float)$cost, 'commission_rate' => (float)$rate,
                         'kdv' => $kdv, 'cost_vat' => $cvat, 'desi' => $desi,
                         'delivery_type' => $p['delivery_type'] ?? 'standart',
                         'extra_expense' => $p['extra_expense'] ?? 0,
@@ -196,7 +242,7 @@ function campaign_import(PDO $db, int $userId, array $parsed, string $fileName =
                 $uploadId, $userId, (int)$r['row_no'], (string)$r['barcode'], (string)$r['title'], (string)$r['product_code'],
                 (string)$r['category'], (string)$r['brand'], (string)$r['color'], (string)$r['size'], (string)$r['stock_code'],
                 $r['stock'], $r['current_price'], $r['max_price'], $r['seller_price'], (string)$r['listing_id'],
-                $cost, $kdv, $cvat, $desi, $rate, $profit, $margin,
+                $cost, $kdv, $cvat, $desi, $rate, $profit, $margin, $calcPrice,
                 json_encode(array_values((array)($r['raw'] ?? [])), JSON_UNESCAPED_UNICODE),
             ]);
         }
@@ -239,8 +285,12 @@ function campaign_export_xlsx(string $path, string $campaignName, array $headers
     }
 
     $topRow = array_pad(array_slice(array_values($top), 0, $n), $n, '');
-    if (trim((string)($topRow[$priceCol] ?? '')) === '') $topRow[$priceCol] = $campaignName;
-    $out = [$topRow, array_values($headers)];
+    $hasTop = false;
+    foreach ($topRow as $v) if (trim((string)$v) !== '') { $hasTop = true; break; }
+    if ($hasTop && trim((string)($topRow[$priceCol] ?? '')) === '') $topRow[$priceCol] = $campaignName;
+    $out = [];
+    if ($hasTop) $out[] = $topRow;
+    $out[] = array_values($headers);
 
     foreach ($rows as $r) {
         $raw = json_decode((string)($r['raw_json'] ?? '[]'), true);

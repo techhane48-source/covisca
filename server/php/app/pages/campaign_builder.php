@@ -41,7 +41,19 @@ function app_campaign_builder_page(PDO $db): void {
                 if (!$parsed['rows']) {
                     flash_set('bad', $parsed['errors'] ? implode(' · ', array_slice($parsed['errors'], 0, 3)) : 'Satır bulunamadı.');
                 } else {
-                    $res = campaign_import($db, $uid, $parsed, (string)($file['name'] ?? 'kampanya.xlsx'));
+                    $fname = (string)($file['name'] ?? 'kampanya.xlsx');
+                    $promoType = (string)($_POST['promo_type'] ?? 'fixed_cart_discount');
+                    $condition = (float)str_replace(',', '.', (string)($_POST['condition'] ?? '0'));
+                    $reward = (float)str_replace(',', '.', (string)($_POST['reward'] ?? '0'));
+                    if ($reward <= 0) {
+                        $guess = campaign_guess_params($fname);
+                        $promoType = $guess['type'];
+                        $condition = $guess['condition'];
+                        $reward = $guess['reward'];
+                    }
+                    $res = campaign_import($db, $uid, $parsed, $fname, 'trendyol', [
+                        'type' => $promoType, 'condition' => $condition, 'reward' => $reward,
+                    ]);
                     flash_set(!empty($res['ok']) ? 'ok' : 'bad', !empty($res['ok'])
                         ? $res['rows'] . ' ürün yüklendi' . ($parsed['campaign_name'] !== '' ? ' · ' . $parsed['campaign_name'] : '')
                         : (string)($res['error'] ?? 'Dosya okunamadı.'));
@@ -102,6 +114,16 @@ function app_campaign_builder_page(PDO $db): void {
         if ($r['profit'] === null) { $missing++; continue; }
         $totalProfit += (float)$r['profit']; $withProfit++;
     }
+    $promoLabels = [
+        'fixed_cart_discount' => 'Tutar üzerinden · TL indirim',
+        'percentage_cart_discount' => 'Tutar üzerinden · % indirim',
+        'fixed_item_discount' => 'Ürün başına · TL indirim',
+        'percentage_item_discount' => 'Ürün başına · % indirim',
+    ];
+    $promoType = (string)($upload['promo_type'] ?? '');
+    $promoCond = (float)($upload['promo_condition'] ?? 0);
+    $promoRew = (float)($upload['promo_reward'] ?? 0);
+    $promoLabel = $promoLabels[$promoType] ?? $promoType;
 
     $email = app_user_email($db, $uid);
     app_layout_start('Kendi Kampanyanı Oluştur', $base, ['email' => $email]);
@@ -117,15 +139,32 @@ function app_campaign_builder_page(PDO $db): void {
         <input type="hidden" name="action" value="upload">
         <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
           <div class="field" style="margin:0;min-width:360px;flex:1">
-            <label for="file">Trendyol kampanya Excel (çoklu kampanya)</label>
+            <label for="file">Trendyol kampanya Excel</label>
             <input class="input" id="file" type="file" name="file" accept=".xlsx" required>
+          </div>
+          <div class="field" style="margin:0">
+            <label for="promo_type">İndirim türü</label>
+            <select class="input" id="promo_type" name="promo_type">
+              <option value="fixed_cart_discount">Tutar üzerinden · TL indirim</option>
+              <option value="percentage_cart_discount">Tutar üzerinden · % indirim</option>
+              <option value="fixed_item_discount">Ürün başına · TL indirim</option>
+              <option value="percentage_item_discount">Ürün başına · % indirim</option>
+            </select>
+          </div>
+          <div class="field" style="margin:0;width:150px">
+            <label for="condition">Min sepet (₺)</label>
+            <input class="input" id="condition" name="condition" inputmode="decimal" placeholder="örn. 1000">
+          </div>
+          <div class="field" style="margin:0;width:150px">
+            <label for="reward">İndirim</label>
+            <input class="input" id="reward" name="reward" inputmode="decimal" placeholder="örn. 100">
           </div>
           <button class="btn" type="submit">Yükle</button>
         </div>
         <p class="muted" style="margin:8px 0 0">
-          Beklenen: <strong>Barkod</strong> + <strong>Kampanya Maksimum Fiyatı</strong> (varsa Kampanya Fiyatı, Mevcut Satış Fiyatı,
-          Ürün Adı, Kategori, Marka, Stok, ListingId). Trendyol’dan: <strong>Kampanyalar → Ürün Ekle → Excel ile Toplu Ekle → Excel Oluştur</strong>.
-          “İndirim Uygulanmadan Önceki Maksimum Fiyat” içeren çoklu kampanya dosyası bu ekrana uygun değildir.
+          Beklenen: <strong>Barkod</strong> + <strong>Maksimum Girebileceğin Fiyat</strong> (veya Kampanya Maksimum Fiyatı) ve
+          <strong>Kampanya İndirimi Öncesi Fiyat</strong>. Trendyol’dan: <strong>Kampanyalar → Ürün Ekle → Excel ile Toplu Ekle → Excel Oluştur</strong>.
+          İndirim türü/sepet/indirim boş bırakılırsa dosya adından okunur (örn. “1000 TL Üzerine 100 TL”).
         </p>
       </form>
     </div>
@@ -134,8 +173,16 @@ function app_campaign_builder_page(PDO $db): void {
       <div class="kpi-grid" style="margin-bottom:14px">
         <div class="kpi"><div class="kpi-label">Ürün</div><div class="kpi-value"><?= count($rows) ?></div><div class="kpi-foot"><?= (int)$upload['row_count'] ?> satır</div></div>
         <div class="kpi"><div class="kpi-label">Kâr hesaplanan</div><div class="kpi-value"><?= $withProfit ?></div><div class="kpi-foot"><?= $missing ?> üründe maliyet/komisyon eksik</div></div>
-        <div class="kpi"><div class="kpi-label">Toplam kâr (maks. fiyatta)</div><div class="kpi-value"><?= view_money($totalProfit) ?></div><div class="kpi-foot">seçim öncesi tahmin</div></div>
+        <div class="kpi"><div class="kpi-label">Toplam kâr (indirim sonrası)</div><div class="kpi-value"><?= view_money($totalProfit) ?></div><div class="kpi-foot">seçim öncesi tahmin</div></div>
       </div>
+      <?php if ($upload): ?>
+        <p class="muted" style="margin:-6px 0 12px">
+          Kampanya: <strong><?= view_e($promoLabel) ?></strong>
+          <?php if ($promoCond > 0): ?> · min sepet <strong><?= view_money($promoCond) ?></strong><?php endif; ?>
+          <?php if ($promoRew > 0): ?> · indirim <strong><?= $promoType === 'percentage_cart_discount' || $promoType === 'percentage_item_discount' ? view_pct($promoRew) : view_money($promoRew) ?></strong><?php endif; ?>
+          · kâr, kampanya indirimi uygulanmış fiyata göre hesaplanır.
+        </p>
+      <?php endif; ?>
 
       <div class="mcard">
         <div class="mcard-head" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">
@@ -162,7 +209,7 @@ function app_campaign_builder_page(PDO $db): void {
               <tr>
                 <th></th><th>Ürün</th><th>Kategori</th><th class="num">Stok</th>
                 <th class="num">Mevcut Fiyat</th><th class="num">Maks. Fiyat</th><th class="num">Kampanya Fiyatı</th>
-                <th class="num">Kâr</th><th class="num">Marj</th>
+                <th class="num">Kâr (indirim sonrası)</th><th class="num">Marj</th>
               </tr>
             </thead>
             <tbody>
