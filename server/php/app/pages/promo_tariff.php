@@ -200,6 +200,13 @@ function app_promo_tariff_page(PDO $db): void {
         }
 
         if ($action === 'export') {
+            // Trendyol'a yüklenecek dosyada "YENİ TSF (FİYAT GÜNCELLE)" boş kalmamalı:
+            // önce her ürün için bir komisyon bandı seçilmelidir.
+            if (tariff_selected_count($db, $uploadId) === 0) {
+                flash_set('warn', 'Önce ürün satırlarındaki komisyon aralıklarından birine tıkla (seçim yap), sonra Excel indir. Seçim olmadan indirilen dosyada yeni fiyat boş kalır.');
+                header('Location: ' . $backTo());
+                exit;
+            }
             $rows = tariff_export_rows($db, $uploadId);
             if (count($rows) <= 1) {
                 flash_set('bad', 'Dışa aktarılacak satır yok.');
