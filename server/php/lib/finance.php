@@ -130,12 +130,27 @@ function sync_finance_items(PDO $db, int $userId, string $marketplace, array $cr
     return ['items' => count($rows), 'stored' => $count];
 }
 
+/** Rapor dönemi İstanbul saatidir; finance_items.transaction_date UTC saklanır. */
+function finance_utc_bounds(string $from, string $to): array {
+    $tz = new DateTimeZone('Europe/Istanbul');
+    $utc = new DateTimeZone('UTC');
+    try {
+        $f = new DateTimeImmutable($from, $tz);
+        $t = new DateTimeImmutable($to, $tz);
+    } catch (Throwable $e) {
+        return [$from, $to];
+    }
+    return [$f->setTimezone($utc)->format('Y-m-d H:i:s'), $t->setTimezone($utc)->format('Y-m-d H:i:s')];
+}
+
 /**
- * Dönem finans özeti (reklam/ceza/diğer). Dönem: [from, to) — 'Y-m-d H:i:s'.
+ * Dönem finans özeti (reklam/ceza/diğer). Dönem: [from, to) — 'Y-m-d H:i:s' (İstanbul).
+ * finance_items.transaction_date UTC saklanır; sınırlar UTC'ye çevrilir.
  * @return array{ads:float, penalty:float, other:float, extra:float, credits:float, by_type:array}
  */
 function finance_period_summary(PDO $db, int $userId, string $marketplace, string $from, string $to): array {
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
+    [$fromUtc, $toUtc] = finance_utc_bounds($from, $to);
     $st = $db->prepare(
         "SELECT bucket, COALESCE(SUM(debt),0) d, COALESCE(SUM(credit),0) c, COUNT(*) n
          FROM finance_items
@@ -143,7 +158,7 @@ function finance_period_summary(PDO $db, int $userId, string $marketplace, strin
            AND bucket IS NOT NULL
          GROUP BY bucket"
     );
-    $st->execute([$userId, $marketplace, $from, $to]);
+    $st->execute([$userId, $marketplace, $fromUtc, $toUtc]);
     $sum = ['ads' => 0.0, 'penalty' => 0.0, 'other' => 0.0];
     $credits = 0.0;
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {

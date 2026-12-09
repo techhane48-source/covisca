@@ -14,6 +14,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/lib/crypto.php';
 require_once __DIR__ . '/lib/db.php';
 require_once __DIR__ . '/lib/settings.php';
+require_once __DIR__ . '/lib/finance.php';
 require_once __DIR__ . '/lib/mailer.php';
 
 date_default_timezone_set('Europe/Istanbul');
@@ -62,7 +63,8 @@ foreach ($users as $u) {
 
     $q = $db->prepare("SELECT COALESCE(SUM(debt),0) d FROM finance_items
         WHERE user_id = ? AND bucket = 'ads' AND transaction_date >= ? AND transaction_date < ?");
-    $q->execute([$uid, $from, $to]);
+    [$finFrom, $finTo] = finance_utc_bounds($from, $to);
+    $q->execute([$uid, $finFrom, $finTo]);
     $ads = (float)$q->fetchColumn();
 
     $profit = (float)$o['profit'];

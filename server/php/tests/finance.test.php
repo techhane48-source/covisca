@@ -83,6 +83,16 @@ function check(string $label, string $actual, string $expected): void {
     check('dönem sipariş kârı', calc_format($pp['orders']['profit']), calc_format($orderProfit));
     check('gerçek net = işlem neti - 150', calc_format($pp['real_profit']), calc_format($orderProfit - 150));
     check('dönem dışı reklam düşülmedi', calc_format($pp['extra']), '150,00');
+
+    // Saat dilimi: finans UTC saklanır, rapor dönemi İstanbul'dur.
+    [$uf, $ut] = finance_utc_bounds('2026-11-10 00:00:00', '2026-11-11 00:00:00');
+    check('İstanbul gün başı → UTC', $uf, '2026-11-09 21:00:00');
+    check('İstanbul gün sonu → UTC', $ut, '2026-11-10 21:00:00');
+
+    // 09.11 21:08 UTC = 10.11 00:08 İstanbul → 10 Kasım raporuna girer.
+    $ins->execute([$uid, 'trendyol', 'A5', '2026-11-09 21:08:40', 'Reklam Bedeli', 'ads', 4000]);
+    $finB = finance_period_summary($mem, $uid, 'trendyol', '2026-11-10 00:00:00', '2026-11-11 00:00:00');
+    check('gece yarısı reklamı İstanbul gününe girer', calc_format($finB['ads']), '4.000,00');
 }
 
 if ($failed > 0) {

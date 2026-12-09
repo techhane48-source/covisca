@@ -21,7 +21,8 @@ function app_report_ads_page(PDO $db): void {
          WHERE user_id = ? AND marketplace = ? AND transaction_date >= ? AND transaction_date < ? AND bucket = 'ads'
          GROUP BY transaction_type ORDER BY d DESC"
     );
-    $st->execute([$uid, $mk, $fromSql, $toSql]);
+    [$finFrom, $finTo] = finance_utc_bounds($fromSql, $toSql);
+    $st->execute([$uid, $mk, $finFrom, $finTo]);
     $types = $st->fetchAll(PDO::FETCH_ASSOC);
 
     $ads = 0.0;
@@ -159,7 +160,8 @@ function app_live_page(PDO $db): void {
     $st = $db->prepare("SELECT bucket, COALESCE(SUM(debt),0) d FROM finance_items
         WHERE user_id = ? AND marketplace = ? AND transaction_date >= ? AND transaction_date < ?
           AND bucket IN ('ads','penalty','other') GROUP BY bucket");
-    $st->execute([$uid, $mk, $from, $to]);
+    [$finFrom, $finTo] = finance_utc_bounds($from, $to);
+    $st->execute([$uid, $mk, $finFrom, $finTo]);
     $fin = ['ads' => 0.0, 'penalty' => 0.0, 'other' => 0.0];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $fin[(string)$r['bucket']] = (float)$r['d'];
 

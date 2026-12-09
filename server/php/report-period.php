@@ -60,7 +60,8 @@ $st = $db->prepare(
        AND bucket IS NOT NULL
      GROUP BY transaction_type ORDER BY d DESC"
 );
-$st->execute([$uid, $from, $to]);
+[$finFrom, $finTo] = finance_utc_bounds($from, $to);
+$st->execute([$uid, $finFrom, $finTo]);
 foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
     printf("  %-32s n=%-3d %s ₺\n", $r['transaction_type'], $r['n'], calc_format((float)$r['d']));
 }
