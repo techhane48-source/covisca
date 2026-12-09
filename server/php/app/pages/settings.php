@@ -9,6 +9,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/settings.php';
 require_once __DIR__ . '/../../lib/recalc.php';
+require_once __DIR__ . '/../../lib/cargo.php';
 
 function app_settings_page(PDO $db): void {
     $uid = app_require_user();
@@ -69,6 +70,23 @@ function app_settings_page(PDO $db): void {
             foreach ((array)($_POST['flags'] ?? []) as $k => $v) $flags[$k] = $v;
             $r = settings_save($db, $uid, ['email_flags' => $flags]);
             flash_set(!empty($r['ok']) ? 'ok' : 'bad', !empty($r['ok']) ? 'Bildirim tercihleri kaydedildi.' : (string)($r['error'] ?? 'Kaydedilemedi.'));
+        } elseif ($postTab === 'kargo') {
+            $rates = [];
+            $bad = false;
+            foreach ((array)($_POST['fee'] ?? []) as $desi => $raw) {
+                $d = (int)$desi;
+                if ($d < 1 || $d > 60) continue;
+                $v = trim((string)$raw);
+                if ($v === '') continue;
+                $v = str_replace([',', ' '], ['.', ''], $v);
+                if (!is_numeric($v) || (float)$v < 0) { $bad = true; continue; }
+                $rates[$d] = (float)$v;
+            }
+            if ($bad) {
+                flash_set('warn', 'Geçersiz tutarlar atlandı. Yalnız 0 ve üzeri sayılar kaydedildi.');
+            }
+            $n = cargo_rates_save($db, $uid, $rates, $mk);
+            flash_set('ok', $n . ' desi bandı kaydedildi. Yeni tahminler bir sonraki senkronda uygulanır (kesilmiş faturalar değişmez).');
         }
 
         header('Location: /panel/ayarlar?tab=' . urlencode($postTab));
@@ -80,12 +98,15 @@ function app_settings_page(PDO $db): void {
     $st = $db->prepare('SELECT COUNT(*) c FROM cargo_rates WHERE user_id = ? AND marketplace = ?');
     $st->execute([$uid, $mk]);
     $rateCount = (int)$st->fetchColumn();
-    $bands = [];
+    $rateMap = [];
     if ($rateCount > 0) {
-        $st = $db->prepare('SELECT desi, fee FROM cargo_rates WHERE user_id = ? AND marketplace = ? ORDER BY desi LIMIT 12');
+        $st = $db->prepare('SELECT desi, fee FROM cargo_rates WHERE user_id = ? AND marketplace = ? ORDER BY desi');
         $st->execute([$uid, $mk]);
-        $bands = $st->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $rateMap[(int)$r['desi']] = (float)$r['fee'];
     }
+    $maxDesi = 0;
+    if ($rateMap) $maxDesi = max(array_keys($rateMap));
+    $maxDesi = max(10, min(60, $maxDesi));
 
     $email = app_user_email($db, $uid);
     app_layout_start('Ayarlar', '/panel/ayarlar', ['email' => $email]);
@@ -143,17 +164,25 @@ function app_settings_page(PDO $db): void {
         </div>
         <p class="small muted" style="margin-bottom:12px">
           Kargo tahmini sırası: kişisel anlaşma (desi) → taşıyıcı tarifesi → barem. Fatura kesildiğinde kesin tutar yansır.
+          Buradaki tablo <strong>senin kargo anlaşman</strong>dır; KDV dahil tutarları gir.
         </p>
-        <?php if ($bands): ?>
-          <div class="table-wrap"><table class="data">
-            <thead><tr><th>Desi</th><th class="num">Kargo (₺, KDV dahil)</th></tr></thead>
-            <tbody>
-              <?php foreach ($bands as $b): ?><tr><td><?= (int)$b['desi'] ?></td><td class="num"><?= view_money((float)$b['fee']) ?></td></tr><?php endforeach; ?>
-            </tbody>
-          </table></div>
-        <?php else: ?>
-          <div class="alert warn">Kargo anlaşma tablosu yüklenmemiş.</div>
-        <?php endif; ?>
+        <form method="post" action="/panel/ayarlar">
+          <?= csrf_field() ?>
+          <input type="hidden" name="tab" value="kargo">
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px">
+            <?php for ($d = 1; $d <= $maxDesi; $d++): ?>
+              <div class="field" style="margin:0">
+                <label for="fee<?= $d ?>"><?= $d ?> desi</label>
+                <input class="input" id="fee<?= $d ?>" name="fee[<?= $d ?>]" inputmode="decimal"
+                       value="<?= isset($rateMap[$d]) ? calc_format($rateMap[$d]) : '' ?>" placeholder="—">
+              </div>
+            <?php endfor; ?>
+          </div>
+          <div style="margin-top:12px;display:flex;gap:10px;align-items:center">
+            <button class="btn" type="submit">Kargo tablosunu kaydet</button>
+            <span class="small muted">Boş bırakılan desi kaydedilmez. Tutarlar KDV dahildir.</span>
+          </div>
+        </form>
       </div>
 
     <?php elseif ($tab === 'uyarilar'): ?>
