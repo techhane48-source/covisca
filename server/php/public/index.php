@@ -206,6 +206,10 @@ if ($route === '/panel' || str_starts_with($route, '/panel/')) {
         app_products_template($db);
         exit;
     }
+    if ($route === '/panel/urunler/excel') {
+        app_products_export($db);
+        exit;
+    }
     if ($route === '/panel/entegrasyon') {
         app_integration_page($db);
         exit;

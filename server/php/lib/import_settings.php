@@ -70,7 +70,11 @@ function import_product_settings(PDO $db, int $userId, string $path, string $mar
     $cCostVat = $col('maliyet kdv');
     $cDesi = $col('ürün desisi');
     $cStock = $col('stok');
+    $cStockCode = $col('stok kodu');
     $cModel = $col('model kodu');
+    $cBrand = $col('marka');
+    $cColor = $col('renk');
+    $cSize = $col('beden');
     $cDelivery = $col('teslimat');
     $cExtraTl = $col('ekstra maliyet (tl)');
     $cExtraPct = $col('ekstra maliyet (%)');
@@ -87,11 +91,12 @@ function import_product_settings(PDO $db, int $userId, string $path, string $mar
         return is_numeric($v) ? (float)$v : null;
     };
 
-    $upd = $db->prepare("UPDATE products SET cost = ?, cost_vat = ?, desi = ?, stock = ?, model_code = ?,
+    $upd = $db->prepare("UPDATE products SET cost = ?, cost_vat = ?, desi = ?, stock = ?, model_code = ?, stock_code = ?,
+                                brand = ?, color = ?, size = ?,
                                 delivery_type = ?, extra_expense = ?, extra_expense_pct = ?, min_order_quantity = ?, updated_at = datetime('now')
                          WHERE user_id = ? AND marketplace = ? AND barcode = ?");
 
-    $cur = $db->prepare('SELECT cost, cost_vat, desi, stock, model_code, delivery_type, extra_expense, extra_expense_pct, min_order_quantity
+    $cur = $db->prepare('SELECT cost, cost_vat, desi, stock, model_code, stock_code, brand, color, size, delivery_type, extra_expense, extra_expense_pct, min_order_quantity
                          FROM products WHERE user_id = ? AND marketplace = ? AND barcode = ?');
 
     $updated = 0;
@@ -114,6 +119,10 @@ function import_product_settings(PDO $db, int $userId, string $path, string $mar
             $desi = $num((string)($r[$cDesi] ?? ''));
             $stock = $cStock !== null ? $num((string)($r[$cStock] ?? '')) : null;
             $model = $cModel !== null ? trim((string)($r[$cModel] ?? '')) : '';
+            $stockCode = $cStockCode !== null ? trim((string)($r[$cStockCode] ?? '')) : '';
+            $brand = $cBrand !== null ? trim((string)($r[$cBrand] ?? '')) : '';
+            $color = $cColor !== null ? trim((string)($r[$cColor] ?? '')) : '';
+            $size = $cSize !== null ? trim((string)($r[$cSize] ?? '')) : '';
             $delivery = $cDelivery !== null ? import_delivery_type((string)($r[$cDelivery] ?? '')) : null;
             $extra = $cExtraTl !== null ? $num((string)($r[$cExtraTl] ?? '')) : null;
             $extraPct = $cExtraPct !== null ? $num((string)($r[$cExtraPct] ?? '')) : null;
@@ -121,7 +130,8 @@ function import_product_settings(PDO $db, int $userId, string $path, string $mar
 
             // Hiçbir alan dolu değilse satırı atla.
             if ($cost === null && $desi === null && $stock === null && $model === '' && $delivery === null
-                && $extra === null && $extraPct === null && $minQty === null) {
+                && $extra === null && $extraPct === null && $minQty === null
+                && $stockCode === '' && $brand === '' && $color === '' && $size === '') {
                 $skipped++;
                 continue;
             }
@@ -136,6 +146,10 @@ function import_product_settings(PDO $db, int $userId, string $path, string $mar
             $newDesi = $desi !== null ? $desi : ($c['desi'] ?? null);
             $newStock = $stock !== null ? $stock : ($c['stock'] ?? null);
             $newModel = $model !== '' ? $model : ($c['model_code'] ?? null);
+            $newStockCode = $stockCode !== '' ? $stockCode : ($c['stock_code'] ?? null);
+            $newBrand = $brand !== '' ? $brand : ($c['brand'] ?? null);
+            $newColor = $color !== '' ? $color : ($c['color'] ?? null);
+            $newSize = $size !== '' ? $size : ($c['size'] ?? null);
             $newDelivery = $delivery !== null ? $delivery : ($c['delivery_type'] ?? 'standart');
             $newExtra = $extra !== null ? $extra : ($c['extra_expense'] ?? 0);
             $newExtraPct = $extraPct !== null ? $extraPct : ($c['extra_expense_pct'] ?? 0);
@@ -144,8 +158,8 @@ function import_product_settings(PDO $db, int $userId, string $path, string $mar
             if ($extra !== null && $extra > 0) $newExtraPct = 0;
             if ($extraPct !== null && $extraPct > 0) $newExtra = 0;
 
-            $upd->execute([$newCost, $newVat, $newDesi, $newStock, $newModel, $newDelivery, $newExtra, $newExtraPct, $newMinQty,
-                $userId, $marketplace, $barcode]);
+            $upd->execute([$newCost, $newVat, $newDesi, $newStock, $newModel, $newStockCode, $newBrand, $newColor, $newSize,
+                $newDelivery, $newExtra, $newExtraPct, $newMinQty, $userId, $marketplace, $barcode]);
 
             // Güncel maliyeti tarihli geçmişe yaz (yeni siparişler bunu kullanır).
             if ($newCost !== null && $cost !== null) {

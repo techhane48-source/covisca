@@ -6,6 +6,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/../layout.php';
+require_once __DIR__ . '/reports.php';
 require_once __DIR__ . '/../../lib/import_settings.php';
 
 function app_products_page(PDO $db): void {
@@ -157,6 +158,7 @@ function app_products_page(PDO $db): void {
       <?php endforeach; ?>
       <span style="width:8px"></span>
       <a class="tab" href="/panel/urunler/sablon">CSV şablonu indir</a>
+      <a class="tab" href="/panel/urunler/excel">Excel dosyasını indir</a>
     </div>
 
     <form class="card" method="get" action="/panel/urunler" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">
@@ -327,4 +329,49 @@ function app_products_template(PDO $db): void {
         ]) . "\n");
     }
     fclose($out);
+}
+
+/**
+ * Melontik "Ürün Ayarları → Excel Dosyasını İndir" biçiminde tüm ürünleri indirir.
+ * Sütunlar melontik dosyasıyla aynıdır; aynı dosya tekrar içe aktarılabilir.
+ */
+function app_products_export(PDO $db): void {
+    $uid = app_require_user();
+    $mk = 'trendyol';
+    $st = $db->prepare('SELECT barcode, model_code, stock_code, category, name, price, stock, cost, cost_vat,
+                               desi, delivery_type, extra_expense_pct, extra_expense, color, size, brand
+                        FROM products WHERE user_id = ? AND marketplace = ? ORDER BY name');
+    $st->execute([$uid, $mk]);
+    $rows = [[
+        'Barkod', 'Model Kodu', 'Stok kodu', 'Kategori İsmi', 'Ürün Adı', 'Trendyol  Satış Fiyatı', 'Stok',
+        'Ürün Maliyeti ( KDV Dahil)', 'Maliyet KDV Oranı', 'Para Birimi', 'Ürün Desisi', 'Teslimat Tipi',
+        'Ekstra Maliyet (%)', 'Ekstra Maliyet (TL)', 'Renk', 'Beden', 'Marka',
+    ]];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $dt = match ((string)($r['delivery_type'] ?? 'standart')) {
+            'hizli' => 'Hızlı Teslimat',
+            'bugun' => 'Bugün Kargoda',
+            default => 'Standart',
+        };
+        $rows[] = [
+            (string)$r['barcode'],
+            (string)($r['model_code'] ?? ''),
+            (string)($r['stock_code'] ?? ''),
+            (string)($r['category'] ?? ''),
+            (string)($r['name'] ?? ''),
+            $r['price'] !== null ? (float)$r['price'] : '',
+            $r['stock'] !== null ? (float)$r['stock'] : '',
+            $r['cost'] !== null ? (float)$r['cost'] : '',
+            $r['cost_vat'] !== null ? (float)$r['cost_vat'] : '',
+            'TRY',
+            $r['desi'] !== null ? (float)$r['desi'] : '',
+            $dt,
+            (float)($r['extra_expense_pct'] ?? 0),
+            (float)($r['extra_expense'] ?? 0),
+            (string)($r['color'] ?? ''),
+            (string)($r['size'] ?? ''),
+            (string)($r['brand'] ?? ''),
+        ];
+    }
+    report_xlsx('covisca-urun-ayarlari.xlsx', array_shift($rows), $rows, 'Ürün Ayarları');
 }
