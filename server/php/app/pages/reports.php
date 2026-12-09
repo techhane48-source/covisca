@@ -377,6 +377,16 @@ function app_report_returns_page(PDO $db): void {
         <div class="kpi-foot">iade edilen siparişlerin kargo payı</div>
       </div>
       <div class="kpi">
+        <div class="kpi-label">Mikro iade zararı</div>
+        <div class="kpi-value"><?= view_money((float)($sum['return_micro_loss'] ?? 0)) ?></div>
+        <div class="kpi-foot">mikro ihracat iade kaybı</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Toplam iade zararı</div>
+        <div class="kpi-value"><?= view_money((float)($sum['return_cargo'] ?? 0) + (float)($sum['return_micro_loss'] ?? 0)) ?></div>
+        <div class="kpi-foot">kargo + mikro</div>
+      </div>
+      <div class="kpi">
         <div class="kpi-label">Toplam satış</div>
         <div class="kpi-value"><?= view_money($sum['total_sale']) ?></div>
         <div class="kpi-foot">dönem satışı (iade düşülmüş)</div>

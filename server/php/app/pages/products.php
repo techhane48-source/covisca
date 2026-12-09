@@ -91,6 +91,16 @@ function app_products_page(PDO $db): void {
     $q = trim((string)($_GET['q'] ?? ''));
     $filter = (string)($_GET['filtre'] ?? 'hepsi');
     if (!in_array($filter, ['hepsi', 'eksik', 'var'], true)) $filter = 'hepsi';
+    $numParam = static function (string $k): ?float {
+        $v = trim((string)($_GET[$k] ?? ''));
+        if ($v === '') return null;
+        $v = str_replace([' ', ','], ['', '.'], $v);
+        return is_numeric($v) ? (float)$v : null;
+    };
+    $minStok = $numParam('min_stok'); $maxStok = $numParam('max_stok');
+    $minMaliyet = $numParam('min_maliyet'); $maxMaliyet = $numParam('max_maliyet');
+    $minDesi = $numParam('min_desi'); $maxDesi = $numParam('max_desi');
+    $minIade = $numParam('min_iade'); $maxIade = $numParam('max_iade');
     $page = max(1, (int)($_GET['sayfa'] ?? 1));
     $per = 50;
     $offset = ($page - 1) * $per;
@@ -103,6 +113,16 @@ function app_products_page(PDO $db): void {
     }
     if ($filter === 'eksik') $where[] = '(cost IS NULL OR cost <= 0)';
     if ($filter === 'var') $where[] = 'cost > 0';
+    foreach ([
+        ['stock', $minStok, '>='], ['stock', $maxStok, '<='],
+        ['cost', $minMaliyet, '>='], ['cost', $maxMaliyet, '<='],
+        ['desi', $minDesi, '>='], ['desi', $maxDesi, '<='],
+        ['return_rate', $minIade, '>='], ['return_rate', $maxIade, '<='],
+    ] as [$col, $val, $op]) {
+        if ($val === null) continue;
+        $where[] = $col . ' ' . $op . ' ?';
+        $args[] = $val;
+    }
     $whereSql = implode(' AND ', $where);
 
     $st = $db->prepare("SELECT COUNT(*) c, COALESCE(SUM(CASE WHEN cost IS NULL OR cost <= 0 THEN 1 ELSE 0 END),0) m FROM products WHERE $whereSql");
@@ -117,6 +137,14 @@ function app_products_page(PDO $db): void {
     $pages = max(1, (int)ceil((int)$tot['c'] / $per));
     $email = app_user_email($db, $uid);
     $baseQuery = ['q' => $q, 'filtre' => $filter];
+    foreach ([
+        'min_stok' => $minStok, 'max_stok' => $maxStok,
+        'min_maliyet' => $minMaliyet, 'max_maliyet' => $maxMaliyet,
+        'min_desi' => $minDesi, 'max_desi' => $maxDesi,
+        'min_iade' => $minIade, 'max_iade' => $maxIade,
+    ] as $k => $v) {
+        if ($v !== null) $baseQuery[$k] = (string)$v;
+    }
 
     app_layout_start('Ürün Ayarları', '/panel/urunler', ['email' => $email]);
     app_page_head('Ürün Ayarları', (int)$tot['c'] . ' ürün · ' . (int)$tot['m'] . ' tanesinde maliyet eksik');
@@ -125,7 +153,7 @@ function app_products_page(PDO $db): void {
 
     <div class="tabs" style="margin-bottom:12px">
       <?php foreach (['hepsi' => 'Hepsi', 'eksik' => 'Maliyeti eksik', 'var' => 'Maliyeti olan'] as $k => $lab): ?>
-        <a class="tab<?= $filter === $k ? ' is-active' : '' ?>" href="<?= view_e(view_url('/panel/urunler', ['filtre' => $k, 'q' => $q])) ?>"><?= view_e($lab) ?></a>
+        <a class="tab<?= $filter === $k ? ' is-active' : '' ?>" href="<?= view_e(view_url('/panel/urunler', ['filtre' => $k] + $baseQuery)) ?>"><?= view_e($lab) ?></a>
       <?php endforeach; ?>
       <span style="width:8px"></span>
       <a class="tab" href="/panel/urunler/sablon">CSV şablonu indir</a>
@@ -137,8 +165,24 @@ function app_products_page(PDO $db): void {
         <label for="q">Ürün adı / barkod / kategori</label>
         <input class="input" id="q" name="q" value="<?= view_e($q) ?>" placeholder="örn. keten perde ya da ilyaketentülrenkbej-88">
       </div>
-      <button class="btn" type="submit">Ara</button>
-      <?php if ($q !== ''): ?><a class="btn btn-ghost" href="/panel/urunler">Temizle</a><?php endif; ?>
+      <?php
+      $rangeFields = [
+          'stok' => ['min_stok', 'max_stok', $minStok, $maxStok],
+          'maliyet' => ['min_maliyet', 'max_maliyet', $minMaliyet, $maxMaliyet],
+          'desi' => ['min_desi', 'max_desi', $minDesi, $maxDesi],
+          'iade %' => ['min_iade', 'max_iade', $minIade, $maxIade],
+      ];
+      foreach ($rangeFields as $lab => [$n1, $n2, $v1, $v2]): ?>
+        <div class="field" style="margin:0">
+          <label><?= view_e($lab) ?> min–maks</label>
+          <div style="display:flex;gap:4px">
+            <input class="input input-sm" style="width:78px" name="<?= $n1 ?>" value="<?= view_e($v1 !== null ? (string)$v1 : '') ?>" placeholder="min" inputmode="decimal">
+            <input class="input input-sm" style="width:78px" name="<?= $n2 ?>" value="<?= view_e($v2 !== null ? (string)$v2 : '') ?>" placeholder="maks" inputmode="decimal">
+          </div>
+        </div>
+      <?php endforeach; ?>
+      <button class="btn" type="submit">Filtrele</button>
+      <?php if ($q !== '' || $baseQuery !== ['q' => '', 'filtre' => 'hepsi']): ?><a class="btn btn-ghost" href="/panel/urunler">Temizle</a><?php endif; ?>
     </form>
 
     <div class="card" style="margin-bottom:14px">
