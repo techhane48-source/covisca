@@ -95,6 +95,7 @@ function covisca_migrate(PDO $db): void {
             marketplace TEXT NOT NULL,
             barcode TEXT NOT NULL,
             amount REAL NOT NULL,
+            mode TEXT NOT NULL DEFAULT 'fixed',
             observed_at TEXT NOT NULL DEFAULT (datetime('now')),
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         )
@@ -481,11 +482,21 @@ function covisca_migrate(PDO $db): void {
     if (!in_array('extra_expense', $prodCols, true)) {
         $db->exec('ALTER TABLE products ADD COLUMN extra_expense REAL NOT NULL DEFAULT 0');
     }
+    if (!in_array('extra_expense_pct', $prodCols, true)) {
+        $db->exec('ALTER TABLE products ADD COLUMN extra_expense_pct REAL NOT NULL DEFAULT 0');
+    }
+    if (!in_array('min_order_quantity', $prodCols, true)) {
+        $db->exec('ALTER TABLE products ADD COLUMN min_order_quantity INTEGER NOT NULL DEFAULT 1');
+    }
     // Ekstra gider geçmişi: melontik sipariş anındaki değeri dondurur (order.extra_cost).
     // Mevcut ürünler için başlangıç kaydı = ürünün son güncellenme zamanı; eski siparişler 0 kalır.
+    $ehCols = array_column($db->query('PRAGMA table_info(extra_history)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    if (!in_array('mode', $ehCols, true)) {
+        $db->exec("ALTER TABLE extra_history ADD COLUMN mode TEXT NOT NULL DEFAULT 'fixed'");
+    }
     if ((int)$db->query('SELECT COUNT(*) FROM extra_history')->fetchColumn() === 0) {
-        $db->exec("INSERT INTO extra_history (user_id, marketplace, barcode, amount, observed_at)
-                   SELECT user_id, marketplace, barcode, extra_expense, COALESCE(NULLIF(updated_at, ''), datetime('now'))
+        $db->exec("INSERT INTO extra_history (user_id, marketplace, barcode, amount, mode, observed_at)
+                   SELECT user_id, marketplace, barcode, extra_expense, 'fixed', COALESCE(NULLIF(updated_at, ''), datetime('now'))
                    FROM products WHERE extra_expense > 0");
     }
     if (!in_array('stock', $prodCols, true)) {

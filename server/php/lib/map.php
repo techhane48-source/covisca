@@ -239,13 +239,19 @@ function resolve_order_lines(array $order, array $productsByBarcode, array $cost
         $desi = ($p !== null && is_numeric($p['desi'] ?? null) && (float)$p['desi'] > 0)
             ? (float)$p['desi'] : null;
         // Ekstra gider (paketleme/operasyon): sipariş tarihinde geçerli kayıt (ürün anlık değeri DEĞİL).
-        $extra = 0.0;
+        $extraTotal = 0.0;
         if ($orderDate !== '' && !empty($extraHistory[$bc])) {
             $pickedExtra = null;
             foreach ($extraHistory[$bc] as $h) {
                 if ($h['observed_at'] <= $orderDate) $pickedExtra = $h; else break;
             }
-            if ($pickedExtra !== null) $extra = max(0.0, (float)$pickedExtra['amount']);
+            if ($pickedExtra !== null) {
+                $mode = (string)($pickedExtra['mode'] ?? 'fixed');
+                $amount = max(0.0, (float)$pickedExtra['amount']);
+                $extraTotal = $mode === 'pct'
+                    ? ($price * $qty * $amount / 100.0)
+                    : ($amount * $qty);
+            }
         }
         $deliveryType = ($p !== null && in_array((string)($p['delivery_type'] ?? ''), ['standart', 'hizli', 'bugun'], true))
             ? (string)$p['delivery_type'] : 'standart';
@@ -268,7 +274,7 @@ function resolve_order_lines(array $order, array $productsByBarcode, array $cost
             'desi' => $desi,
             'cost_missing' => $costMissing ? 1 : 0,
             // Melontik ürün ayarları: ekstra gider (satır toplamı) + teslimat tipi.
-            'extra_expense' => $extra * $qty,
+            'extra_expense' => $extraTotal,
             'delivery_type' => $deliveryType,
             // Melontik birebir: iade eşleştirmesi + kampanya detayı için satır kimliği/brüt tutar.
             'line_id' => (string)($l['line_id'] ?? ''),

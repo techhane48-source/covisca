@@ -25,7 +25,7 @@ function app_products_page(PDO $db): void {
         if ($action === 'update') {
             $barcode = trim((string)($_POST['barcode'] ?? ''));
             $fields = [];
-            foreach (['cost', 'cost_vat', 'desi', 'stock', 'cargo', 'return_rate', 'extra_expense'] as $k) {
+            foreach (['cost', 'cost_vat', 'desi', 'stock', 'cargo', 'return_rate', 'extra_expense', 'extra_expense_pct', 'min_order_quantity'] as $k) {
                 $raw = trim((string)($_POST[$k] ?? ''));
                 $fields[$k] = $raw === '' ? null : csv_parse_number($raw);
                 if ($raw !== '' && $fields[$k] === null) {
@@ -129,7 +129,7 @@ function app_products_page(PDO $db): void {
     $st->execute($args);
     $tot = $st->fetch(PDO::FETCH_ASSOC) ?: ['c' => 0, 'm' => 0];
 
-    $st = $db->prepare("SELECT barcode, name, category, price, cost, cargo, desi, stock, kdv, cost_vat, commission_rate, return_rate, delivery_type, extra_expense
+    $st = $db->prepare("SELECT barcode, name, category, price, cost, cargo, desi, stock, kdv, cost_vat, commission_rate, return_rate, delivery_type, extra_expense, extra_expense_pct, min_order_quantity
                         FROM products WHERE $whereSql ORDER BY (cost IS NULL OR cost <= 0) DESC, name LIMIT $per OFFSET $offset");
     $st->execute($args);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
@@ -219,14 +219,14 @@ function app_products_page(PDO $db): void {
               <th>Ürün</th><th>Barkod</th><th>Kategori</th>
               <th class="num">Satış</th><th class="num">Komisyon</th>
               <th class="num">Maliyet (KDV dahil)</th><th class="num">Maliyet KDV %</th><th class="num">Desi</th>
-              <th class="num">Stok</th>
-              <th class="num">İade %</th><th>Teslimat</th><th class="num">Ekstra gider</th>
+              <th class="num">Stok</th><th class="num">Min adet</th>
+              <th class="num">İade %</th><th>Teslimat</th><th class="num">Ekstra (TL / %)</th>
               <th class="num">Kâr (tahmini)</th><th></th>
             </tr>
           </thead>
           <tbody>
             <?php if (!$rows): ?>
-              <tr><td colspan="14" class="muted" style="padding:24px;text-align:center">Ürün bulunamadı.</td></tr>
+              <tr><td colspan="15" class="muted" style="padding:24px;text-align:center">Ürün bulunamadı.</td></tr>
             <?php endif; ?>
             <?php foreach ($rows as $i => $r):
                 $p = product_profit($r, $mk, $rates);
@@ -255,6 +255,10 @@ function app_products_page(PDO $db): void {
                          value="<?= isset($r['stock']) && $r['stock'] !== null ? calc_format((float)$r['stock']) : '' ?>" placeholder="0" style="width:78px">
                 </td>
                 <td class="num">
+                  <input class="input input-sm" form="pf<?= $i ?>" name="min_order_quantity" inputmode="numeric"
+                         value="<?= (int)($r['min_order_quantity'] ?? 1) ?>" placeholder="1" style="width:62px">
+                </td>
+                <td class="num">
                   <input class="input input-sm" form="pf<?= $i ?>" name="return_rate" inputmode="decimal"
                          value="<?= $r['return_rate'] !== null ? calc_format((float)$r['return_rate']) : '' ?>" placeholder="0">
                 </td>
@@ -266,8 +270,12 @@ function app_products_page(PDO $db): void {
                   </select>
                 </td>
                 <td class="num">
-                  <input class="input input-sm" form="pf<?= $i ?>" name="extra_expense" inputmode="decimal"
-                         value="<?= calc_format((float)($r['extra_expense'] ?? 0)) ?>" placeholder="0,00">
+                  <div style="display:flex;gap:4px;justify-content:flex-end">
+                    <input class="input input-sm" form="pf<?= $i ?>" name="extra_expense" inputmode="decimal"
+                           value="<?= calc_format((float)($r['extra_expense'] ?? 0)) ?>" placeholder="TL" style="width:66px" title="Sabit TL">
+                    <input class="input input-sm" form="pf<?= $i ?>" name="extra_expense_pct" inputmode="decimal"
+                           value="<?= calc_format((float)($r['extra_expense_pct'] ?? 0)) ?>" placeholder="%" style="width:56px" title="Satış fiyatının yüzdesi">
+                  </div>
                 </td>
                 <td class="num">
                   <?php if ($missing): ?>

@@ -58,7 +58,10 @@ function product_profit(array $product, string $marketplace, array $cargoRates =
     $netKdv = calc_order_round2(max(0.0, $saleVat - $costVatAmt - $commissionVat - $cargoVat - $serviceVat));
     $stopaj = calc_order_round2((float)$price / (1 + $vat / 100) * 0.01);
 
-    $extra = max(0.0, (float)($product['extra_expense'] ?? 0));
+    $extraFixed = max(0.0, (float)($product['extra_expense'] ?? 0));
+    $extraPct = max(0.0, (float)($product['extra_expense_pct'] ?? 0));
+    // Melontik: ek ürün maliyeti ya sabit TL ya da satış fiyatının yüzdesi (biri seçilir).
+    $extra = $extraFixed > 0 ? $extraFixed : ((float)$price * $extraPct / 100.0);
     $profit = calc_order_round2((float)$price - (float)$cost - $commission - $cargo - $serviceFee - $netKdv - $stopaj - $extra);
 
     return [
@@ -85,7 +88,7 @@ function product_profit(array $product, string $marketplace, array $cargoRates =
 function products_with_profit(PDO $db, int $userId, string $marketplace): array {
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
     $rates = cargo_rates_load($db, $userId, $marketplace);
-    $st = $db->prepare('SELECT barcode, name, category, price, cost, cargo, desi, stock, commission_rate, kdv, cost_vat, return_rate, delivery_type, extra_expense FROM products WHERE user_id = ? AND marketplace = ? ORDER BY name');
+    $st = $db->prepare('SELECT barcode, name, category, price, cost, cargo, desi, stock, commission_rate, kdv, cost_vat, return_rate, delivery_type, extra_expense, extra_expense_pct, min_order_quantity FROM products WHERE user_id = ? AND marketplace = ? ORDER BY name');
     $st->execute([$userId, $marketplace]);
     $list = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) {
@@ -105,6 +108,8 @@ function products_with_profit(PDO $db, int $userId, string $marketplace): array 
             'return_rate' => isset($p['return_rate']) && $p['return_rate'] !== null ? (float)$p['return_rate'] : null,
             'delivery_type' => (string)($p['delivery_type'] ?? 'standart'),
             'extra_expense' => isset($p['extra_expense']) ? (float)$p['extra_expense'] : 0.0,
+            'extra_expense_pct' => isset($p['extra_expense_pct']) ? (float)$p['extra_expense_pct'] : 0.0,
+            'min_order_quantity' => isset($p['min_order_quantity']) ? (int)$p['min_order_quantity'] : 1,
             'profit' => $profit !== null ? $profit['profit'] : null,
             'margin' => $profit !== null ? $profit['margin'] : null,
             'ratio' => $profit !== null ? $profit['ratio'] : null,
@@ -192,47 +197,49 @@ function cost_history_by_barcode(PDO $db, int $userId, string $marketplace): arr
  * Ekstra gider geçmişine kayıt ekler (aynı barkod+tarih+tutar varsa atlar).
  * $observedAt null ise "şimdi"; son kayıtla aynıysa yazmaz.
  */
-function extra_history_record(PDO $db, int $userId, string $marketplace, string $barcode, float $amount, ?string $observedAt = null): bool {
+function extra_history_record(PDO $db, int $userId, string $marketplace, string $barcode, float $amount, string $mode = 'fixed', ?string $observedAt = null): bool {
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
+    $mode = $mode === 'pct' ? 'pct' : 'fixed';
     if ($barcode === '' || $amount < 0) return false;
 
     if ($observedAt === null) {
         $last = extra_history_latest($db, $userId, $marketplace, $barcode);
-        if ($last !== null && abs($last - $amount) < 0.005) return false;
+        if ($last !== null && abs($last['amount'] - $amount) < 0.005 && $last['mode'] === $mode) return false;
         $observedAt = date('Y-m-d H:i:s');
     }
 
-    $st = $db->prepare('SELECT 1 FROM extra_history WHERE user_id = ? AND marketplace = ? AND barcode = ? AND observed_at = ? AND amount = ? LIMIT 1');
-    $st->execute([$userId, $marketplace, $barcode, $observedAt, $amount]);
+    $st = $db->prepare('SELECT 1 FROM extra_history WHERE user_id = ? AND marketplace = ? AND barcode = ? AND observed_at = ? AND amount = ? AND mode = ? LIMIT 1');
+    $st->execute([$userId, $marketplace, $barcode, $observedAt, $amount, $mode]);
     if ($st->fetchColumn()) return false;
 
-    $db->prepare('INSERT INTO extra_history (user_id, marketplace, barcode, amount, observed_at) VALUES (?, ?, ?, ?, ?)')
-        ->execute([$userId, $marketplace, $barcode, $amount, $observedAt]);
+    $db->prepare('INSERT INTO extra_history (user_id, marketplace, barcode, amount, mode, observed_at) VALUES (?, ?, ?, ?, ?, ?)')
+        ->execute([$userId, $marketplace, $barcode, $amount, $mode, $observedAt]);
     return true;
 }
 
-/** Barkodun en son kayıtlı ekstra gideri (yoksa null). */
-function extra_history_latest(PDO $db, int $userId, string $marketplace, string $barcode): ?float {
+/** Barkodun en son kayıtlı ekstra gideri (yoksa null). @return array{amount:float, mode:string}|null */
+function extra_history_latest(PDO $db, int $userId, string $marketplace, string $barcode): ?array {
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
-    $st = $db->prepare('SELECT amount FROM extra_history WHERE user_id = ? AND marketplace = ? AND barcode = ? ORDER BY observed_at DESC, id DESC LIMIT 1');
+    $st = $db->prepare('SELECT amount, mode FROM extra_history WHERE user_id = ? AND marketplace = ? AND barcode = ? ORDER BY observed_at DESC, id DESC LIMIT 1');
     $st->execute([$userId, $marketplace, $barcode]);
-    $v = $st->fetchColumn();
-    return $v === false ? null : (float)$v;
+    $r = $st->fetch(PDO::FETCH_ASSOC);
+    return $r === false ? null : ['amount' => (float)$r['amount'], 'mode' => (string)$r['mode']];
 }
 
 /**
  * Tüm ekstra gider geçmişini barkoda göre (tarih sırasıyla) döndürür.
- * @return array<string, array{0..n: array{observed_at:string, amount:float}}>
+ * @return array<string, array{0..n: array{observed_at:string, amount:float, mode:string}}>
  */
 function extra_history_by_barcode(PDO $db, int $userId, string $marketplace): array {
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
-    $st = $db->prepare('SELECT barcode, amount, observed_at FROM extra_history WHERE user_id = ? AND marketplace = ? ORDER BY barcode, observed_at, id');
+    $st = $db->prepare('SELECT barcode, amount, mode, observed_at FROM extra_history WHERE user_id = ? AND marketplace = ? ORDER BY barcode, observed_at, id');
     $st->execute([$userId, $marketplace]);
     $map = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $map[(string)$r['barcode']][] = [
             'observed_at' => (string)$r['observed_at'],
             'amount' => (float)$r['amount'],
+            'mode' => (string)$r['mode'],
         ];
     }
     return $map;
@@ -347,10 +354,27 @@ function product_update_fields(PDO $db, int $userId, string $marketplace, string
         $sets[] = 'return_rate = ?';
         $args[] = $v;
     }
-    if (array_key_exists('extra_expense', $fields) && $fields['extra_expense'] !== null) {
+    $hasExtraFixed = array_key_exists('extra_expense', $fields) && $fields['extra_expense'] !== null;
+    $hasExtraPct = array_key_exists('extra_expense_pct', $fields) && $fields['extra_expense_pct'] !== null;
+    if ($hasExtraFixed) {
         $v = (float)$fields['extra_expense'];
         if ($v < 0) return ['ok' => false, 'error' => 'Ekstra gider negatif olamaz.'];
         $sets[] = 'extra_expense = ?';
+        $args[] = $v;
+        // Melontik: sabit TL ile yüzde birbirini dışlar.
+        if ($v > 0) { $sets[] = 'extra_expense_pct = ?'; $args[] = 0; }
+    }
+    if ($hasExtraPct) {
+        $v = (float)$fields['extra_expense_pct'];
+        if ($v < 0 || $v > 100) return ['ok' => false, 'error' => 'Ekstra gider yüzdesi 0–100 arasında olmalı.'];
+        $sets[] = 'extra_expense_pct = ?';
+        $args[] = $v;
+        if ($v > 0) { $sets[] = 'extra_expense = ?'; $args[] = 0; }
+    }
+    if (array_key_exists('min_order_quantity', $fields) && $fields['min_order_quantity'] !== null) {
+        $v = (int)$fields['min_order_quantity'];
+        if ($v < 1 || $v > 100) return ['ok' => false, 'error' => 'Minimum sipariş adedi 1–100 arasında olmalı.'];
+        $sets[] = 'min_order_quantity = ?';
         $args[] = $v;
     }
     if (array_key_exists('delivery_type', $fields) && $fields['delivery_type'] !== null) {
@@ -377,8 +401,10 @@ function product_update_fields(PDO $db, int $userId, string $marketplace, string
     if (array_key_exists('cost', $fields) && $fields['cost'] !== null) {
         cost_history_record($db, $userId, $marketplace, $barcode, (float)$fields['cost']);
     }
-    if (array_key_exists('extra_expense', $fields) && $fields['extra_expense'] !== null) {
-        extra_history_record($db, $userId, $marketplace, $barcode, (float)$fields['extra_expense']);
+    if ($hasExtraFixed) {
+        extra_history_record($db, $userId, $marketplace, $barcode, (float)$fields['extra_expense'], 'fixed');
+    } elseif ($hasExtraPct) {
+        extra_history_record($db, $userId, $marketplace, $barcode, (float)$fields['extra_expense_pct'], 'pct');
     }
     return ['ok' => true];
 }
