@@ -6,6 +6,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/../layout.php';
+require_once __DIR__ . '/../../lib/reports.php';
 
 function app_dashboard_page(PDO $db): void {
     $uid = app_require_user();
@@ -35,6 +36,60 @@ function app_dashboard_page(PDO $db): void {
     $st = $db->prepare('SELECT COUNT(*) t, COALESCE(SUM(CASE WHEN cost IS NULL OR cost <= 0 THEN 1 ELSE 0 END),0) m FROM products WHERE user_id = ? AND marketplace = ?');
     $st->execute([$uid, $mk]);
     $prod = $st->fetch(PDO::FETCH_ASSOC) ?: ['t' => 0, 'm' => 0];
+
+    // Melontik dashboard: günlük kâr grafiği (maliyeti tam siparişler, iptal hariç).
+    $st = $db->prepare(
+        "SELECT date(order_date) d, COALESCE(SUM(sale),0) sale, COALESCE(SUM(profit),0) profit
+         FROM orders WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
+           AND LOWER(status) NOT IN ('cancelled','unsupplied') AND cost_missing = 0
+         GROUP BY date(order_date) ORDER BY d"
+    );
+    $st->execute([$uid, $mk, $fromSql, $toSql]);
+    $dailyMap = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $dailyMap[(string)$r['d']] = ['sale' => (float)$r['sale'], 'profit' => (float)$r['profit']];
+    }
+    $days = [];
+    $cursor = (new DateTimeImmutable($fromSql, $tz))->setTime(0, 0);
+    $last = (new DateTimeImmutable($toSql, $tz))->setTime(0, 0);
+    $cum = 0.0;
+    while ($cursor < $last && count($days) < 400) {
+        $key = $cursor->format('Y-m-d');
+        $p = (float)($dailyMap[$key]['profit'] ?? 0.0);
+        $cum += $p;
+        $days[] = ['label' => $cursor->format('d.m'), 'profit' => $p, 'cum' => $cum];
+        $cursor = $cursor->modify('+1 day');
+    }
+    $maxDay = 0.0;
+    $maxCum = 0.0;
+    foreach ($days as $d) {
+        $maxDay = max($maxDay, abs($d['profit']));
+        $maxCum = max($maxCum, abs($d['cum']));
+    }
+
+    // Ürün metrikleri (dönemde satılan varyant/adet + en çok satan).
+    $st = $db->prepare(
+        "SELECT COUNT(DISTINCT l.barcode) v, COALESCE(SUM(l.quantity),0) q
+         FROM order_lines l JOIN orders o ON o.id = l.order_id
+         WHERE o.user_id = ? AND o.marketplace = ? AND o.order_date >= ? AND o.order_date < ?
+           AND LOWER(o.status) NOT IN ('cancelled','unsupplied') AND o.cost_missing = 0"
+    );
+    $st->execute([$uid, $mk, $fromSql, $toSql]);
+    $prodMetrics = $st->fetch(PDO::FETCH_ASSOC) ?: ['v' => 0, 'q' => 0];
+
+    $st = $db->prepare(
+        "SELECT l.product_name, l.barcode, COALESCE(SUM(l.quantity),0) q
+         FROM order_lines l JOIN orders o ON o.id = l.order_id
+         WHERE o.user_id = ? AND o.marketplace = ? AND o.order_date >= ? AND o.order_date < ?
+           AND LOWER(o.status) NOT IN ('cancelled','unsupplied') AND o.cost_missing = 0
+         GROUP BY l.barcode ORDER BY q DESC LIMIT 1"
+    );
+    $st->execute([$uid, $mk, $fromSql, $toSql]);
+    $topProduct = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+
+    // İade metrikleri.
+    $ret = report_return_analysis($db, $uid, $mk, $fromSql, $toSql);
+    $retSum = $ret['summary'];
 
     $recent = [];
     $st = $db->prepare(
@@ -112,17 +167,22 @@ function app_dashboard_page(PDO $db): void {
       <div class="kpi">
         <div class="kpi-label">Ciro</div>
         <div class="kpi-value"><?= view_money($pp['sale_all'] ?? $o['sale']) ?></div>
-        <div class="kpi-foot"><?= (int)($pp['count_all'] ?? $o['count']) ?> sipariş · maliyeti olan <?= view_money($o['sale']) ?></div>
+        <div class="kpi-foot"><?= (int)($pp['count_all'] ?? $o['count']) ?> sipariş</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Sipariş neti</div>
+        <div class="kpi-label">Maliyeti olan ciro</div>
+        <div class="kpi-value"><?= view_money($o['sale']) ?></div>
+        <div class="kpi-foot"><?= (int)$o['count'] ?> sipariş · kâr hesabına giren</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Brüt kâr</div>
         <div class="kpi-value"><?= view_money($o['profit']) ?></div>
-        <div class="kpi-foot">reklam/ceza hariç</div>
+        <div class="kpi-foot">reklam/ceza/diğer hariç</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Kâr marjı</div>
         <div class="kpi-value"><?= (int)$o['count'] > 0 ? view_pct($o['sale'] > 0 ? $o['profit'] / $o['sale'] * 100 : 0) : '—' ?></div>
-        <div class="kpi-foot">kâr / satış</div>
+        <div class="kpi-foot">brüt kâr / satış</div>
       </div>
     </div>
 
@@ -140,6 +200,90 @@ function app_dashboard_page(PDO $db): void {
         <a href="/panel/urunler" style="font-weight:600;color:var(--primary-dark)">Ürün Ayarları</a>'ndan girebilirsin.</div>
       </div>
     <?php endif; ?>
+
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-head">
+        <h3>Kâr performansı</h3>
+        <span class="spacer"></span>
+        <span class="small muted">maliyeti tam siparişler · iptal hariç</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px">
+        <div>
+          <div style="font-weight:700;font-size:12.5px;color:#B8431F;margin-bottom:8px">Günlük net kâr</div>
+          <div style="display:flex;gap:2px;align-items:flex-end;height:120px;overflow-x:auto">
+            <?php foreach ($days as $d): $h = $maxDay > 0 ? max(2, (int)round(abs($d['profit']) / $maxDay * 100)) : 2; ?>
+              <div title="<?= view_e($d['label']) ?> · <?= view_money($d['profit']) ?>"
+                   style="flex:1 0 8px;display:flex;flex-direction:column;justify-content:flex-end;height:100%">
+                <div style="height:<?= $h ?>%;background:<?= $d['profit'] < 0 ? '#C0392B' : '#2E8B57' ?>;border-radius:2px 2px 0 0"></div>
+              </div>
+            <?php endforeach; ?>
+          </div>
+          <div class="small muted" style="display:flex;justify-content:space-between;margin-top:4px">
+            <span><?= $days ? view_e($days[0]['label']) : '' ?></span>
+            <span><?= $days ? view_e($days[count($days) - 1]['label']) : '' ?></span>
+          </div>
+        </div>
+        <div>
+          <div style="font-weight:700;font-size:12.5px;color:#B8431F;margin-bottom:8px">Kümülatif net kâr</div>
+          <div style="display:flex;gap:2px;align-items:flex-end;height:120px;overflow-x:auto">
+            <?php foreach ($days as $d): $h = $maxCum > 0 ? max(2, (int)round(abs($d['cum']) / $maxCum * 100)) : 2; ?>
+              <div title="<?= view_e($d['label']) ?> · <?= view_money($d['cum']) ?>"
+                   style="flex:1 0 8px;display:flex;flex-direction:column;justify-content:flex-end;height:100%">
+                <div style="height:<?= $h ?>%;background:<?= $d['cum'] < 0 ? '#C0392B' : '#B8431F' ?>;border-radius:2px 2px 0 0"></div>
+              </div>
+            <?php endforeach; ?>
+          </div>
+          <div class="small muted" style="display:flex;justify-content:space-between;margin-top:4px">
+            <span><?= $days ? view_e($days[0]['label']) : '' ?></span>
+            <span><?= $days ? view_e(end($days)['label']) : '' ?></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-bottom:14px">
+      <div class="card" style="margin:0">
+        <div class="card-head"><h3>Sipariş metrikleri</h3></div>
+        <div class="breakdown">
+          <div class="b-item"><span class="b-label">Sipariş</span><span class="b-value"><?= (int)($pp['count_all'] ?? 0) ?></span></div>
+          <div class="b-item"><span class="b-label">Maliyeti tam</span><span class="b-value"><?= (int)$o['count'] ?></span></div>
+          <div class="b-item"><span class="b-label">Maliyeti eksik</span><span class="b-value"><?= (int)($pp['missing_cost_count'] ?? 0) ?></span></div>
+          <div class="b-item"><span class="b-label">Ortalama sipariş</span><span class="b-value"><?= (int)$o['count'] > 0 ? view_money($o['sale'] / (int)$o['count']) : '—' ?></span></div>
+          <div class="b-item"><span class="b-label">İade adedi</span><span class="b-value"><?= (int)($retSum['return_qty'] ?? 0) ?></span></div>
+        </div>
+      </div>
+      <div class="card" style="margin:0">
+        <div class="card-head"><h3>Ürün metrikleri</h3></div>
+        <div class="breakdown">
+          <div class="b-item"><span class="b-label">Satılan varyant</span><span class="b-value"><?= (int)($prodMetrics['v'] ?? 0) ?></span></div>
+          <div class="b-item"><span class="b-label">Satılan adet</span><span class="b-value"><?= (int)($prodMetrics['q'] ?? 0) ?></span></div>
+          <div class="b-item"><span class="b-label">Takip edilen ürün</span><span class="b-value"><?= (int)$prod['t'] ?></span></div>
+          <div class="b-item<?= (int)$prod['m'] > 0 ? ' is-neg' : '' ?>"><span class="b-label">Maliyeti eksik ürün</span><span class="b-value"><?= (int)$prod['m'] ?></span></div>
+          <?php if ($topProduct !== null): ?>
+            <div class="b-item"><span class="b-label">En çok satan</span><span class="b-value"><?= (int)$topProduct['q'] ?> adet</span></div>
+          <?php endif; ?>
+        </div>
+        <?php if ($topProduct !== null): ?>
+          <div class="small muted" style="padding:0 12px 12px"><?= view_e((string)($topProduct['product_name'] !== '' ? $topProduct['product_name'] : $topProduct['barcode'])) ?></div>
+        <?php endif; ?>
+      </div>
+      <div class="card" style="margin:0">
+        <div class="card-head"><h3>İade metrikleri</h3></div>
+        <div class="breakdown">
+          <div class="b-item"><span class="b-label">İade tutarı</span><span class="b-value"><?= view_money((float)($retSum['return_sale'] ?? 0)) ?></span></div>
+          <div class="b-item"><span class="b-label">İade kargo zararı</span><span class="b-value"><?= view_money((float)($retSum['return_cargo'] ?? 0)) ?></span></div>
+          <div class="b-item"><span class="b-label">İade / satış</span><span class="b-value"><?= view_pct((float)($retSum['ratio'] ?? 0)) ?></span></div>
+        </div>
+      </div>
+      <div class="card" style="margin:0">
+        <div class="card-head"><h3>Reklam metrikleri</h3></div>
+        <div class="breakdown">
+          <div class="b-item"><span class="b-label">Reklam harcaması</span><span class="b-value"><?= view_money((float)$pp['ads']) ?></span></div>
+          <div class="b-item"><span class="b-label">Reklam / satış</span><span class="b-value"><?= (float)$o['sale'] > 0 ? view_pct((float)$pp['ads'] / (float)$o['sale'] * 100) : '—' ?></span></div>
+          <div class="b-item"><span class="b-label">Reklam / kâr</span><span class="b-value"><?= (float)$pp['real_profit'] > 0 ? view_pct((float)$pp['ads'] / (float)$pp['real_profit'] * 100) : '—' ?></span></div>
+        </div>
+      </div>
+    </div>
 
     <div class="card">
       <div class="card-head">
