@@ -94,6 +94,28 @@ function app_settings_page(PDO $db): void {
             } else {
                 flash_set('ok', 'E-posta ayarları kaydedildi.');
             }
+        } elseif ($postTab === 'toplu') {
+            $r = settings_save($db, $uid, [
+                'feed_url' => (string)($_POST['feed_url'] ?? ''),
+                'feed_format' => (string)($_POST['feed_format'] ?? 'auto'),
+                'feed_fields' => (array)($_POST['feed_fields'] ?? []),
+            ]);
+            if (empty($r['ok'])) {
+                flash_set('bad', (string)($r['error'] ?? 'Kaydedilemedi.'));
+            } elseif (isset($_POST['feed_now'])) {
+                require_once __DIR__ . '/../../lib/feed.php';
+                $run = feed_run($db, $uid, $mk);
+                if ($run['ok']) {
+                    $st = $run['stats'] ?? [];
+                    flash_set('ok', sprintf('Besleme uygulandı · %d satır, %d eşleşti, %d güncellendi, %d eşleşmedi, %d maliyet değişti',
+                        (int)($st['rows'] ?? 0), (int)($st['matched'] ?? 0), (int)($st['updated'] ?? 0),
+                        (int)($st['missing'] ?? 0), (int)($st['cost_changed'] ?? 0)));
+                } else {
+                    flash_set('bad', (string)$run['message']);
+                }
+            } else {
+                flash_set('ok', 'Besleme ayarları kaydedildi.');
+            }
         } elseif ($postTab === 'kargo') {
             $rates = [];
             $bad = false;
@@ -367,14 +389,50 @@ function app_settings_page(PDO $db): void {
 
     <?php elseif ($tab === 'toplu'): ?>
       <div class="card">
-        <div class="card-head"><h3>Toplu İşlemler</h3></div>
-        <p class="small">
-          XML / CSV ile toplu maliyet ve desi güncelleme. Şimdilik CSV akışı kullanılabilir:
-          <a href="/panel/urunler" style="font-weight:700;color:var(--primary-dark)">Ürün Ayarları → CSV ile maliyet yükle</a>
-        </p>
-        <div class="alert warn" style="margin-top:12px">
-          XML beslemesi (maliyet/desi alanlarını periyodik çekme) sonraki fazda eklenecek.
+        <div class="card-head"><h3>XML / CSV Beslemesi</h3>
+          <span style="margin-left:auto" class="small muted"><?= $s['feed_last_run'] !== '' ? 'son çalışma: ' . view_e($s['feed_last_run']) : 'henüz çalışmadı' ?></span>
         </div>
+        <p class="small muted" style="margin-bottom:12px">
+          Tedarikçi/ERP XML veya CSV adresini gir; maliyet, stok, fiyat ve desi bilgileri periyodik olarak çekilip ürünlere yazılır.
+          Barkod alanı zorunludur. Yalnız işaretlediğin alanlar güncellenir; maliyet değişiklikleri maliyet geçmişine yazılır.
+        </p>
+        <form method="post" action="/panel/ayarlar">
+          <?= csrf_field() ?>
+          <input type="hidden" name="tab" value="toplu">
+          <div style="display:grid;grid-template-columns:3fr 1fr;gap:10px">
+            <div class="field" style="margin:0">
+              <label for="feed_url">Besleme adresi (XML / CSV)</label>
+              <input class="input" id="feed_url" name="feed_url" value="<?= view_e($s['feed_url']) ?>" placeholder="https://ornek.com/urunler.xml">
+            </div>
+            <div class="field" style="margin:0">
+              <label for="feed_format">Biçim</label>
+              <select class="input" id="feed_format" name="feed_format">
+                <?php foreach (['auto' => 'Otomatik', 'xml' => 'XML', 'csv' => 'CSV'] as $k => $lab): ?>
+                  <option value="<?= $k ?>" <?= $s['feed_format'] === $k ? 'selected' : '' ?>><?= view_e($lab) ?></option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:12px">
+            <?php foreach (['cost' => 'Maliyet', 'stock' => 'Stok', 'price' => 'Fiyat', 'desi' => 'Desi'] as $k => $lab): ?>
+              <label class="small" style="display:flex;gap:6px;align-items:center">
+                <input type="hidden" name="feed_fields[<?= $k ?>]" value="0">
+                <input type="checkbox" name="feed_fields[<?= $k ?>]" value="1" <?= (int)($s['feed_fields'][$k] ?? 0) === 1 ? 'checked' : '' ?>>
+                <?= view_e($lab) ?>
+              </label>
+            <?php endforeach; ?>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+            <button class="btn" type="submit">Kaydet</button>
+            <button class="btn btn-ghost" type="submit" name="feed_now" value="1">Şimdi çek ve uygula</button>
+          </div>
+        </form>
+        <?php if ($s['feed_last_status'] !== ''): ?>
+          <div class="alert" style="margin-top:12px">Son sonuç: <?= view_e($s['feed_last_status']) ?></div>
+        <?php endif; ?>
+        <p class="small muted" style="margin-top:10px">
+          Otomatik çekim için cron: <code>php server/php/feed.php</code> (ör. saatte 1 veya günde 1).
+        </p>
       </div>
     <?php endif; ?>
 

@@ -45,6 +45,12 @@ function settings_defaults(): array {
         'mail_from_name' => 'covisca',
         'mail_daily' => 1,
         'last_daily_mail' => '',
+        // XML/CSV besleme
+        'feed_url' => '',
+        'feed_format' => 'auto', // auto | xml | csv
+        'feed_fields' => ['cost' => 1, 'stock' => 1, 'price' => 1, 'desi' => 1],
+        'feed_last_run' => '',
+        'feed_last_status' => '',
     ];
 }
 
@@ -107,6 +113,15 @@ function settings_get(PDO $db, int $userId): array {
         'mail_from_name' => trim((string)($s['mail_from_name'] ?? 'covisca')),
         'mail_daily' => !empty($s['mail_daily']) ? 1 : 0,
         'last_daily_mail' => (string)($s['last_daily_mail'] ?? ''),
+        'feed_url' => trim((string)($s['feed_url'] ?? '')),
+        'feed_format' => in_array((string)($s['feed_format'] ?? 'auto'), ['auto', 'xml', 'csv'], true)
+            ? (string)$s['feed_format'] : 'auto',
+        'feed_fields' => array_merge(
+            ['cost' => 1, 'stock' => 1, 'price' => 1, 'desi' => 1],
+            array_map('intval', (array)($s['feed_fields'] ?? []))
+        ),
+        'feed_last_run' => (string)($s['feed_last_run'] ?? ''),
+        'feed_last_status' => (string)($s['feed_last_status'] ?? ''),
     ];
 }
 
@@ -225,6 +240,30 @@ function settings_save(PDO $db, int $userId, array $input): array {
     if (array_key_exists('mail_from_name', $input)) $cur['mail_from_name'] = trim((string)$input['mail_from_name']);
     if (array_key_exists('mail_daily', $input)) $cur['mail_daily'] = !empty($input['mail_daily']) ? 1 : 0;
     if (array_key_exists('last_daily_mail', $input)) $cur['last_daily_mail'] = (string)$input['last_daily_mail'];
+
+    // XML/CSV besleme
+    if (array_key_exists('feed_url', $input)) {
+        $url = trim((string)$input['feed_url']);
+        if ($url !== '' && !preg_match('#^https?://#i', $url)) {
+            return ['ok' => false, 'error' => 'Besleme adresi http(s):// ile başlamalı.'];
+        }
+        $cur['feed_url'] = $url;
+    }
+    if (array_key_exists('feed_format', $input)) {
+        $f = (string)$input['feed_format'];
+        if (!in_array($f, ['auto', 'xml', 'csv'], true)) return ['ok' => false, 'error' => 'Geçersiz besleme biçimi.'];
+        $cur['feed_format'] = $f;
+    }
+    if (array_key_exists('feed_fields', $input) && is_array($input['feed_fields'])) {
+        $cur['feed_fields'] = [
+            'cost' => !empty($input['feed_fields']['cost']) ? 1 : 0,
+            'stock' => !empty($input['feed_fields']['stock']) ? 1 : 0,
+            'price' => !empty($input['feed_fields']['price']) ? 1 : 0,
+            'desi' => !empty($input['feed_fields']['desi']) ? 1 : 0,
+        ];
+    }
+    if (array_key_exists('feed_last_run', $input)) $cur['feed_last_run'] = (string)$input['feed_last_run'];
+    if (array_key_exists('feed_last_status', $input)) $cur['feed_last_status'] = (string)$input['feed_last_status'];
 
     $json = json_encode($cur, JSON_UNESCAPED_UNICODE);
     $db->prepare("INSERT INTO settings (user_id, data, updated_at) VALUES (?, ?, datetime('now'))

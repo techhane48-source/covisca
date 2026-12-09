@@ -62,10 +62,12 @@ Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php
    0 * * * *  php /home/KULLANICI/domains/ALANADI/server/php/sync.php auto
    30 3 * * * php /home/KULLANICI/domains/ALANADI/server/php/backup.php 14
    0 9 * * *  php /home/KULLANICI/domains/ALANADI/server/php/notify.php
+   0 6 * * *  php /home/KULLANICI/domains/ALANADI/server/php/feed.php
    ```
    - `sync.php auto`: son tam senkron 20 saatten eskiyse tam, değilse artımlı (saatlik).
    - `backup.php 14`: günlük SQLite yedeği, 14 gün saklama (`data/backups/`).
    - `notify.php`: günlük özet e-postası (SMTP **Ayarlar → E-posta**'da tanımlıysa; günde 1 kez).
+   - `feed.php`: XML/CSV beslemesini çekip maliyet/stok/fiyat/desi günceller (**Ayarlar → Toplu**).
 5. **İlk kurulum**: `/panel/entegrasyon` üzerinden Trendyol satıcı ID + API anahtarı gir,
    sonra bir kez `php server/php/sync.php full` çalıştır (ürün + 98 gün sipariş + kargo faturası).
 6. **Güvenlik**: `data/` dizinine tarayıcıdan erişilemediğini doğrula
