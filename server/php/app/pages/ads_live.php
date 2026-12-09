@@ -27,12 +27,18 @@ function app_report_ads_page(PDO $db): void {
     $ads = 0.0;
     foreach ($types as $t) $ads += (float)$t['d'];
 
+    // Melontik birebir: satış = maliyeti TAM olan siparişlerin cirosu (ürün raporuyla aynı küme),
+    // kâr = tüm siparişlerin kârı (maliyeti eksiklerde zaten 0).
     $st = $db->prepare(
-        "SELECT COUNT(*) c, COALESCE(SUM(sale),0) sale, COALESCE(SUM(profit),0) profit
-         FROM orders WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
-           AND LOWER(status) NOT IN ('cancelled','returned','unsupplied')"
+        "SELECT
+            (SELECT COUNT(*) FROM orders WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
+                AND LOWER(status) NOT IN ('cancelled','unsupplied') AND cost_missing = 0) c,
+            (SELECT COALESCE(SUM(sale),0) FROM orders WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
+                AND LOWER(status) NOT IN ('cancelled','unsupplied') AND cost_missing = 0) sale,
+            (SELECT COALESCE(SUM(profit),0) FROM orders WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
+                AND LOWER(status) NOT IN ('cancelled','unsupplied')) profit"
     );
-    $st->execute([$uid, $mk, $fromSql, $toSql]);
+    $st->execute([$uid, $mk, $fromSql, $toSql, $uid, $mk, $fromSql, $toSql, $uid, $mk, $fromSql, $toSql]);
     $o = $st->fetch(PDO::FETCH_ASSOC) ?: ['c' => 0, 'sale' => 0, 'profit' => 0];
     $sale = (float)$o['sale'];
     $profit = (float)$o['profit'];
@@ -103,38 +109,59 @@ function app_live_page(PDO $db): void {
     $tz = new DateTimeZone('Europe/Istanbul');
     $now = new DateTimeImmutable('now', $tz);
     $from = $now->setTime(0, 0)->format('Y-m-d H:i:s');
-    $to = $now->format('Y-m-d H:i:s');
+    $to = $now->add(new DateInterval('P1D'))->setTime(0, 0)->format('Y-m-d H:i:s'); // gün sonu (tamamı)
+    $yFrom = $now->modify('-1 day')->setTime(0, 0)->format('Y-m-d H:i:s');
+    $yTo = $from;
 
-    $st = $db->prepare(
-        "SELECT COUNT(*) c, COALESCE(SUM(sale),0) sale, COALESCE(SUM(cost),0) cost,
+    // Melontik "günlük finans raporu": satış/maliyet yalnız maliyeti TAM siparişlerden,
+    // kâr tüm siparişlerden (maliyeti eksiklerde 0). İade/iade edilmiş siparişler DAHİL, iptal hariç.
+    $aggSql = "SELECT COUNT(*) c, COALESCE(SUM(sale),0) sale, COALESCE(SUM(cost),0) cost,
                 COALESCE(SUM(profit),0) profit, COALESCE(SUM(commission),0) commission,
                 COALESCE(SUM(cargo),0) cargo, COALESCE(SUM(service_fee),0) service_fee,
-                COALESCE(SUM(net_kdv),0) net_kdv, COALESCE(SUM(stopaj),0) stopaj
+                COALESCE(SUM(net_kdv),0) net_kdv, COALESCE(SUM(stopaj),0) stopaj,
+                COALESCE(SUM(discount),0) discount, COALESCE(SUM(return_count),0) ret
          FROM orders WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
-           AND LOWER(status) NOT IN ('cancelled','returned','unsupplied')"
-    );
+           AND LOWER(status) NOT IN ('cancelled','unsupplied') AND cost_missing = 0";
+    $st = $db->prepare($aggSql);
     $st->execute([$uid, $mk, $from, $to]);
     $o = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+    $st->execute([$uid, $mk, $yFrom, $yTo]);
+    $yo = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+
     $sale = (float)($o['sale'] ?? 0);
     $cost = (float)($o['cost'] ?? 0);
     $profit = (float)($o['profit'] ?? 0);
 
-    // Saatlik kırılım
-    $st = $db->prepare(
-        "SELECT CAST(strftime('%H', order_date) AS INTEGER) h, COUNT(*) c,
-                COALESCE(SUM(sale),0) sale, COALESCE(SUM(profit),0) profit
-         FROM orders WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
-           AND LOWER(status) NOT IN ('cancelled','returned','unsupplied')
-         GROUP BY h ORDER BY h"
-    );
+    // Bugünün reklam/ceza giderleri (finans defteri)
+    $st = $db->prepare("SELECT bucket, COALESCE(SUM(debt),0) d FROM finance_items
+        WHERE user_id = ? AND marketplace = ? AND transaction_date >= ? AND transaction_date < ?
+          AND bucket IN ('ads','penalty','other') GROUP BY bucket");
     $st->execute([$uid, $mk, $from, $to]);
-    $hourly = array_fill(0, 24, ['sale' => 0.0, 'profit' => 0.0, 'c' => 0]);
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        $h = max(0, min(23, (int)$r['h']));
-        $hourly[$h] = ['sale' => (float)$r['sale'], 'profit' => (float)$r['profit'], 'c' => (int)$r['c']];
+    $fin = ['ads' => 0.0, 'penalty' => 0.0, 'other' => 0.0];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $fin[(string)$r['bucket']] = (float)$r['d'];
+
+    // Saatlik KÜMÜLATİF kâr (bugün ve dün)
+    $hourSql = "SELECT CAST(strftime('%H', order_date) AS INTEGER) h, COALESCE(SUM(profit),0) profit
+         FROM orders WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
+           AND LOWER(status) NOT IN ('cancelled','unsupplied') AND cost_missing = 0
+         GROUP BY h ORDER BY h";
+    $hs = $db->prepare($hourSql);
+    $todayH = array_fill(0, 24, 0.0);
+    $yestH = array_fill(0, 24, 0.0);
+    $hs->execute([$uid, $mk, $from, $to]);
+    foreach ($hs->fetchAll(PDO::FETCH_ASSOC) as $r) $todayH[max(0, min(23, (int)$r['h']))] = (float)$r['profit'];
+    $hs->execute([$uid, $mk, $yFrom, $yTo]);
+    foreach ($hs->fetchAll(PDO::FETCH_ASSOC) as $r) $yestH[max(0, min(23, (int)$r['h']))] = (float)$r['profit'];
+    // Kümülatif
+    $curT = 0.0; $curY = 0.0;
+    $hourly = [];
+    for ($h = 0; $h < 24; $h++) {
+        $curT += $todayH[$h];
+        $curY += $yestH[$h];
+        $hourly[$h] = ['today' => $curT, 'yesterday' => $curY];
     }
     $maxAbs = 1.0;
-    foreach ($hourly as $h) $maxAbs = max($maxAbs, abs($h['profit']));
+    foreach ($hourly as $h) $maxAbs = max($maxAbs, abs($h['today']), abs($h['yesterday']));
 
     // Bugünün ürünleri
     $rows = report_product_rows($db, $uid, $mk, $from, $to);
@@ -149,6 +176,11 @@ function app_live_page(PDO $db): void {
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) $prodInfo[(string)$p['barcode']] = $p;
     }
 
+    $yProfit = (float)($yo['profit'] ?? 0);
+    $ySale = (float)($yo['sale'] ?? 0);
+    $dProfitPct = $yProfit != 0.0 ? ($profit - $yProfit) / abs($yProfit) * 100 : null;
+    $dSalePct = $ySale != 0.0 ? ($sale - $ySale) / abs($ySale) * 100 : null;
+
     $email = app_user_email($db, $uid);
     app_layout_start('Canlı Performans', '/panel/canli-performans', ['email' => $email]);
     app_page_head('Canlı Performans', 'Bugün · ' . view_date($from, false));
@@ -158,12 +190,14 @@ function app_live_page(PDO $db): void {
       <div class="kpi is-hero">
         <div class="kpi-label">Bugünkü net kâr</div>
         <div class="kpi-value"><?= view_money($profit) ?></div>
-        <div class="kpi-foot"><?= (int)($o['c'] ?? 0) ?> sipariş</div>
+        <div class="kpi-foot"><?= (int)($o['c'] ?? 0) ?> sipariş · dün <?= view_money($yProfit) ?>
+          <?= $dProfitPct !== null ? '(' . ($dProfitPct >= 0 ? '+' : '') . view_pct($dProfitPct) . ')' : '' ?></div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Ciro</div>
         <div class="kpi-value"><?= view_money($sale) ?></div>
-        <div class="kpi-foot">KDV dahil</div>
+        <div class="kpi-foot">dün <?= view_money($ySale) ?>
+          <?= $dSalePct !== null ? '(' . ($dSalePct >= 0 ? '+' : '') . view_pct($dSalePct) . ')' : '' ?></div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Kâr / Maliyet</div>
@@ -177,13 +211,32 @@ function app_live_page(PDO $db): void {
       </div>
     </div>
 
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-head"><h3>Günlük finans</h3><span class="small muted" style="margin-left:auto">iptal hariç · maliyeti eksik siparişler satışa girmez</span></div>
+      <div class="table-wrap"><table class="data">
+        <tbody>
+          <tr><td>Satış</td><td class="num"><?= view_money($sale) ?></td></tr>
+          <tr><td>Maliyet</td><td class="num">-<?= view_money($cost) ?></td></tr>
+          <tr><td>Komisyon</td><td class="num">-<?= view_money((float)($o['commission'] ?? 0)) ?></td></tr>
+          <tr><td>Kargo</td><td class="num">-<?= view_money((float)($o['cargo'] ?? 0)) ?></td></tr>
+          <tr><td>Hizmet bedeli</td><td class="num">-<?= view_money((float)($o['service_fee'] ?? 0)) ?></td></tr>
+          <tr><td>Net KDV</td><td class="num">-<?= view_money((float)($o['net_kdv'] ?? 0)) ?></td></tr>
+          <tr><td>Stopaj</td><td class="num">-<?= view_money((float)($o['stopaj'] ?? 0)) ?></td></tr>
+          <tr><td>Reklam</td><td class="num">-<?= view_money($fin['ads']) ?></td></tr>
+          <tr><td>Ceza</td><td class="num">-<?= view_money($fin['penalty']) ?></td></tr>
+          <tr style="font-weight:700;background:#FFF7F4"><td>Kâr (reklam/ceza hariç)</td><td class="num"><?= view_money($profit) ?></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
     <div class="mcard" style="padding:14px 16px;margin-bottom:14px">
-      <div style="font-weight:700;color:#B8431F;font-size:12.5px;margin-bottom:10px">Saatlik kâr</div>
+      <div style="font-weight:700;color:#B8431F;font-size:12.5px;margin-bottom:10px">Saatlik kümülatif kâr — bugün / dün</div>
       <div class="hbar-chart">
-        <?php for ($h = 0; $h < 24; $h++): $p = $hourly[$h]['profit']; $pct = (int)round(abs($p) / $maxAbs * 100); ?>
-          <div class="hbar-col" title="<?= sprintf('%02d:00', $h) ?> · kâr <?= view_money($p) ?> · <?= $hourly[$h]['c'] ?> sipariş">
-            <div class="hbar-track">
-              <div class="hbar-fill<?= $p < 0 ? ' neg' : '' ?>" style="height:<?= max(2, $pct) ?>%"></div>
+        <?php for ($h = 0; $h < 24; $h++): $p = $hourly[$h]['today']; $yp = $hourly[$h]['yesterday']; ?>
+          <div class="hbar-col" title="<?= sprintf('%02d:00', $h) ?> · bugün <?= view_money($p) ?> · dün <?= view_money($yp) ?>">
+            <div class="hbar-track" style="display:flex;gap:1px;align-items:flex-end">
+              <div class="hbar-fill<?= $p < 0 ? ' neg' : '' ?>" style="height:<?= max(2, (int)round(abs($p) / $maxAbs * 100)) ?>%"></div>
+              <div class="hbar-fill" style="height:<?= max(2, (int)round(abs($yp) / $maxAbs * 100)) ?>%;opacity:.35"></div>
             </div>
             <div class="hbar-label"><?= $h % 3 === 0 ? $h : '' ?></div>
           </div>
