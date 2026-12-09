@@ -174,6 +174,13 @@ function settings_save(PDO $db, int $userId, array $input): array {
         }
         $cur['currency'] = $c;
     }
+    if (array_key_exists('target_margin', $input)) {
+        $v = str_replace(',', '.', (string)$input['target_margin']);
+        if ($v !== '' && (!is_numeric($v) || (float)$v < 0 || (float)$v > 1000)) {
+            return ['ok' => false, 'error' => 'Hedef kâr marjı 0–1000 arasında sayı olmalı.'];
+        }
+        $cur['target_margin'] = $v === '' ? 25.0 : (float)$v;
+    }
     if (array_key_exists('alert_min_margin', $input)) {
         $v = str_replace(',', '.', (string)$input['alert_min_margin']);
         if ($v !== '' && !is_numeric($v)) {

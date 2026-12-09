@@ -42,6 +42,7 @@ function app_settings_page(PDO $db): void {
                 'stopaj' => (string)($_POST['stopaj'] ?? '1'),
                 'order_expense' => (string)($_POST['order_expense'] ?? '0'),
                 'currency' => (string)($_POST['currency'] ?? 'TRY'),
+                'target_margin' => (string)($_POST['target_margin'] ?? '25'),
             ]);
             if (!empty($r['ok'])) {
                 $n = orders_recalculate($db, $uid, $mk, settings_get($db, $uid));
@@ -190,6 +191,12 @@ function app_settings_page(PDO $db): void {
             <input class="input" id="order_expense" name="order_expense" inputmode="decimal"
                    value="<?= calc_format((float)$s['order_expense']) ?>" style="max-width:220px">
             <div class="hint">Paketleme gibi her sipariş için ödenen sabit tutar; geçmiş siparişler de yeniden hesaplanır.</div>
+          </div>
+          <div class="field">
+            <label for="target_margin">Hedef kâr marjı (%)</label>
+            <input class="input" id="target_margin" name="target_margin" inputmode="decimal"
+                   value="<?= calc_format((float)$s['target_margin']) ?>" style="max-width:220px">
+            <div class="hint">Ürün Fiyatlandırma ekranında varsayılan hedef; kategori özel hedefi yoksa kullanılır.</div>
           </div>
           <div class="field">
             <label for="currency">Varsayılan para birimi</label>

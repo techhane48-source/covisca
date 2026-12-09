@@ -9,6 +9,7 @@ require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/engine.php';
 require_once __DIR__ . '/../../lib/cargo.php';
 require_once __DIR__ . '/../../lib/products.php';
+require_once __DIR__ . '/../../lib/settings.php';
 require_once __DIR__ . '/reports.php';
 
 function app_pricing_page(PDO $db): void {
@@ -24,7 +25,8 @@ function app_pricing_page(PDO $db): void {
     $delivery = (string)($_GET['teslimat'] ?? 'standart');
     $micro = !empty($_GET['mikro']);
     $mode = (string)($_GET['hedef_tip'] ?? 'marj');
-    $targetRaw = trim((string)($_GET['hedef'] ?? ''));
+    $settings = settings_get($db, $uid);
+    $targetRaw = array_key_exists('hedef', $_GET) ? trim((string)$_GET['hedef']) : calc_format((float)$settings['target_margin']);
 
     $hasInput = $cost !== '' && $targetRaw !== '';
     $result = null;
