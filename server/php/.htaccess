@@ -1,0 +1,11 @@
+# covisca — kod/veri dizinleri dışarıdan erişilemez.
+# Belge kökü (document root) server/php ise public/ servis edilir, bu dizinler kapalı kalır.
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(lib|app|tests|data|vendor)/ - [F,L]
+</IfModule>
+
+<FilesMatch "\.(sqlite|sqlite3|enc-key|env|log|bak|phar)$">
+  Require all denied
+</FilesMatch>

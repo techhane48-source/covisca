@@ -1,0 +1,25 @@
+# covisca — ön denetleyici (front controller)
+# Apache 2.4 / Hostinger paylaşımlı hosting
+
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Gerçek dosyalar (assets) doğrudan servis edilir, geri kalan her şey index.php'ye gider.
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+  RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+# Güvenlik başlıkları
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# .env / sqlite / anahtar dosyaları asla servis edilmesin
+<FilesMatch "\.(sqlite|sqlite3|enc-key|env|log|bak)$">
+  Require all denied
+</FilesMatch>

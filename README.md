@@ -49,6 +49,26 @@ php server/php/dogrula-kategori.php "<Bearer ...>" 3
 Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php $_.FullName }
 ```
 
+## Yayına alma (Hostinger / paylaşımlı hosting)
+
+1. **Belge kökü (document root) = `server/php`** olacak şekilde yükle.
+   - `server/php/public/index.php` giriş noktasıdır; `.htaccess` yönlendirmeyi yapar.
+   - `server/php/.htaccess` → `lib/ app/ tests/ data/` dizinlerini dışarıdan kapatır.
+2. **`server/data` yazılabilir** olmalı (SQLite + `.enc-key` + `backups/`). İzin: `0750` (dosyalar `0640`).
+   - `.enc-key` ilk çalıştırmada otomatik üretilir; **bu dosyayı kaybetme**, entegrasyon anahtarları onunla çözülür.
+3. **HTTPS** zorunlu (Hostinger panelinden Let's Encrypt).
+4. **Cron** (Hostinger > Gelişmiş > Cron Jobs):
+   ```
+   0 * * * *  php /home/KULLANICI/domains/ALANADI/server/php/sync.php auto
+   30 3 * * * php /home/KULLANICI/domains/ALANADI/server/php/backup.php 14
+   ```
+   - `sync.php auto`: son tam senkron 20 saatten eskiyse tam, değilse artımlı (saatlik).
+   - `backup.php 14`: günlük SQLite yedeği, 14 gün saklama (`data/backups/`).
+5. **İlk kurulum**: `/panel/entegrasyon` üzerinden Trendyol satıcı ID + API anahtarı gir,
+   sonra bir kez `php server/php/sync.php full` çalıştır (ürün + 98 gün sipariş + kargo faturası).
+6. **Güvenlik**: `data/` dizinine tarayıcıdan erişilemediğini doğrula
+   (`/server/data/app.sqlite` → 403/404), paneli güçlü parolayla kullan.
+
 ## Dizin yapısı
 
 ```
