@@ -63,12 +63,29 @@ function app_orders_page(PDO $db): void {
             ['Sipariş No', 'Paket', 'Tarih', 'Durum', 'Satış', 'Maliyet', 'Ekstra Gider', 'Komisyon', 'Kargo', 'Hizmet Bedeli', 'Net KDV', 'Stopaj', 'Kâr', 'Marj %'], $out, 'Sipariş Kârlılık');
     }
 
-    $listSql = "SELECT order_number, package_id, status, order_date, sale, cost, commission, cargo,
-                       cargo_source, commission_estimated, cost_missing, service_fee, net_kdv, stopaj, profit, margin
+    $listSql = "SELECT id, order_number, package_id, status, order_date, sale, cost, commission, cargo,
+                       cargo_source, commission_estimated, cost_missing, service_fee, net_kdv, stopaj, profit, margin, extra_expense,
+                       return_count, return_delivery_loss
                 FROM orders WHERE $whereSql ORDER BY order_date DESC, id DESC LIMIT $per OFFSET $offset";
     $st = $db->prepare($listSql);
     $st->execute($args);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+
+    // Sipariş detayı: satır kırılımı + indirimler (melontik "Detaylar").
+    $linesByOrder = [];
+    $discByOrder = [];
+    if ($rows) {
+        $ids = array_map(static fn($r) => (int)$r['id'], $rows);
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $lq = $db->prepare("SELECT order_id, barcode, product_name, quantity, sale, cost, extra_expense, commission_rate,
+                                  vat_rate, net_vat, stopaj, item_profit, returned_qty, delivery_type
+                           FROM order_lines WHERE order_id IN ($in) ORDER BY id");
+        $lq->execute($ids);
+        foreach ($lq->fetchAll(PDO::FETCH_ASSOC) as $ln) $linesByOrder[(int)$ln['order_id']][] = $ln;
+        $dq = $db->prepare("SELECT order_id, name, amount FROM order_discounts WHERE order_id IN ($in) ORDER BY id");
+        $dq->execute($ids);
+        foreach ($dq->fetchAll(PDO::FETCH_ASSOC) as $d) $discByOrder[(int)$d['order_id']][] = $d;
+    }
 
     $pages = max(1, (int)ceil((int)$tot['c'] / $per));
     $email = app_user_email($db, $uid);
@@ -112,16 +129,16 @@ function app_orders_page(PDO $db): void {
             <tr>
               <th>Sipariş</th><th>Tarih</th><th>Durum</th>
               <th class="num">Satış</th><th class="num">Maliyet</th><th class="num">Komisyon</th>
-              <th class="num">Kargo</th><th class="num">Kâr</th><th class="num">Marj</th>
+              <th class="num">Kargo</th><th class="num">Kâr</th><th class="num">Marj</th><th></th>
             </tr>
           </thead>
           <tbody>
             <?php if (!$rows): ?>
-              <tr><td colspan="9" class="muted" style="padding:24px;text-align:center">Kayıt yok.</td></tr>
+              <tr><td colspan="10" class="muted" style="padding:24px;text-align:center">Kayıt yok.</td></tr>
             <?php endif; ?>
-            <?php foreach ($rows as $r): [$sl, $tone] = view_status((string)$r['status']); ?>
+            <?php foreach ($rows as $r): [$sl, $tone] = view_status((string)$r['status']); $oid = (int)$r['id']; ?>
               <tr>
-                <td class="mono"><?= view_e((string)$r['order_number']) ?></td>
+                <td class="mono"><?= view_e((string)$r['order_number']) ?><?php if ((string)$r['package_id'] !== ''): ?><div class="small muted mono">paket <?= view_e((string)$r['package_id']) ?></div><?php endif; ?></td>
                 <td><?= view_date((string)$r['order_date'], true) ?></td>
                 <td><span class="badge <?= view_e($tone) ?>"><?= view_e($sl) ?></span></td>
                 <td class="num"><?= view_money((float)$r['sale']) ?></td>
@@ -130,6 +147,48 @@ function app_orders_page(PDO $db): void {
                 <td class="num"><?= view_money((float)$r['cargo']) ?></td>
                 <td class="num"><strong><?= view_money((float)$r['profit']) ?></strong><?php if ((int)($r['cost_missing'] ?? 0) === 1): ?> <span class="badge warn">maliyet yok</span><?php endif; ?></td>
                 <td class="num"><?= (int)($r['cost_missing'] ?? 0) === 1 ? '—' : view_pct((float)$r['margin']) ?></td>
+                <td><button class="btn btn-ghost btn-sm" type="button" onclick="var d=document.getElementById('det-<?= $oid ?>');d.style.display=d.style.display==='none'?'':'none';">Detaylar</button></td>
+              </tr>
+              <tr id="det-<?= $oid ?>" style="display:none">
+                <td colspan="10" style="background:#FBFAF8;padding:14px 16px">
+                  <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px" class="small">
+                    <span>Kargo kaynağı: <strong><?= view_e((string)($r['cargo_source'] ?? '—')) ?></strong></span>
+                    <span>Hizmet bedeli: <strong><?= view_money((float)$r['service_fee']) ?></strong></span>
+                    <span>Net KDV: <strong><?= view_money((float)$r['net_kdv']) ?></strong></span>
+                    <span>Stopaj: <strong><?= view_money((float)$r['stopaj']) ?></strong></span>
+                    <span>Ekstra gider: <strong><?= view_money((float)($r['extra_expense'] ?? 0)) ?></strong></span>
+                    <?php if ((int)($r['return_count'] ?? 0) > 0): ?>
+                      <span>İade: <strong><?= (int)$r['return_count'] ?> adet</strong> · iade kargo zararı <strong><?= view_money((float)($r['return_delivery_loss'] ?? 0)) ?></strong></span>
+                    <?php endif; ?>
+                  </div>
+                  <?php if (!empty($discByOrder[$oid])): ?>
+                    <div class="small" style="margin-bottom:8px">İndirimler:
+                      <?= implode(' · ', array_map(static fn($d) => '<strong>' . view_e((string)$d['name']) . '</strong> ' . view_money((float)$d['amount']), $discByOrder[$oid])) ?>
+                    </div>
+                  <?php endif; ?>
+                  <table class="data" style="background:#fff">
+                    <thead>
+                      <tr><th>Ürün</th><th>Barkod</th><th class="num">Adet</th><th class="num">Satış</th><th class="num">Maliyet</th>
+                        <th class="num">Ekstra</th><th class="num">Komisyon</th><th class="num">Net KDV</th><th class="num">Stopaj</th><th class="num">Kâr</th></tr>
+                    </thead>
+                    <tbody>
+                      <?php foreach (($linesByOrder[$oid] ?? []) as $ln): ?>
+                        <tr>
+                          <td style="white-space:normal;min-width:200px"><?= view_e((string)($ln['product_name'] !== '' ? $ln['product_name'] : '—')) ?></td>
+                          <td class="mono"><?= view_e((string)$ln['barcode']) ?></td>
+                          <td class="num"><?= (int)$ln['quantity'] ?><?php if ((int)$ln['returned_qty'] > 0): ?> <span class="badge warn"><?= (int)$ln['returned_qty'] ?> iade</span><?php endif; ?></td>
+                          <td class="num"><?= view_money((float)$ln['sale']) ?></td>
+                          <td class="num"><?= view_money((float)$ln['cost']) ?></td>
+                          <td class="num"><?= view_money((float)($ln['extra_expense'] ?? 0)) ?></td>
+                          <td class="num"><?= view_money((float)((float)$ln['sale'] * (float)$ln['commission_rate'] / 100)) ?> <span class="small muted">%<?= calc_format((float)$ln['commission_rate']) ?></span></td>
+                          <td class="num"><?= view_money((float)$ln['net_vat']) ?></td>
+                          <td class="num"><?= view_money((float)$ln['stopaj']) ?></td>
+                          <td class="num"><strong><?= view_money((float)$ln['item_profit']) ?></strong></td>
+                        </tr>
+                      <?php endforeach; ?>
+                    </tbody>
+                  </table>
+                </td>
               </tr>
             <?php endforeach; ?>
           </tbody>
@@ -138,7 +197,7 @@ function app_orders_page(PDO $db): void {
       <?php if ($pages > 1): ?>
         <div style="display:flex;gap:6px;justify-content:center;margin-top:14px">
           <?php for ($i = 1; $i <= min($pages, 12); $i++): ?>
-            <a class="tab<?= $i === $page ? ' is-active' : '' ?>" href="<?= view_e(view_url('/panel/rapor/siparis-karlilik', ['sayfa' => $i] + $baseQuery)) ?>"><?= $i ?></a>
+            <a class="tab<?= $i === $page ? ' is-active' : '' ?>" href="<?= view_e(view_url('/panel/rapor/siparis-karlilik', ['sayfa' => $i, 'period' => $period] + $baseQuery)) ?>"><?= $i ?></a>
           <?php endfor; ?>
           <?php if ($pages > 12): ?><span class="small muted" style="align-self:center">… <?= $pages ?> sayfa</span><?php endif; ?>
         </div>
