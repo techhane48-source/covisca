@@ -130,7 +130,8 @@ function app_dashboard_page(PDO $db): void {
     $email = app_user_email($db, $uid);
 
     app_layout_start('Dashboard', '/panel', ['email' => $email]);
-    app_page_head('Dashboard', 'Dönem: ' . view_date_range($fromSql, $toSql));
+    app_page_head('Dashboard', 'Dönem: ' . view_date_range($fromSql, $toSql),
+        '<button class="btn btn-ghost btn-sm" type="button" onclick="window.print()">PDF olarak indir</button>');
 
     if ($intgRow === null) {
         ?>
@@ -396,6 +397,14 @@ function app_dashboard_page(PDO $db): void {
         <div class="b-item"><span class="b-label">Maliyeti girilmiş</span><span class="b-value"><?= (int)$prod['t'] - (int)$prod['m'] ?></span></div>
       </div>
     </div>
+    <style>
+      @media print {
+        .sidebar, .topbar, .tabs, .btn, .alert { display: none !important; }
+        .main { margin: 0 !important; padding: 0 !important; }
+        .card, .kpi { break-inside: avoid; box-shadow: none !important; }
+        body { background: #fff !important; }
+      }
+    </style>
     <?php
 
     app_layout_end();
