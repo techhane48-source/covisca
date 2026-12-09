@@ -80,6 +80,56 @@ function product_profit(array $product, string $marketplace, array $cargoRates =
 }
 
 /**
+ * Kâr Marjı Listesi'ndeki ürün için hedefe göre TSF fiyatı bulur.
+ * Değerlendirici, listeyle birebir aynı product_profit'tir (kargo barem kademesi dahil).
+ * @param array{profit?:float, ratio?:float, margin?:float} $target
+ * @return array{found:bool, price:?float, profit:?float, margin:?float, ratio:?float}
+ */
+function product_solve_price(array $product, string $marketplace, array $cargoRates, array $target): array {
+    $basis = 'profit';
+    $value = 0.0;
+    foreach (['profit' => 'profit', 'ratio' => 'ratio', 'margin' => 'margin'] as $k) {
+        if (isset($target[$k]) && is_finite((float)$target[$k]) && (float)$target[$k] > 0) {
+            $basis = $k;
+            $value = (float)$target[$k];
+            break;
+        }
+    }
+    $cost = (float)($product['cost'] ?? 0);
+    $ok = static function (int $cents) use ($product, $marketplace, $cargoRates, $basis, $value, $cost): bool {
+        $p = $product;
+        $p['price'] = $cents / 100.0;
+        $r = product_profit($p, $marketplace, $cargoRates);
+        if ($r === null) return false;
+        if ($basis === 'profit') return (float)$r['profit'] >= $value - 1e-9;
+        if ($basis === 'ratio') return (float)$r['profit'] >= $cost * $value / 100.0 - 1e-9;
+        return (float)$r['profit'] >= $value / 100.0 * ($cents / 100.0) - 1e-9;
+    };
+    $hi = 100000000; // 1.000.000 TL
+    if (!$ok($hi)) return ['found' => false, 'price' => null, 'profit' => null, 'margin' => null, 'ratio' => null];
+    $lo = 1;
+    $first = $ok(1) ? 1 : null;
+    if ($first === null) {
+        while ($lo <= $hi) {
+            $mid = $lo + intdiv($hi - $lo, 2);
+            if ($ok($mid)) { $first = $mid; $hi = $mid - 1; }
+            else $lo = $mid + 1;
+        }
+    }
+    if ($first === null) return ['found' => false, 'price' => null, 'profit' => null, 'margin' => null, 'ratio' => null];
+    $p = $product;
+    $p['price'] = $first / 100.0;
+    $r = product_profit($p, $marketplace, $cargoRates);
+    return [
+        'found' => true,
+        'price' => $first / 100.0,
+        'profit' => $r !== null ? (float)$r['profit'] : null,
+        'margin' => $r !== null ? (float)$r['margin'] : null,
+        'ratio' => $r !== null ? (float)$r['ratio'] : null,
+    ];
+}
+
+/**
  * Kullanıcının ürün listesi + ürün bazında kâr (maliyeti girilenlerde).
  * @return array{0..n: array{barcode:string, name:string, category:string, price:?float,
  *        cost:?float, commission_rate:?float, kdv:?float, desi:?float, profit:?float, margin:?float,

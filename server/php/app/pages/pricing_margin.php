@@ -173,11 +173,11 @@ function app_margin_list_page(PDO $db): void {
     $uid = app_require_user();
     $mk = 'trendyol';
 
-    $q = trim((string)($_GET['q'] ?? ''));
-    $cat = trim((string)($_GET['kategori'] ?? ''));
-    $filter = (string)($_GET['filtre'] ?? 'hepsi');
+    $q = trim((string)($_GET['q'] ?? $_POST['q'] ?? ''));
+    $cat = trim((string)($_GET['kategori'] ?? $_POST['kategori'] ?? ''));
+    $filter = (string)($_GET['filtre'] ?? $_POST['filtre'] ?? 'hepsi');
     if (!in_array($filter, ['hepsi', 'kar', 'zarar'], true)) $filter = 'hepsi';
-    $sort = (string)($_GET['sirala'] ?? 'marj_asc');
+    $sort = (string)($_GET['sirala'] ?? $_POST['sirala'] ?? 'marj_asc');
     if (!in_array($sort, ['marj_asc', 'marj_desc', 'kar_desc'], true)) $sort = 'marj_asc';
 
     $all = products_with_profit($db, $uid, $mk);
@@ -200,6 +200,118 @@ function app_margin_list_page(PDO $db): void {
         if ($sort === 'kar_desc') return ($b['profit'] ?? 0) <=> ($a['profit'] ?? 0);
         return ($a['margin'] ?? 0) <=> ($b['margin'] ?? 0);
     });
+
+    /* --- TSF güncelleme akışı (melontik: hesapla → raporu indir → güncelle) --- */
+    $rates = cargo_rates_load($db, $uid, $mk);
+    $preview = $_SESSION['margin_preview'] ?? null;
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        if (!csrf_valid($_POST['_csrf'] ?? null)) {
+            flash_set('bad', 'Oturum doğrulaması başarısız.');
+            header('Location: /panel/kar-marji-listesi');
+            exit;
+        }
+        $action = (string)($_POST['action'] ?? '');
+
+        if ($action === 'margin_calc') {
+            $basis = (string)($_POST['basis'] ?? 'margin');
+            if (!in_array($basis, ['profit', 'ratio', 'margin'], true)) $basis = 'margin';
+            $value = (float)str_replace(',', '.', (string)($_POST['value'] ?? '0'));
+            $scope = (string)($_POST['scope'] ?? 'filtered');
+            $source = $scope === 'all'
+                ? array_values(array_filter($all, static fn($p) => $p['profit'] !== null))
+                : $rows;
+            if ($value <= 0) {
+                flash_set('bad', 'Hedef değer 0’dan büyük olmalı.');
+            } elseif (count($source) > 1000) {
+                flash_set('bad', 'Tek seferde en fazla 1.000 ürün güncellenebilir. Filtreleyin.');
+            } else {
+                $items = [];
+                $notFound = 0;
+                foreach ($source as $p) {
+                    $t = product_solve_price($p, $mk, $rates, [$basis => $value]);
+                    if (!$t['found']) { $notFound++; continue; }
+                    $items[] = [
+                        'barcode' => (string)$p['barcode'],
+                        'name' => (string)$p['name'],
+                        'stock' => $p['stock'] !== null ? (float)$p['stock'] : 0.0,
+                        'old_price' => $p['price'] !== null ? (float)$p['price'] : null,
+                        'new_price' => (float)$t['price'],
+                        'profit' => (float)$t['profit'],
+                        'margin' => (float)$t['margin'],
+                    ];
+                }
+                $_SESSION['margin_preview'] = [
+                    'created' => time(), 'basis' => $basis, 'value' => $value,
+                    'items' => $items, 'downloaded_at' => 0, 'not_found' => $notFound,
+                ];
+                $preview = $_SESSION['margin_preview'];
+                flash_set($items ? 'ok' : 'bad', $items
+                    ? count($items) . ' ürün için yeni TSF hesaplandı' . ($notFound > 0 ? ' · ' . $notFound . ' üründe hedefe ulaşılamadı' : '') . '.'
+                    : 'Hiçbir üründe hedefe ulaşan fiyat bulunamadı.');
+            }
+            header('Location: /panel/kar-marji-listesi');
+            exit;
+        }
+
+        if ($action === 'margin_reset') {
+            unset($_SESSION['margin_preview']);
+            flash_set('ok', 'TSF güncelleme taslağı iptal edildi.');
+            header('Location: /panel/kar-marji-listesi');
+            exit;
+        }
+
+        if ($action === 'margin_download' && $preview !== null && !empty($preview['items'])) {
+            $_SESSION['margin_preview']['downloaded_at'] = time();
+            $out = [];
+            foreach ($preview['items'] as $it) {
+                $out[] = [$it['barcode'], $it['name'], (float)$it['old_price'], (float)$it['new_price'],
+                    (float)$it['profit'], (float)$it['margin']];
+            }
+            report_xlsx('covisca-tsf-guncelleme.xlsx',
+                ['Barkod', 'Ürün', 'Eski TSF', 'Yeni TSF', 'Kâr', 'Kâr Marjı %'], $out, 'TSF Güncelleme');
+        }
+
+        if ($action === 'margin_apply' && $preview !== null && !empty($preview['items'])) {
+            if (empty($preview['downloaded_at'])) {
+                flash_set('bad', 'Önce güncelleme raporunu indirin.');
+            } else {
+                require_once __DIR__ . '/../../lib/integration.php';
+                require_once __DIR__ . '/../../lib/trendyol.php';
+                $creds = integration_credentials($db, $uid, $mk);
+                if ($creds === null) {
+                    flash_set('bad', 'Trendyol entegrasyonu bulunamadı.');
+                } else {
+                    $items = [];
+                    $skipped = 0;
+                    foreach ($preview['items'] as $it) {
+                        if ($it['stock'] === null) { $skipped++; continue; }
+                        $price = round((float)$it['new_price'], 2);
+                        $items[] = [
+                            'barcode' => (string)$it['barcode'],
+                            'quantity' => max(0, (int)round((float)$it['stock'])),
+                            'salePrice' => $price,
+                            'listPrice' => $price,
+                        ];
+                    }
+                    if ($items === []) {
+                        flash_set('bad', 'Stok bilgisi olmayan ürünler için güncelleme yapılmadı.');
+                    } else {
+                        $res = trendyol_update_prices($creds['seller_id'], $creds['api_key'], $creds['api_secret'], $items);
+                        if ($res['ok']) {
+                            flash_set('ok', count($items) . ' ürünün TSF fiyatı Trendyol’a gönderildi.'
+                                . ($skipped > 0 ? ' ' . $skipped . ' ürün stok bilgisi olmadığı için atlandı.' : '')
+                                . ' Trendyol panelinden sonucu kontrol edebilirsin.');
+                            unset($_SESSION['margin_preview']);
+                        } else {
+                            flash_set('bad', 'Trendyol güncellemesi başarısız: ' . (string)($res['error'] ?? 'bilinmeyen hata'));
+                        }
+                    }
+                }
+            }
+            header('Location: /panel/kar-marji-listesi');
+            exit;
+        }
+    }
 
     $totProfit = 0.0;
     $karCount = 0;
@@ -230,6 +342,7 @@ function app_margin_list_page(PDO $db): void {
     app_layout_start('Kâr Marjı Listesi', '/panel/kar-marji-listesi', ['email' => $email]);
     app_page_head('Kâr Marjı Listesi', count($rows) . ' ürün · ' . $karCount . ' kârlı · toplam kâr ' . view_money($totProfit),
         '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url('/panel/kar-marji-listesi', $baseQuery + ['export' => 1])) . '">Raporu İndir</a>');
+    flash_render();
     ?>
 
     <div class="tabs" style="margin-bottom:12px">
@@ -241,6 +354,85 @@ function app_margin_list_page(PDO $db): void {
         <a class="tab<?= $sort === $k ? ' is-active' : '' ?>" href="<?= view_e(view_url('/panel/kar-marji-listesi', ['sirala' => $k] + $baseQuery)) ?>"><?= view_e($l) ?></a>
       <?php endforeach; ?>
     </div>
+
+    <details class="card" style="margin-bottom:14px">
+      <summary style="cursor:pointer;font-weight:700">TSF güncelle — Trendyol’a fiyat yaz</summary>
+      <p class="small muted" style="margin:10px 0">
+        Hedef kâra göre yeni TSF hesaplanır; önce raporu indirip sonra “Şimdi Güncelle” ile Trendyol’a gönderilir.
+        Tek seferde en fazla 1.000 ürün. Trendyol fiyat servisi stok alanını da istediği için mevcut stok değeri korunarak gönderilir;
+        stok bilgisi olmayan ürünler atlanır.
+      </p>
+      <form method="post" action="/panel/kar-marji-listesi" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="margin_calc">
+        <?php foreach ($baseQuery as $k => $v): ?><input type="hidden" name="<?= view_e((string)$k) ?>" value="<?= view_e((string)$v) ?>"><?php endforeach; ?>
+        <div class="field" style="margin:0">
+          <label for="basis">Hedef türü</label>
+          <select class="input" id="basis" name="basis">
+            <option value="profit">Kâr tutarı (₺)</option>
+            <option value="ratio">Kâr oranı (maliyete göre %)</option>
+            <option value="margin" selected>Kâr marjı (satışa göre %)</option>
+          </select>
+        </div>
+        <div class="field" style="margin:0">
+          <label for="value">Hedef değer</label>
+          <input class="input" id="value" name="value" inputmode="decimal" placeholder="örn. 25" style="width:120px">
+        </div>
+        <div class="field" style="margin:0">
+          <label for="scope">Kapsam</label>
+          <select class="input" id="scope" name="scope">
+            <option value="filtered" selected>Filtrelenen ürünler (<?= count($rows) ?>)</option>
+            <option value="all">Tüm ürünler (<?= count($all) ?>)</option>
+          </select>
+        </div>
+        <button class="btn" type="submit">Fiyatları hesapla</button>
+      </form>
+    </details>
+
+    <?php if (is_array($preview) && !empty($preview['items'])): ?>
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head">
+          <h3>TSF güncelleme taslağı</h3>
+          <span class="spacer"></span>
+          <span class="small muted"><?= count($preview['items']) ?> ürün · hedef <?= view_e((string)$preview['value']) ?> (<?= $preview['basis'] === 'profit' ? 'kâr tutarı' : ($preview['basis'] === 'ratio' ? 'kâr oranı' : 'kâr marjı') ?>)</span>
+        </div>
+        <div class="table-wrap" style="max-height:360px;overflow:auto">
+          <table class="data">
+            <thead><tr><th>Barkod</th><th>Ürün</th><th class="num">Eski TSF</th><th class="num">Yeni TSF</th><th class="num">Kâr</th><th class="num">Marj</th></tr></thead>
+            <tbody>
+              <?php foreach (array_slice($preview['items'], 0, 200) as $it): ?>
+                <tr>
+                  <td class="mono"><?= view_e((string)$it['barcode']) ?></td>
+                  <td style="white-space:normal;min-width:220px"><?= view_e((string)$it['name']) ?></td>
+                  <td class="num"><?= $it['old_price'] !== null ? view_money((float)$it['old_price']) : '—' ?></td>
+                  <td class="num"><strong><?= view_money((float)$it['new_price']) ?></strong></td>
+                  <td class="num"><?= view_money((float)$it['profit']) ?></td>
+                  <td class="num"><?= view_pct((float)$it['margin']) ?></td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+        <?php if (count($preview['items']) > 200): ?><div class="hint">İlk 200 satır gösteriliyor; tamamı raporda.</div><?php endif; ?>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+          <form method="post" action="/panel/kar-marji-listesi" class="inline">
+            <?= csrf_field() ?><input type="hidden" name="action" value="margin_download">
+            <button class="btn btn-ghost" type="submit">Raporu İndir</button>
+          </form>
+          <form method="post" action="/panel/kar-marji-listesi" class="inline" onsubmit="return confirm('<?= count($preview['items']) ?> ürünün TSF fiyatı Trendyol’da değiştirilecek. Onaylıyor musun?');">
+            <?= csrf_field() ?><input type="hidden" name="action" value="margin_apply">
+            <button class="btn" type="submit" <?= empty($preview['downloaded_at']) ? 'disabled' : '' ?>>Raporu İndirdim, Şimdi Güncelle</button>
+          </form>
+          <form method="post" action="/panel/kar-marji-listesi" class="inline">
+            <?= csrf_field() ?><input type="hidden" name="action" value="margin_reset">
+            <button class="btn btn-ghost" type="submit">Taslağı iptal et</button>
+          </form>
+        </div>
+        <?php if (empty($preview['downloaded_at'])): ?>
+          <div class="hint">“Şimdi Güncelle” için önce raporu indir.</div>
+        <?php endif; ?>
+      </div>
+    <?php endif; ?>
 
     <form class="card" method="get" action="/panel/kar-marji-listesi" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">
       <input type="hidden" name="filtre" value="<?= view_e($filter) ?>">

@@ -106,3 +106,43 @@ function trendyol_settlements_path(string $sellerId): string {
 function trendyol_otherfinancials_path(string $sellerId): string {
     return '/sellers/' . rawurlencode($sellerId) . '/otherfinancials';
 }
+
+/** Fiyat/stok güncelleme (updatePriceAndInventory). */
+function trendyol_price_inventory_path(string $sellerId): string {
+    return '/inventory/sellers/' . rawurlencode($sellerId) . '/products/price-and-inventory';
+}
+
+/**
+ * Trendyol'da fiyat/stok günceller. Gerçek yazma yapar; yalnız kullanıcı onayıyla çağır.
+ * @param array<int, array{barcode:string, quantity:int|float, salePrice:float, listPrice:float}> $items
+ * @param callable|null $post test için enjekte edilebilir
+ * @return array{ok:bool, http:int, body:mixed, error:string}
+ */
+function trendyol_update_prices(string $sellerId, string $apiKey, string $apiSecret, array $items, ?callable $post = null): array {
+    if ($items === []) return ['ok' => false, 'http' => 0, 'body' => null, 'error' => 'Güncellenecek ürün yok.'];
+    $path = trendyol_price_inventory_path($sellerId);
+    if ($post !== null) {
+        return $post($sellerId, $apiKey, $apiSecret, $path, ['items' => array_values($items)]);
+    }
+    $headers = [];
+    foreach (trendyol_auth_headers($sellerId, $apiKey, $apiSecret) as $k => $v) {
+        $headers[] = "$k: $v";
+    }
+    $headers[] = 'Content-Type: application/json';
+    $ch = curl_init(TRENDYOL_BASE_PROD . $path);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => json_encode(['items' => array_values($items)], JSON_UNESCAPED_UNICODE),
+        CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_TIMEOUT => 60,
+        CURLOPT_CONNECTTIMEOUT => 10,
+    ]);
+    $body = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($body === false) return ['ok' => false, 'http' => 0, 'body' => null, 'error' => 'Bağlantı hatası: ' . $err];
+    $decoded = json_decode((string)$body, true);
+    return ['ok' => ($code >= 200 && $code < 300), 'http' => $code, 'body' => $decoded ?? $body, 'error' => $code >= 300 ? ('HTTP ' . $code) : ''];
+}
