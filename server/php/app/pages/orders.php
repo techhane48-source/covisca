@@ -37,6 +37,33 @@ function app_orders_page(PDO $db): void {
         $args[] = '%' . $q . '%';
         $args[] = '%' . $q . '%';
     }
+    $numParam = static function (string $k): ?float {
+        $v = trim((string)($_GET[$k] ?? ''));
+        if ($v === '') return null;
+        $v = str_replace([' ', ','], ['', '.'], $v);
+        return is_numeric($v) ? (float)$v : null;
+    };
+    $minTutar = $numParam('min_tutar'); $maxTutar = $numParam('max_tutar');
+    $minKar = $numParam('min_kar'); $maxKar = $numParam('max_kar');
+    $minMarj = $numParam('min_marj'); $maxMarj = $numParam('max_marj');
+    foreach ([
+        ['sale', $minTutar, '>='], ['sale', $maxTutar, '<='],
+        ['profit', $minKar, '>='], ['profit', $maxKar, '<='],
+        ['margin', $minMarj, '>='], ['margin', $maxMarj, '<='],
+    ] as [$col, $val, $op]) {
+        if ($val !== null) { $where[] = $col . ' ' . $op . ' ?'; $args[] = $val; }
+    }
+    $orderBy = (string)($_GET['sirala'] ?? 'tarih');
+    $orderSql = match ($orderBy) {
+        'tutar_asc' => 'sale ASC, id DESC',
+        'tutar_desc' => 'sale DESC, id DESC',
+        'kar_desc' => 'profit DESC, id DESC',
+        'kar_asc' => 'profit ASC, id DESC',
+        'marj_desc' => 'margin DESC, id DESC',
+        'marj_asc' => 'margin ASC, id DESC',
+        default => 'order_date DESC, id DESC',
+    };
+    if (!in_array($orderBy, ['tarih', 'tutar_asc', 'tutar_desc', 'kar_desc', 'kar_asc', 'marj_desc', 'marj_asc'], true)) $orderBy = 'tarih';
     $whereSql = implode(' AND ', $where);
 
     $st = $db->prepare("SELECT COUNT(*) c, COALESCE(SUM(sale),0) s, COALESCE(SUM(profit),0) p FROM orders WHERE $whereSql");
@@ -46,7 +73,7 @@ function app_orders_page(PDO $db): void {
     if (isset($_GET['export'])) {
         $st = $db->prepare("SELECT order_number, package_id, status, order_date, sale, cost, extra_expense, commission, cargo,
                                    service_fee, net_kdv, stopaj, profit, margin, cost_missing
-                            FROM orders WHERE $whereSql ORDER BY order_date DESC, id DESC");
+                            FROM orders WHERE $whereSql ORDER BY $orderSql");
         $st->execute($args);
         $out = [];
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
@@ -66,7 +93,7 @@ function app_orders_page(PDO $db): void {
     $listSql = "SELECT id, order_number, package_id, status, order_date, sale, cost, commission, cargo,
                        cargo_source, commission_estimated, cost_missing, service_fee, net_kdv, stopaj, profit, margin, extra_expense,
                        return_count, return_delivery_loss
-                FROM orders WHERE $whereSql ORDER BY order_date DESC, id DESC LIMIT $per OFFSET $offset";
+                FROM orders WHERE $whereSql ORDER BY $orderSql LIMIT $per OFFSET $offset";
     $st = $db->prepare($listSql);
     $st->execute($args);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
@@ -96,7 +123,14 @@ function app_orders_page(PDO $db): void {
             'period' => $period, 'durum' => $group, 'q' => $q, 'export' => 1,
         ])) . '">Raporu İndir</a>');
 
-    $baseQuery = ['durum' => $group, 'q' => $q];
+    $baseQuery = ['durum' => $group, 'q' => $q, 'sirala' => $orderBy];
+    foreach ([
+        'min_tutar' => $minTutar, 'max_tutar' => $maxTutar,
+        'min_kar' => $minKar, 'max_kar' => $maxKar,
+        'min_marj' => $minMarj, 'max_marj' => $maxMarj,
+    ] as $k => $v) {
+        if ($v !== null) $baseQuery[$k] = (string)$v;
+    }
     ?>
 
     <?php app_report_tabs('/panel/rapor/siparis-karlilik', $period, $baseQuery); ?>
@@ -110,12 +144,37 @@ function app_orders_page(PDO $db): void {
     <form class="card" method="get" action="/panel/rapor/siparis-karlilik" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">
       <input type="hidden" name="period" value="<?= view_e($period) ?>">
       <input type="hidden" name="durum" value="<?= view_e($group) ?>">
-      <div class="field" style="margin:0;min-width:260px">
+      <div class="field" style="margin:0;min-width:220px">
         <label for="q">Sipariş / paket numarası</label>
         <input class="input" id="q" name="q" value="<?= view_e($q) ?>" placeholder="örn. 11914172439">
       </div>
-      <button class="btn" type="submit">Ara</button>
-      <?php if ($q !== ''): ?><a class="btn btn-ghost" href="<?= view_e(view_url('/panel/rapor/siparis-karlilik', ['period' => $period, 'durum' => $group])) ?>">Temizle</a><?php endif; ?>
+      <?php
+      $ranges = [
+          'Tutar' => ['min_tutar', 'max_tutar', $minTutar, $maxTutar],
+          'Kâr' => ['min_kar', 'max_kar', $minKar, $maxKar],
+          'Marj %' => ['min_marj', 'max_marj', $minMarj, $maxMarj],
+      ];
+      foreach ($ranges as $lab => [$n1, $n2, $v1, $v2]): ?>
+        <div class="field" style="margin:0">
+          <label><?= view_e($lab) ?> min–maks</label>
+          <div style="display:flex;gap:4px">
+            <input class="input input-sm" style="width:78px" name="<?= $n1 ?>" value="<?= view_e($v1 !== null ? (string)$v1 : '') ?>" placeholder="min" inputmode="decimal">
+            <input class="input input-sm" style="width:78px" name="<?= $n2 ?>" value="<?= view_e($v2 !== null ? (string)$v2 : '') ?>" placeholder="maks" inputmode="decimal">
+          </div>
+        </div>
+      <?php endforeach; ?>
+      <div class="field" style="margin:0">
+        <label for="sirala">Sırala</label>
+        <select class="input" id="sirala" name="sirala">
+          <?php foreach (['tarih' => 'Tarih (yeni)', 'tutar_desc' => 'Tutar (azalan)', 'tutar_asc' => 'Tutar (artan)', 'kar_desc' => 'Kâr (azalan)', 'kar_asc' => 'Kâr (artan)', 'marj_desc' => 'Marj (azalan)', 'marj_asc' => 'Marj (artan)'] as $k => $lab): ?>
+            <option value="<?= $k ?>" <?= $orderBy === $k ? 'selected' : '' ?>><?= view_e($lab) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <button class="btn" type="submit">Filtrele</button>
+      <?php if ($q !== '' || $orderBy !== 'tarih' || $minTutar !== null || $maxTutar !== null || $minKar !== null || $maxKar !== null || $minMarj !== null || $maxMarj !== null): ?>
+        <a class="btn btn-ghost" href="<?= view_e(view_url('/panel/rapor/siparis-karlilik', ['period' => $period, 'durum' => $group])) ?>">Temizle</a>
+      <?php endif; ?>
       <span class="small muted" style="margin-left:auto">
         Toplam satış <strong><?= view_money((float)$tot['s']) ?></strong> ·
         toplam kâr <strong><?= view_money((float)$tot['p']) ?></strong>
