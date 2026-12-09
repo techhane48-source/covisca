@@ -1,0 +1,28 @@
+# --- veri ve sırlar (ASLA commit edilmez) ---
+server/data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.bak-*
+.enc-key
+
+# --- yapılandırma / anahtarlar ---
+.env
+.env.*
+*.pem
+*.key
+
+# --- günlükler ---
+*.log
+logs/
+
+# --- işletim sistemi / editör ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+
+# --- geçici dosyalar ---
+*.tmp
+tmp/

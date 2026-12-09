@@ -1,0 +1,92 @@
+{
+  "__note": "covisca — TEK GERÇEK KAYNAK. Bu değerler melontik'in kendi ekranlarından/SSS'inden/rehberinden alınmıştır. Hem JS motoru hem PHP motoru bu dosyaya karşı test edilir; sapma olursa test kırmızıya döner. Tutarlar KDV dahil, biçim Türkçe (virgül ondalık, nokta binlik).",
+  "compute": [
+    {
+      "id": "trendyol-normal",
+      "input": { "marketplace": "trendyol", "price": 717.74, "cost": 400, "commissionRate": 19, "shipping": 65, "shippingPayer": "seller", "vatRate": 20, "microExport": false, "sameDay": false },
+      "expect": { "profit": "80,00", "commission": "136,37", "serviceFee": "13,19", "paymentFee": "0,00", "internationalFee": "0,00", "netKdv": "17,20", "stopaj": "5,98", "margin": "11,15", "ratio": "20,00" }
+    },
+    {
+      "id": "trendyol-sameDay",
+      "input": { "marketplace": "trendyol", "price": 717.74, "cost": 400, "commissionRate": 19, "shipping": 65, "shippingPayer": "seller", "vatRate": 20, "microExport": false, "sameDay": true },
+      "expect": { "profit": "86,00", "serviceFee": "5,99", "netKdv": "18,40", "stopaj": "5,98" }
+    },
+    {
+      "id": "trendyol-micro",
+      "input": { "marketplace": "trendyol", "price": 717.74, "cost": 400, "commissionRate": 19, "shipping": 65, "shippingPayer": "seller", "vatRate": 20, "microExport": true, "sameDay": false },
+      "expect": { "profit": "66,13", "serviceFee": "0,00", "internationalFee": "43,06", "netKdv": "0,00", "stopaj": "7,18" }
+    },
+    {
+      "id": "hepsiburada",
+      "input": { "marketplace": "hepsiburada", "price": 717.74, "cost": 400, "commissionRate": 19, "shipping": 65, "shippingPayer": "seller", "vatRate": 20, "microExport": false, "sameDay": false },
+      "expect": { "profit": "86,21", "serviceFee": "0,00", "paymentFee": "5,74", "netKdv": "18,44", "stopaj": "5,98", "margin": "12,01", "ratio": "21,55" }
+    }
+  ],
+  "breakEven": [
+    {
+      "id": "trendyol",
+      "input": { "marketplace": "trendyol", "price": 717.74, "cost": 400, "commissionRate": 19, "shipping": 65, "shippingPayer": "seller", "vatRate": 20, "microExport": false, "sameDay": false },
+      "expect": { "price": "597,74", "discountPct": "16,72" }
+    },
+    {
+      "id": "hepsiburada",
+      "input": { "marketplace": "hepsiburada", "price": 717.74, "cost": 400, "commissionRate": 19, "shipping": 65, "shippingPayer": "seller", "vatRate": 20, "microExport": false, "sameDay": false },
+      "expect": { "price": "587,13", "discountPct": "18,20" }
+    }
+  ],
+  "solvePrice": [
+    {
+      "id": "urun-a-100",
+      "input": { "marketplace": "trendyol", "price": 0, "cost": 1000, "commissionRate": 20, "shipping": 100, "shippingPayer": "seller", "vatRate": 20, "microExport": false, "sameDay": false },
+      "opts": { "profit": 100 },
+      "expect": { "price": "1.561,00" }
+    },
+    {
+      "id": "urun-a-200",
+      "input": { "marketplace": "trendyol", "price": 0, "cost": 1000, "commissionRate": 20, "shipping": 100, "shippingPayer": "seller", "vatRate": 20, "microExport": false, "sameDay": false },
+      "opts": { "profit": 200 },
+      "expect": { "price": "1.712,90" }
+    },
+    {
+      "id": "urun-a-250",
+      "input": { "marketplace": "trendyol", "price": 0, "cost": 1000, "commissionRate": 20, "shipping": 100, "shippingPayer": "seller", "vatRate": 20, "microExport": false, "sameDay": false },
+      "opts": { "profit": 250 },
+      "expect": { "price": "1.788,85" }
+    },
+    {
+      "id": "urun-a-300",
+      "input": { "marketplace": "trendyol", "price": 0, "cost": 1000, "commissionRate": 20, "shipping": 100, "shippingPayer": "seller", "vatRate": 20, "microExport": false, "sameDay": false },
+      "opts": { "profit": 300 },
+      "expect": { "price": "1.864,80" }
+    },
+    {
+      "id": "urun-a-ratio-25",
+      "input": { "marketplace": "trendyol", "price": 0, "cost": 1000, "commissionRate": 20, "shipping": 100, "shippingPayer": "seller", "vatRate": 20, "microExport": false, "sameDay": false },
+      "opts": { "ratioPct": 25 },
+      "expect": { "price": "1.788,85" }
+    },
+    {
+      "id": "free-calc-reverse-80",
+      "input": { "marketplace": "trendyol", "price": 0, "cost": 400, "commissionRate": 19, "shipping": 65, "shippingPayer": "seller", "vatRate": 20, "microExport": false, "sameDay": false },
+      "opts": { "profit": 80 },
+      "expect": { "price": "717,74" }
+    }
+  ],
+  "discount": [
+    {
+      "id": "trendyol-10",
+      "input": { "marketplace": "trendyol", "price": 717.74, "cost": 400, "commissionRate": 19, "shipping": 65, "shippingPayer": "seller", "vatRate": 20, "microExport": false, "sameDay": false },
+      "discount": 10,
+      "expect": { "price": "645,97", "profit": "32,15", "margin": "4,98", "profitChange": "-47,85" }
+    },
+    {
+      "id": "hepsiburada-10",
+      "input": { "marketplace": "hepsiburada", "price": 717.74, "cost": 400, "commissionRate": 19, "shipping": 65, "shippingPayer": "seller", "vatRate": 20, "microExport": false, "sameDay": false },
+      "discount": 10,
+      "expect": { "price": "645,97", "profit": "38,84", "margin": "6,01", "profitChange": "-47,37" }
+    }
+  ],
+  "categories": [
+    { "id": "aksesuar", "trendyol": 22, "hepsiburada": 15 }
+  ]
+}

@@ -1,0 +1,248 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * covisca — Ürün Ayarları: maliyet / maliyet KDV / desi düzenleme, arama, CSV içe aktarma.
+ */
+
+require_once __DIR__ . '/../layout.php';
+
+function app_products_page(PDO $db): void {
+    $uid = app_require_user();
+    $mk = 'trendyol';
+
+    /* --- POST --- */
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        if (!csrf_valid($_POST['_csrf'] ?? null)) {
+            flash_set('bad', 'Oturum doğrulaması başarısız. Tekrar deneyin.');
+            header('Location: /panel/urunler');
+            exit;
+        }
+        $action = (string)($_POST['action'] ?? '');
+
+        if ($action === 'update') {
+            $barcode = trim((string)($_POST['barcode'] ?? ''));
+            $fields = [];
+            foreach (['cost', 'cost_vat', 'desi', 'cargo', 'return_rate', 'extra_expense'] as $k) {
+                $raw = trim((string)($_POST[$k] ?? ''));
+                $fields[$k] = $raw === '' ? null : csv_parse_number($raw);
+                if ($raw !== '' && $fields[$k] === null) {
+                    flash_set('bad', 'Geçersiz sayı: ' . $k);
+                    header('Location: ' . ($_SERVER['HTTP_REFERER'] ?? '/panel/urunler'));
+                    exit;
+                }
+            }
+            $dt = (string)($_POST['delivery_type'] ?? '');
+            $fields['delivery_type'] = in_array($dt, ['standart', 'hizli', 'bugun'], true) ? $dt : null;
+            $r = product_update_fields($db, $uid, $mk, $barcode, $fields);
+            flash_set($r['ok'] ? 'ok' : 'bad', $r['ok'] ? 'Kaydedildi: ' . $barcode : (string)($r['error'] ?? 'Hata'));
+            header('Location: ' . ($_SERVER['HTTP_REFERER'] ?? '/panel/urunler'));
+            exit;
+        }
+
+        if ($action === 'import') {
+            $content = '';
+            if (!empty($_FILES['file']['tmp_name']) && is_uploaded_file($_FILES['file']['tmp_name'])) {
+                $content = (string)file_get_contents($_FILES['file']['tmp_name']);
+            }
+            if (trim($content) === '') {
+                $content = (string)($_POST['csv'] ?? '');
+            }
+            $rows = csv_parse_costs($content);
+            if (!$rows) {
+                flash_set('bad', 'Dosyada okunabilir satır bulunamadı. Biçim: barkod;maliyet veya barkod;urun;fiyat;maliyet;kargo');
+            } else {
+                $r = product_set_costs_bulk($db, $uid, $mk, $rows);
+                $msg = $r['ok'] . ' satır kaydedildi';
+                if ($r['fail'] > 0) $msg .= ', ' . $r['fail'] . ' satır atlandı (' . implode(' | ', array_slice($r['errors'], 0, 3)) . ')';
+                flash_set($r['fail'] > 0 ? 'warn' : 'ok', $msg);
+            }
+            header('Location: /panel/urunler');
+            exit;
+        }
+    }
+
+    /* --- filtre --- */
+    $q = trim((string)($_GET['q'] ?? ''));
+    $filter = (string)($_GET['filtre'] ?? 'hepsi');
+    if (!in_array($filter, ['hepsi', 'eksik', 'var'], true)) $filter = 'hepsi';
+    $page = max(1, (int)($_GET['sayfa'] ?? 1));
+    $per = 50;
+    $offset = ($page - 1) * $per;
+
+    $where = ['user_id = ?', 'marketplace = ?'];
+    $args = [$uid, $mk];
+    if ($q !== '') {
+        $where[] = '(barcode LIKE ? OR name LIKE ? OR category LIKE ?)';
+        array_push($args, '%' . $q . '%', '%' . $q . '%', '%' . $q . '%');
+    }
+    if ($filter === 'eksik') $where[] = '(cost IS NULL OR cost <= 0)';
+    if ($filter === 'var') $where[] = 'cost > 0';
+    $whereSql = implode(' AND ', $where);
+
+    $st = $db->prepare("SELECT COUNT(*) c, COALESCE(SUM(CASE WHEN cost IS NULL OR cost <= 0 THEN 1 ELSE 0 END),0) m FROM products WHERE $whereSql");
+    $st->execute($args);
+    $tot = $st->fetch(PDO::FETCH_ASSOC) ?: ['c' => 0, 'm' => 0];
+
+    $st = $db->prepare("SELECT barcode, name, category, price, cost, cargo, desi, kdv, cost_vat, commission_rate, return_rate, delivery_type, extra_expense
+                        FROM products WHERE $whereSql ORDER BY (cost IS NULL OR cost <= 0) DESC, name LIMIT $per OFFSET $offset");
+    $st->execute($args);
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+
+    $pages = max(1, (int)ceil((int)$tot['c'] / $per));
+    $email = app_user_email($db, $uid);
+    $baseQuery = ['q' => $q, 'filtre' => $filter];
+
+    app_layout_start('Ürün Ayarları', '/panel/urunler', ['email' => $email]);
+    app_page_head('Ürün Ayarları', (int)$tot['c'] . ' ürün · ' . (int)$tot['m'] . ' tanesinde maliyet eksik');
+    flash_render();
+    ?>
+
+    <div class="tabs" style="margin-bottom:12px">
+      <?php foreach (['hepsi' => 'Hepsi', 'eksik' => 'Maliyeti eksik', 'var' => 'Maliyeti olan'] as $k => $lab): ?>
+        <a class="tab<?= $filter === $k ? ' is-active' : '' ?>" href="<?= view_e(view_url('/panel/urunler', ['filtre' => $k, 'q' => $q])) ?>"><?= view_e($lab) ?></a>
+      <?php endforeach; ?>
+      <span style="width:8px"></span>
+      <a class="tab" href="/panel/urunler/sablon">CSV şablonu indir</a>
+    </div>
+
+    <form class="card" method="get" action="/panel/urunler" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">
+      <input type="hidden" name="filtre" value="<?= view_e($filter) ?>">
+      <div class="field" style="margin:0;min-width:320px">
+        <label for="q">Ürün adı / barkod / kategori</label>
+        <input class="input" id="q" name="q" value="<?= view_e($q) ?>" placeholder="örn. keten perde ya da ilyaketentülrenkbej-88">
+      </div>
+      <button class="btn" type="submit">Ara</button>
+      <?php if ($q !== ''): ?><a class="btn btn-ghost" href="/panel/urunler">Temizle</a><?php endif; ?>
+    </form>
+
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-head"><h3>CSV ile maliyet yükle</h3></div>
+      <form method="post" action="/panel/urunler" enctype="multipart/form-data" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="import">
+        <div class="field" style="margin:0">
+          <label for="file">Dosya (.csv)</label>
+          <input class="input" id="file" name="file" type="file" accept=".csv,text/csv">
+        </div>
+        <div class="field" style="margin:0;flex:1 1 320px">
+          <label for="csv">…veya doğrudan yapıştır</label>
+          <textarea class="input" id="csv" name="csv" rows="2" placeholder="barkod;maliyet&#10;barkod;urun;fiyat;maliyet;kargo"></textarea>
+        </div>
+        <button class="btn" type="submit">Yükle</button>
+      </form>
+      <div class="hint">Virgül de ayraç olarak kabul edilir. Maliyet KDV dahildir. Yüklenen maliyetler maliyet geçmişine de yazılır.</div>
+    </div>
+
+    <?php foreach ($rows as $i => $r): ?>
+      <form id="pf<?= $i ?>" method="post" action="/panel/urunler" style="display:none">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="update">
+        <input type="hidden" name="barcode" value="<?= view_e((string)$r['barcode']) ?>">
+      </form>
+    <?php endforeach; ?>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Ürün</th><th>Barkod</th><th>Kategori</th>
+              <th class="num">Satış</th><th class="num">Komisyon</th>
+              <th class="num">Maliyet (KDV dahil)</th><th class="num">Maliyet KDV %</th><th class="num">Desi</th>
+              <th class="num">İade %</th><th>Teslimat</th><th class="num">Ekstra gider</th>
+              <th class="num">Kâr (tahmini)</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php if (!$rows): ?>
+              <tr><td colspan="13" class="muted" style="padding:24px;text-align:center">Ürün bulunamadı.</td></tr>
+            <?php endif; ?>
+            <?php foreach ($rows as $i => $r):
+                $p = product_profit($r, $mk);
+                $missing = $r['cost'] === null || (float)$r['cost'] <= 0;
+            ?>
+              <tr>
+                <td style="white-space:normal;min-width:220px;max-width:340px"><?= view_e((string)($r['name'] ?? '—')) ?></td>
+                <td class="mono"><?= view_e((string)$r['barcode']) ?></td>
+                <td><?= view_e((string)($r['category'] ?? '—')) ?></td>
+                <td class="num"><?= $r['price'] !== null ? view_money((float)$r['price']) : '—' ?></td>
+                <td class="num"><?= $r['commission_rate'] !== null ? '%' . calc_format((float)$r['commission_rate']) : '—' ?></td>
+                <td class="num">
+                  <input class="input input-sm" form="pf<?= $i ?>" name="cost" inputmode="decimal"
+                         value="<?= $r['cost'] !== null ? calc_format((float)$r['cost']) : '' ?>" placeholder="0,00">
+                </td>
+                <td class="num">
+                  <input class="input input-sm" form="pf<?= $i ?>" name="cost_vat" inputmode="decimal"
+                         value="<?= $r['cost_vat'] !== null ? calc_format((float)$r['cost_vat']) : (($r['kdv'] !== null) ? calc_format((float)$r['kdv']) : '') ?>" placeholder="10">
+                </td>
+                <td class="num">
+                  <input class="input input-sm" form="pf<?= $i ?>" name="desi" inputmode="decimal"
+                         value="<?= $r['desi'] !== null ? calc_format((float)$r['desi']) : '' ?>" placeholder="1">
+                </td>
+                <td class="num">
+                  <input class="input input-sm" form="pf<?= $i ?>" name="return_rate" inputmode="decimal"
+                         value="<?= $r['return_rate'] !== null ? calc_format((float)$r['return_rate']) : '' ?>" placeholder="0">
+                </td>
+                <td>
+                  <select class="input input-sm" form="pf<?= $i ?>" name="delivery_type" style="width:118px;text-align:left">
+                    <option value="standart" <?= ($r['delivery_type'] ?? 'standart') === 'standart' ? 'selected' : '' ?>>Standart</option>
+                    <option value="hizli" <?= ($r['delivery_type'] ?? '') === 'hizli' ? 'selected' : '' ?>>Hızlı</option>
+                    <option value="bugun" <?= ($r['delivery_type'] ?? '') === 'bugun' ? 'selected' : '' ?>>Bugün Kargoda</option>
+                  </select>
+                </td>
+                <td class="num">
+                  <input class="input input-sm" form="pf<?= $i ?>" name="extra_expense" inputmode="decimal"
+                         value="<?= calc_format((float)($r['extra_expense'] ?? 0)) ?>" placeholder="0,00">
+                </td>
+                <td class="num">
+                  <?php if ($missing): ?>
+                    <span class="badge warn">maliyet yok</span>
+                  <?php elseif ($p !== null): ?>
+                    <strong><?= view_money($p['profit']) ?></strong><br><span class="small muted"><?= view_pct($p['margin']) ?></span>
+                  <?php else: ?>
+                    <span class="muted">—</span>
+                  <?php endif; ?>
+                </td>
+                <td><button class="btn btn-sm" type="submit" form="pf<?= $i ?>">Kaydet</button></td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+
+      <?php if ($pages > 1): ?>
+        <div style="display:flex;gap:6px;justify-content:center;margin-top:14px">
+          <?php for ($i = 1; $i <= min($pages, 12); $i++): ?>
+            <a class="tab<?= $i === $page ? ' is-active' : '' ?>" href="<?= view_e(view_url('/panel/urunler', ['sayfa' => $i] + $baseQuery)) ?>"><?= $i ?></a>
+          <?php endfor; ?>
+          <?php if ($pages > 12): ?><span class="small muted" style="align-self:center">… <?= $pages ?> sayfa</span><?php endif; ?>
+        </div>
+      <?php endif; ?>
+    </div>
+    <?php
+
+    app_layout_end();
+}
+
+/** CSV şablonu: barkod;urun;satis_fiyati;maliyet;kargo */
+function app_products_template(PDO $db): void {
+    $uid = app_require_user();
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="covisca-maliyet-sablonu.csv"');
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\xEF\xBB\xBF"); // Excel için UTF-8 BOM
+    fwrite($out, "barkod;urun;satis_fiyati;maliyet;kargo\n");
+    $st = $db->prepare('SELECT barcode, name, price FROM products WHERE user_id = ? AND marketplace = ? ORDER BY name LIMIT 5000');
+    $st->execute([$uid, 'trendyol']);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        fwrite($out, implode(';', [
+            csv_escape((string)$r['barcode']),
+            csv_escape((string)($r['name'] ?? '')),
+            $r['price'] !== null ? csv_num_cell((float)$r['price']) : '',
+            '',
+            '',
+        ]) . "\n");
+    }
+    fclose($out);
+}

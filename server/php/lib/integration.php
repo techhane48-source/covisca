@@ -1,0 +1,79 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * covisca — mağaza bağlama (entegrasyon) kayıtları.
+ * API anahtarları veritabanına şifreli (AES-256-GCM) yazılır; düz metin hiç saklanmaz.
+ */
+
+/**
+ * @return array{ok:bool, id?:int, error?:string}
+ */
+function integration_save(PDO $db, int $userId, string $marketplace, string $sellerId, string $apiKey, string $apiSecret): array {
+    $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
+    $sellerId = trim($sellerId);
+    if ($sellerId === '' || $apiKey === '' || $apiSecret === '') {
+        return ['ok' => false, 'error' => 'Satıcı ID, API anahtarı ve şifre zorunludur.'];
+    }
+
+    $keyEnc = covisca_encrypt($apiKey);
+    $secretEnc = covisca_encrypt($apiSecret);
+
+    $st = $db->prepare('SELECT id FROM integrations WHERE user_id = ? AND marketplace = ?');
+    $st->execute([$userId, $marketplace]);
+    $row = $st->fetch();
+
+    if ($row) {
+        $up = $db->prepare("UPDATE integrations SET seller_id = ?, api_key_enc = ?, api_secret_enc = ?, status = 'pending' WHERE id = ?");
+        $up->execute([$sellerId, $keyEnc, $secretEnc, (int)$row['id']]);
+        return ['ok' => true, 'id' => (int)$row['id']];
+    }
+
+    $ins = $db->prepare('INSERT INTO integrations (user_id, marketplace, seller_id, api_key_enc, api_secret_enc) VALUES (?, ?, ?, ?, ?)');
+    $ins->execute([$userId, $marketplace, $sellerId, $keyEnc, $secretEnc]);
+    return ['ok' => true, 'id' => (int)$db->lastInsertId()];
+}
+
+/**
+ * Kayıtlı kimlik bilgilerini çözer (düz metin). Kayıt yoksa null.
+ * @return array{seller_id:string, api_key:string, api_secret:string}|null
+ */
+function integration_credentials(PDO $db, int $userId, string $marketplace): ?array {
+    $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
+    $st = $db->prepare('SELECT seller_id, api_key_enc, api_secret_enc FROM integrations WHERE user_id = ? AND marketplace = ?');
+    $st->execute([$userId, $marketplace]);
+    $row = $st->fetch();
+    if (!$row) return null;
+    return [
+        'seller_id' => (string)$row['seller_id'],
+        'api_key' => covisca_decrypt((string)$row['api_key_enc']),
+        'api_secret' => covisca_decrypt((string)$row['api_secret_enc']),
+    ];
+}
+
+/**
+ * Mağaza bağlama akışı: kaydet (şifreli) → testConnection → durum kaydet.
+ * $tester, (sellerId, apiKey, apiSecret) => ['ok'=>bool, 'error'=>?string]. Canlı çağrı dışarıdan
+ * enjekte edilir ki testte sahte fonksiyonla doğrulanabilir, gerçekte trendyol_test_connection kullanılır.
+ *
+ * @return array{ok:bool, id?:int, connected?:bool, error?:string}
+ */
+function integration_connect(PDO $db, int $userId, string $marketplace, string $sellerId, string $apiKey, string $apiSecret, callable $tester): array {
+    $saved = integration_save($db, $userId, $marketplace, $sellerId, $apiKey, $apiSecret);
+    if (!$saved['ok']) {
+        return $saved; // {'ok':false,'error':...}
+    }
+    $id = (int)$saved['id'];
+
+    $test = $tester($sellerId, $apiKey, $apiSecret);
+    $st = $db->prepare('UPDATE integrations SET status = ?, last_error = ?, last_sync_at = NULL WHERE id = ?');
+
+    if (!empty($test['ok'])) {
+        $st->execute(['ok', null, $id]);
+        return ['ok' => true, 'id' => $id, 'connected' => true];
+    }
+
+    $err = is_string($test['error'] ?? null) ? $test['error'] : 'Bağlantı doğrulanamadı.';
+    $st->execute(['error', $err, $id]);
+    return ['ok' => true, 'id' => $id, 'connected' => false, 'error' => $err];
+}

@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Trendyol Komisyon ve Kâr Hesaplama | covisca</title>
+<meta name="description" content="Kategoriyi seçin, satış ve alış fiyatınızı girin. Trendyol'un komisyon, hizmet bedeli, stopaj ve KDV kesintilerinden sonra elinize kalan net kârı saniyeler içinde görün.">
+<meta name="robots" content="index, follow">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body data-marketplace="trendyol">
+
+<header class="site-header">
+  <div class="container inner">
+    <a class="brand" href="index.html" title="covisca">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#FF7855"/><text x="16" y="22" text-anchor="middle" font-size="17" font-weight="800" fill="#26120D" font-family="Arial">c</text></svg>
+      covisca
+    </a>
+    <nav class="nav">
+      <a href="index.html">Özellikler</a>
+      <a href="index.html#fiyatlandirma">Fiyatlandırma</a>
+      <a href="index.html#sss">SSS</a>
+      <a class="badge-link" href="trendyol-komisyon-ve-kar-hesaplama.html">Trendyol Kâr Hesaplama<span class="free-tag">Ücretsiz</span></a>
+      <a class="badge-link" href="hepsiburada-komisyon-ve-kar-hesaplama.html">Hepsiburada Kâr Hesaplama<span class="free-tag">Ücretsiz</span></a>
+    </nav>
+    <div class="header-cta">
+      <a class="demo-pill" href="index.html"><span class="play">▶</span>Demo Hesap</a>
+      <a class="btn btn-dark" href="index.html" style="height:40px;padding:0 20px;font-size:13.5px">Giriş Yap / Üye Ol</a>
+    </div>
+  </div>
+</header>
+
+<main class="calc-wrap">
+
+  <section class="calc-hero">
+    <div class="top">
+      <nav aria-label="Konum"><ol class="crumbs">
+        <li><a href="index.html">Ana Sayfa</a></li>
+        <li aria-hidden="true">›</li>
+        <li><span class="cur">Trendyol Komisyon ve Kâr Hesaplama</span></li>
+      </ol></nav>
+      <nav class="market-switch" aria-label="Pazaryeri">
+        <a class="active" href="trendyol-komisyon-ve-kar-hesaplama.html">Trendyol</a>
+        <a href="hepsiburada-komisyon-ve-kar-hesaplama.html">Hepsiburada</a>
+      </nav>
+    </div>
+    <h1>Komisyon ve kâr hesaplama</h1>
+    <p class="sub">Kategorinizi seçin, satış ve alış fiyatınızı girin. Trendyol'un komisyon, hizmet bedeli, stopaj ve KDV kesintilerinden sonra elinize kalan net kârı görün.</p>
+  </section>
+
+  <section class="calc-card" aria-label="Trendyol Komisyon ve Kâr Hesaplama">
+    <form class="calc-form" novalidate onsubmit="return false">
+
+      <div class="field-group">
+        <div class="gh">Ürün bilgileri<small>Alış, satış ve kargo fiyatlarını KDV dahil girin.</small></div>
+        <div class="fields cols-1">
+          <div class="field">
+            <label for="f-category">Kategori</label>
+            <div class="select-box">
+              <select id="f-category" name="category" autocomplete="off">
+                <option value="" selected>Örn. kılıf, ayakkabı, kahve…</option>
+              </select>
+            </div>
+            <p class="note">Seçince komisyon oranı otomatik dolar.</p>
+          </div>
+          <div class="fields cols-2">
+            <div class="field">
+              <label for="f-price">Satış fiyatı</label>
+              <div class="input-box"><input id="f-price" name="price" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value=""><span class="unit">₺</span></div>
+            </div>
+            <div class="field">
+              <label for="f-cost">Alış fiyatı</label>
+              <div class="input-box"><input id="f-cost" name="cost" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value=""><span class="unit">₺</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <div class="gh">Kargo</div>
+        <div class="fields cols-1">
+          <div class="fields cols-2">
+            <div class="field">
+              <label for="f-shipping">Kargo ücreti</label>
+              <div class="input-box"><input id="f-shipping" name="shipping" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value=""><span class="unit">₺</span></div>
+            </div>
+            <div class="radios">
+              <fieldset>
+                <legend>Kargoyu kim öder?</legend>
+                <div style="display:flex;flex-wrap:wrap;gap:8px">
+                  <label class="pill-radio"><input type="radio" name="shippingPayer" value="seller" checked><span>Satıcı</span></label>
+                  <label class="pill-radio"><input type="radio" name="shippingPayer" value="buyer"><span>Alıcı</span></label>
+                </div>
+              </fieldset>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <div class="gh">Komisyon &amp; KDV</div>
+        <div class="fields cols-2">
+          <div class="field">
+            <label for="f-rate">Komisyon oranı</label>
+            <div class="input-box"><input id="f-rate" name="commissionRate" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value=""><span class="unit">%</span></div>
+            <p class="note">Temsilî oranlardır; satıcı panelinizden kontrol edip düzeltebilirsiniz.</p>
+          </div>
+          <div class="field">
+            <label for="f-vat">KDV oranı</label>
+            <div class="input-box"><input id="f-vat" name="vatRate" type="text" inputmode="decimal" autocomplete="off" placeholder="20" value="20"><span class="unit">%</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="field-group" style="border-bottom:0">
+        <div class="gh">Seçenekler</div>
+        <div class="fields cols-1">
+          <div style="display:flex;flex-wrap:wrap;gap:20px">
+            <label class="switch">
+              <input type="checkbox" name="microExport">
+              <span class="track"></span>
+              <span class="sw-label">Mikro ihracat siparişi</span>
+            </label>
+            <label class="switch">
+              <input type="checkbox" name="sameDay">
+              <span class="track"></span>
+              <span class="sw-label">Aynı gün kargo</span>
+            </label>
+          </div>
+          <p class="note">Aynı gün kargo, hizmet bedelini 5,99 ₺'ye düşürür. Mikro ihracatta satış KDV'si %0 olur ve %6 uluslararası hizmet bedeli eklenir.</p>
+        </div>
+      </div>
+
+      <div class="calc-actions">
+        <button type="submit" id="btn-calc" class="btn btn-primary">Komisyon hesapla</button>
+      </div>
+    </form>
+
+    <aside class="calc-result" id="hesap-sonucu">
+      <div class="inner">
+        <p class="cap">Net kâr (sipariş başına)</p>
+        <p class="net" id="net-profit" aria-live="polite" aria-atomic="true">0,00 ₺</p>
+        <p><span class="badge ok" id="profit-badge">✓ Kârlı</span></p>
+        <div class="result-grid">
+          <div class="cell"><div class="v" id="margin-val">%0,00</div><div class="k">Kâr marjı (satış üzerinden)</div></div>
+          <div class="cell"><div class="v" id="ratio-val">%0,00</div><div class="k">Kâr oranı (alış üzerinden)</div></div>
+        </div>
+        <div class="breakdown">
+          <h2>Satış fiyatı nereye gidiyor?</h2>
+          <ul id="breakdown-list"></ul>
+        </div>
+        <span class="legal">Bu araç bilgilendirme amaçlıdır. KDV ve stopaj gibi vergi konularında mali müşavirinize danışın.</span>
+      </div>
+    </aside>
+  </section>
+
+  <section class="discount-card">
+    <div>
+      <h2>İndirimde ne kadar kâr kalır?</h2>
+      <p class="desc">Kargo ve maliyet tutar olarak sabit kalır. Fiyat düştükçe kâr hızla erir.</p>
+      <div class="slider-row">
+        <label for="discount-slider">İndirim oranı</label>
+        <input id="discount-slider" class="landing-range" type="range" min="0" max="60" step="1" value="10">
+        <output id="discount-out" for="discount-slider">%10</output>
+      </div>
+      <p class="breakeven-note" id="breakeven-text" aria-live="polite">Satış fiyatı girildiğinde kârın sıfırlandığı indirim noktası burada görünür.</p>
+    </div>
+    <div class="discount-table-wrap">
+      <table>
+        <thead>
+          <tr><th><span style="display:none">İndirimde ne kadar kâr kalır?</span></th><th>Normal</th><th>İndirimli</th></tr>
+        </thead>
+        <tbody>
+          <tr><th class="row">Satış fiyatı</th><td id="d-normal-price">0,00 ₺</td><td id="d-new-price">0,00 ₺</td></tr>
+          <tr><th class="row">Net kâr</th><td id="d-normal-profit">0,00 ₺</td><td class="strong" id="d-new-profit">0,00 ₺</td></tr>
+          <tr><th class="row">Kâr marjı</th><td id="d-normal-margin">%0,00</td><td id="d-new-margin">%0,00</td></tr>
+          <tr><th class="row">Kâr değişimi</th><td>-</td><td id="d-change">0,00 ₺</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="cta-band">
+    <div>
+      <h2>Bu hesap tek ürün için. Tüm mağazanızın net kârını tek panelde görün.</h2>
+      <p>covisca, Trendyol ve Hepsiburada mağazanızı resmi API ile bağlar. Her siparişin, ürünün ve kampanyanın net kârını gerçek verilerinizden hesaplar.</p>
+    </div>
+    <div>
+      <div class="actions">
+        <a class="btn btn-primary" href="index.html">Hemen Başla</a>
+        <a class="btn btn-ghost" href="index.html">Demo Hesabı Gör</a>
+      </div>
+      <p class="fineprint">Güvenli ödeme · Anında iptal · Dakikalar içinde kurulum<br>Ücretli abonelik.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="cols">
+      <div>
+        <a class="brand" href="index.html" style="color:#fff">
+          <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#FF7855"/><text x="16" y="22" text-anchor="middle" font-size="17" font-weight="800" fill="#26120D" font-family="Arial">c</text></svg>
+          covisca
+        </a>
+        <p class="tagline">e ticaret danışmanım</p>
+      </div>
+      <div>
+        <h4>Araçlar</h4>
+        <ul>
+          <li><a href="trendyol-komisyon-ve-kar-hesaplama.html">Trendyol Kâr Hesaplama</a></li>
+          <li><a href="hepsiburada-komisyon-ve-kar-hesaplama.html">Hepsiburada Kâr Hesaplama</a></li>
+          <li><a href="index.html#ozellikler">Özellikler</a></li>
+          <li><a href="index.html#fiyatlandirma">Fiyatlandırma</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Bağlantılar</h4>
+        <ul>
+          <li><a href="index.html#sss">SSS</a></li>
+          <li><a href="index.html">Ana Sayfa</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="bottom">
+      <span>Bu araç bilgilendirme amaçlıdır.</span>
+      <span>© 2026 covisca. Tüm hakları saklıdır.</span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/js/calc-engine.js"></script>
+<script src="assets/js/calc-ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,270 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * covisca — Ayarlar: Genel, Kargo, Uyarılar, Ürün Kârlılık Listesi,
+ * Kâr Marjı Renklendirme, Eposta Bildirimleri, Toplu İşlemler.
+ */
+
+require_once __DIR__ . '/../layout.php';
+require_once __DIR__ . '/../../lib/settings.php';
+require_once __DIR__ . '/../../lib/recalc.php';
+
+function app_settings_page(PDO $db): void {
+    $uid = app_require_user();
+    $mk = 'trendyol';
+
+    $tabs = [
+        'genel' => 'Genel Ayarlar',
+        'kargo' => 'Kargo Ayarları',
+        'uyarilar' => 'Uyarılar',
+        'urun-karlilik' => 'Ürün Kârlılık Listesi',
+        'renklendirme' => 'Kâr Marjı Renklendirme',
+        'eposta' => 'Eposta Bildirimleri',
+        'toplu' => 'Toplu İşlemler',
+    ];
+    $tab = (string)($_GET['tab'] ?? 'genel');
+    if (!isset($tabs[$tab])) $tab = 'genel';
+
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        if (!csrf_valid($_POST['_csrf'] ?? null)) {
+            flash_set('bad', 'Oturum doğrulaması başarısız. Tekrar deneyin.');
+            header('Location: /panel/ayarlar?tab=' . urlencode($tab));
+            exit;
+        }
+        $postTab = (string)($_POST['tab'] ?? 'genel');
+        if (!isset($tabs[$postTab])) $postTab = 'genel';
+
+        if ($postTab === 'genel') {
+            $r = settings_save($db, $uid, [
+                'net_vat_mode' => (string)($_POST['net_vat_mode'] ?? 'floor0'),
+                'stopaj' => (string)($_POST['stopaj'] ?? '1'),
+                'order_expense' => (string)($_POST['order_expense'] ?? '0'),
+                'currency' => (string)($_POST['currency'] ?? 'TRY'),
+            ]);
+            if (!empty($r['ok'])) {
+                $n = orders_recalculate($db, $uid, $mk, settings_get($db, $uid));
+                flash_set('ok', 'Ayarlar kaydedildi · ' . $n . ' sipariş yeniden hesaplandı.');
+            } else {
+                flash_set('bad', (string)($r['error'] ?? 'Kaydedilemedi.'));
+            }
+        } elseif ($postTab === 'uyarilar') {
+            $r = settings_save($db, $uid, [
+                'alert_disabled' => isset($_POST['alert_disabled']) ? 1 : 0,
+                'alert_min_margin' => (string)($_POST['alert_min_margin'] ?? '0'),
+            ]);
+            flash_set(!empty($r['ok']) ? 'ok' : 'bad', !empty($r['ok']) ? 'Uyarı ayarları kaydedildi.' : (string)($r['error'] ?? 'Kaydedilemedi.'));
+        } elseif ($postTab === 'urun-karlilik') {
+            $r = settings_save($db, $uid, ['profit_basis' => (string)($_POST['profit_basis'] ?? 'ratio')]);
+            flash_set(!empty($r['ok']) ? 'ok' : 'bad', !empty($r['ok']) ? 'Kaydedildi.' : (string)($r['error'] ?? 'Kaydedilemedi.'));
+        } elseif ($postTab === 'renklendirme') {
+            $pairs = [];
+            for ($i = 0; $i < 8; $i++) {
+                $pairs[] = [(string)($_POST['min'][$i] ?? '0'), (string)($_POST['max'][$i] ?? '0')];
+            }
+            $r = settings_save($db, $uid, ['margin_colors' => $pairs]);
+            flash_set(!empty($r['ok']) ? 'ok' : 'bad', !empty($r['ok']) ? 'Renk eşikleri kaydedildi.' : (string)($r['error'] ?? 'Kaydedilemedi.'));
+        } elseif ($postTab === 'eposta') {
+            $flags = [];
+            foreach ((array)($_POST['flags'] ?? []) as $k => $v) $flags[$k] = $v;
+            $r = settings_save($db, $uid, ['email_flags' => $flags]);
+            flash_set(!empty($r['ok']) ? 'ok' : 'bad', !empty($r['ok']) ? 'Bildirim tercihleri kaydedildi.' : (string)($r['error'] ?? 'Kaydedilemedi.'));
+        }
+
+        header('Location: /panel/ayarlar?tab=' . urlencode($postTab));
+        exit;
+    }
+
+    $s = settings_get($db, $uid);
+
+    $st = $db->prepare('SELECT COUNT(*) c FROM cargo_rates WHERE user_id = ? AND marketplace = ?');
+    $st->execute([$uid, $mk]);
+    $rateCount = (int)$st->fetchColumn();
+    $bands = [];
+    if ($rateCount > 0) {
+        $st = $db->prepare('SELECT desi, fee FROM cargo_rates WHERE user_id = ? AND marketplace = ? ORDER BY desi LIMIT 12');
+        $st->execute([$uid, $mk]);
+        $bands = $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    $email = app_user_email($db, $uid);
+    app_layout_start('Ayarlar', '/panel/ayarlar', ['email' => $email]);
+    app_page_head('Ayarlar', 'Kâr hesabını ve bildirimleri etkileyen tercihler');
+    flash_render();
+
+    echo '<div class="tabs" style="margin-bottom:14px;flex-wrap:wrap">';
+    foreach ($tabs as $k => $label) {
+        echo '<a class="tab' . ($tab === $k ? ' is-active' : '') . '" href="/panel/ayarlar?tab=' . urlencode($k) . '">' . view_e($label) . '</a>';
+    }
+    echo '</div>';
+
+    if ($tab === 'genel'): ?>
+      <div class="card">
+        <div class="card-head"><h3>Genel Ayarlar</h3></div>
+        <form method="post" action="/panel/ayarlar">
+          <?= csrf_field() ?>
+          <input type="hidden" name="tab" value="genel">
+          <div class="field">
+            <label for="net_vat_mode">Net KDV</label>
+            <select class="input" id="net_vat_mode" name="net_vat_mode">
+              <option value="floor0" <?= $s['net_vat_mode'] === 'floor0' ? 'selected' : '' ?>>Negatif KDV hesaba katılmasın (0 kabul edilir)</option>
+              <option value="negative" <?= $s['net_vat_mode'] === 'negative' ? 'selected' : '' ?>>Negatif KDV hesaba katılsın</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="stopaj">Stopaj kesintisi</label>
+            <select class="input" id="stopaj" name="stopaj">
+              <option value="1" <?= (int)$s['stopaj'] === 1 ? 'selected' : '' ?>>Hesaba katılsın</option>
+              <option value="0" <?= (int)$s['stopaj'] === 0 ? 'selected' : '' ?>>Hesaba katılmasın</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="order_expense">Sipariş başına gider (₺)</label>
+            <input class="input" id="order_expense" name="order_expense" inputmode="decimal"
+                   value="<?= calc_format((float)$s['order_expense']) ?>" style="max-width:220px">
+            <div class="hint">Paketleme gibi her sipariş için ödenen sabit tutar; geçmiş siparişler de yeniden hesaplanır.</div>
+          </div>
+          <div class="field">
+            <label for="currency">Varsayılan para birimi</label>
+            <select class="input" id="currency" name="currency">
+              <?php foreach (['TRY' => 'Türk Lirası (₺)', 'USD' => 'Amerikan Doları ($)', 'EUR' => 'Euro (€)'] as $k => $lab): ?>
+                <option value="<?= $k ?>" <?= $s['currency'] === $k ? 'selected' : '' ?>><?= view_e($lab) ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <button class="btn" type="submit">Kaydet ve yeniden hesapla</button>
+        </form>
+      </div>
+
+    <?php elseif ($tab === 'kargo'): ?>
+      <div class="card">
+        <div class="card-head"><h3>Kargo Ayarları</h3>
+          <span style="margin-left:auto" class="small muted"><?= $rateCount ?> desi bandı</span>
+        </div>
+        <p class="small muted" style="margin-bottom:12px">
+          Kargo tahmini sırası: kişisel anlaşma (desi) → taşıyıcı tarifesi → barem. Fatura kesildiğinde kesin tutar yansır.
+        </p>
+        <?php if ($bands): ?>
+          <div class="table-wrap"><table class="data">
+            <thead><tr><th>Desi</th><th class="num">Kargo (₺, KDV dahil)</th></tr></thead>
+            <tbody>
+              <?php foreach ($bands as $b): ?><tr><td><?= (int)$b['desi'] ?></td><td class="num"><?= view_money((float)$b['fee']) ?></td></tr><?php endforeach; ?>
+            </tbody>
+          </table></div>
+        <?php else: ?>
+          <div class="alert warn">Kargo anlaşma tablosu yüklenmemiş.</div>
+        <?php endif; ?>
+      </div>
+
+    <?php elseif ($tab === 'uyarilar'): ?>
+      <div class="card">
+        <div class="card-head"><h3>Uyarılar</h3></div>
+        <form method="post" action="/panel/ayarlar">
+          <?= csrf_field() ?>
+          <input type="hidden" name="tab" value="uyarilar">
+          <label class="small" style="display:flex;gap:8px;align-items:center;margin-bottom:14px">
+            <input type="checkbox" name="alert_disabled" value="1" <?= (int)$s['alert_disabled'] === 1 ? 'checked' : '' ?>>
+            Tüm ürünler için minimum kâr marjı uyarılarını kapat
+          </label>
+          <div class="field">
+            <label for="alert_min_margin">Minimum kâr marjı oranı (%)</label>
+            <input class="input" id="alert_min_margin" name="alert_min_margin" inputmode="decimal"
+                   value="<?= calc_format((float)$s['alert_min_margin']) ?>" style="max-width:200px">
+            <div class="hint">Bu oranın altında kalan siparişler Uyarı Sayfası'nda "eşik altı" olarak listelenir.</div>
+          </div>
+          <button class="btn" type="submit">Kaydet</button>
+        </form>
+      </div>
+
+    <?php elseif ($tab === 'urun-karlilik'): ?>
+      <div class="card">
+        <div class="card-head"><h3>Ürün Kârlılık Listesi</h3></div>
+        <form method="post" action="/panel/ayarlar">
+          <?= csrf_field() ?>
+          <input type="hidden" name="tab" value="urun-karlilik">
+          <p class="small muted" style="margin-bottom:12px">Kâr marjı çeşidi (listelerde ve raporlarda hangisi öne çıksın):</p>
+          <label class="small" style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+            <input type="radio" name="profit_basis" value="ratio" <?= $s['profit_basis'] === 'ratio' ? 'checked' : '' ?>> Kâr / Maliyet
+          </label>
+          <label class="small" style="display:flex;gap:8px;align-items:center;margin-bottom:14px">
+            <input type="radio" name="profit_basis" value="margin" <?= $s['profit_basis'] === 'margin' ? 'checked' : '' ?>> Kâr / Satış
+          </label>
+          <button class="btn" type="submit">Kaydet</button>
+        </form>
+      </div>
+
+    <?php elseif ($tab === 'renklendirme'): ?>
+      <div class="card">
+        <div class="card-head"><h3>Kâr Marjı Renklendirme</h3></div>
+        <p class="small muted" style="margin-bottom:12px">Renk eşikleri (%). Kâr Marjı Listesi'ndeki etiketler bu aralıklara göre renklenir.</p>
+        <form method="post" action="/panel/ayarlar">
+          <?= csrf_field() ?>
+          <input type="hidden" name="tab" value="renklendirme">
+          <div class="table-wrap"><table class="data">
+            <thead><tr><th>Seviye</th><th class="num">Minimum (%)</th><th class="num">Maksimum (%)</th></tr></thead>
+            <tbody>
+            <?php
+            $labels = ['Çok yüksek zarar', 'Yüksek zarar', 'Orta seviye zarar', 'Düşük seviye zarar',
+                       'Düşük seviye kâr', 'Orta seviye kâr', 'Yüksek seviye kâr', 'Çok yüksek seviye kâr'];
+            for ($i = 0; $i < 8; $i++):
+                $min = $s['margin_colors'][$i][0] ?? 0;
+                $max = $s['margin_colors'][$i][1] ?? 0;
+            ?>
+              <tr>
+                <td><?= view_e($labels[$i]) ?></td>
+                <td class="num"><input class="input input-sm" name="min[<?= $i ?>]" value="<?= calc_format((float)$min) ?>" inputmode="decimal"></td>
+                <td class="num"><input class="input input-sm" name="max[<?= $i ?>]" value="<?= calc_format((float)$max) ?>" inputmode="decimal"></td>
+              </tr>
+            <?php endfor; ?>
+            </tbody>
+          </table></div>
+          <button class="btn" type="submit" style="margin-top:12px">Kaydet</button>
+        </form>
+      </div>
+
+    <?php elseif ($tab === 'eposta'): ?>
+      <div class="card">
+        <div class="card-head"><h3>Eposta Bildirimleri</h3></div>
+        <form method="post" action="/panel/ayarlar">
+          <?= csrf_field() ?>
+          <input type="hidden" name="tab" value="eposta">
+          <?php
+          $items = [
+              'returns' => 'İade edilen ürün bilgilendirmelerini kapat',
+              'missing_cost' => 'Eksik maliyet bilgilendirmelerini kapat',
+              'finance' => 'Finansal rapor bilgilendirmelerini kapat',
+              'alerts' => 'Uyarı bilgilendirmelerini kapat',
+              'ads' => 'Reklam kârlılık bilgilendirmelerini kapat',
+              'commissions' => 'Yeni komisyon oranları bilgilendirmelerini kapat',
+              'api_missing' => 'Eksik/girilmemiş API bilgilendirmelerini kapat',
+              'best_products' => 'En kârlı ürünler bilgilendirmelerini kapat',
+              'support' => 'Destek talebi durum bilgilendirmelerini kapat',
+          ];
+          foreach ($items as $k => $label): ?>
+            <label class="small" style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+              <input type="hidden" name="flags[<?= $k ?>]" value="0">
+              <input type="checkbox" name="flags[<?= $k ?>]" value="1" <?= (int)($s['email_flags'][$k] ?? 0) === 1 ? 'checked' : '' ?>>
+              <?= view_e($label) ?>
+            </label>
+          <?php endforeach; ?>
+          <button class="btn" type="submit" style="margin-top:12px">Kaydet</button>
+        </form>
+        <p class="small muted" style="margin-top:10px">Gönderim altyapısı sonraki fazda; tercihler şimdiden saklanıyor.</p>
+      </div>
+
+    <?php elseif ($tab === 'toplu'): ?>
+      <div class="card">
+        <div class="card-head"><h3>Toplu İşlemler</h3></div>
+        <p class="small">
+          XML / CSV ile toplu maliyet ve desi güncelleme. Şimdilik CSV akışı kullanılabilir:
+          <a href="/panel/urunler" style="font-weight:700;color:var(--primary-dark)">Ürün Ayarları → CSV ile maliyet yükle</a>
+        </p>
+        <div class="alert warn" style="margin-top:12px">
+          XML beslemesi (maliyet/desi alanlarını periyodik çekme) sonraki fazda eklenecek.
+        </div>
+      </div>
+    <?php endif; ?>
+
+    <?php
+    app_layout_end();
+}

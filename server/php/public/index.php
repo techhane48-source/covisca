@@ -1,0 +1,351 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * covisca — tek giriş noktası.
+ *   HTML: /giris, /cikis, /panel ve alt sayfalar
+ *   API : /api/*  (JSON)
+ *
+ * Geliştirme: php -S localhost:8010 -t server/php/public server/php/public/index.php
+ */
+
+require_once __DIR__ . '/../lib/crypto.php';
+require_once __DIR__ . '/../lib/db.php';
+require_once __DIR__ . '/../lib/auth.php';
+require_once __DIR__ . '/../lib/integration.php';
+require_once __DIR__ . '/../lib/trendyol.php';
+require_once __DIR__ . '/../lib/hb.php';
+require_once __DIR__ . '/../lib/sync.php';
+require_once __DIR__ . '/../lib/sync_run.php';
+require_once __DIR__ . '/../lib/map.php';
+require_once __DIR__ . '/../lib/csv.php';
+require_once __DIR__ . '/../lib/finance.php';
+require_once __DIR__ . '/../lib/session.php';
+require_once __DIR__ . '/../lib/handlers.php';
+require_once __DIR__ . '/../lib/view.php';
+
+$method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+$uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+$route = rtrim($uri ?: '/', '/') ?: '/';
+
+/* Üretimde hata ayrıntısını gösterme; yerelde göster. */
+$host = (string)($_SERVER['HTTP_HOST'] ?? '');
+if (!str_starts_with($host, 'localhost') && !str_starts_with($host, '127.0.0.1')) {
+    ini_set('display_errors', '0');
+    @ini_set('log_errors', '1');
+}
+
+set_exception_handler(static function (Throwable $e): void {
+    error_log('covisca: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: text/html; charset=utf-8');
+    }
+    echo '<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Hata · covisca</title>'
+        . '<link rel="stylesheet" href="/assets/app.css"></head><body><div class="auth-wrap"><div class="card" style="max-width:520px">'
+        . '<h2>Bir şeyler ters gitti</h2><p class="small muted" style="margin-top:8px">İşlem tamamlanamadı. Lütfen tekrar deneyin.</p>'
+        . '<p style="margin-top:14px"><a class="btn" href="/panel">Panele dön</a></p></div></div></body></html>';
+});
+
+/* ---- statik dosyalar (/assets/*) ---- */
+if (str_starts_with($route, '/assets/')) {
+    $assetsDir = realpath(__DIR__ . '/assets');
+    if ($assetsDir && preg_match('#^/assets/([A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)$#', $route, $m)) {
+        $file = realpath($assetsDir . DIRECTORY_SEPARATOR . $m[1]);
+        if ($file && str_starts_with($file, $assetsDir . DIRECTORY_SEPARATOR) && is_file($file)) {
+            $types = [
+                'css' => 'text/css; charset=utf-8',
+                'js' => 'application/javascript; charset=utf-8',
+                'svg' => 'image/svg+xml',
+                'png' => 'image/png',
+                'jpg' => 'image/jpeg',
+                'jpeg' => 'image/jpeg',
+                'webp' => 'image/webp',
+                'ico' => 'image/x-icon',
+                'woff2' => 'font/woff2',
+            ];
+            $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+            header('Content-Type: ' . ($types[$ext] ?? 'application/octet-stream'));
+            header('Cache-Control: public, max-age=300');
+            readfile($file);
+            exit;
+        }
+    }
+    http_response_code(404);
+    exit;
+}
+
+$db = covisca_db();
+
+function covisca_respond_json(array $data): never {
+    header('Content-Type: application/json; charset=utf-8');
+    header('X-Content-Type-Options: nosniff');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+function covisca_json_input(): array {
+    $raw = file_get_contents('php://input');
+    $decoded = json_decode((string)$raw, true);
+    if (is_array($decoded)) return $decoded;
+    return $_POST;
+}
+
+/** Yer tutucu (henüz yazılmamış) modül tanımı. */
+function covisca_placeholder_for(string $route): ?array {
+    $map = [
+        '/panel/canli-performans' => ['Canlı Performans', 'Saatlik kâr/ciro grafiği, bugün sipariş alan ürünler ve iade oranı.'],
+        '/panel/promosyon/plus-komisyon-tarifesi' => ['Plus Komisyon Tarifesi', 'Trendyol Plus fiyatlandırmasında kârlılık.'],
+        '/panel/promosyon/avantajli-urun-etiketi' => ['Avantajlı Ürün Etiketi', 'Süper/Çok/Avantaj etiketli fiyatlarda kârlılık analizi.'],        '/panel/promosyon/flash-urunler' => ['Flash Ürünler', '24 saatlik flash fiyatlarında kârlılık.'],
+        '/panel/rapor/reklam-karlilik' => ['Reklam Kârlılık Analizi', 'Reklam harcaması, bakiye, kesintiler, reklam/satış ve reklam/kâr oranı.'],
+        '/panel/buybox' => ['Buybox', 'Rakip fiyat takibi ve buybox kazanma oranı.'],
+    ];
+    return $map[$route] ?? null;
+}
+
+/* ---- HTML rotaları ---- */
+
+if ($route === '/') {
+    header('Location: ' . (covisca_current_user() === null ? '/giris' : '/panel'));
+    exit;
+}
+
+if ($route === '/cikis') {
+    if ($method === 'POST' && csrf_valid($_POST['_csrf'] ?? null)) {
+        covisca_logout();
+    }
+    header('Location: /giris');
+    exit;
+}
+
+if ($route === '/giris') {
+    require_once __DIR__ . '/../app/pages/login.php';
+    if ($method === 'GET' && covisca_current_user() !== null) {
+        header('Location: /panel');
+        exit;
+    }
+    app_login_page($db);
+    exit;
+}
+
+if ($route === '/panel' || str_starts_with($route, '/panel/')) {
+    require_once __DIR__ . '/../app/layout.php';
+    require_once __DIR__ . '/../app/pages/dashboard.php';
+    require_once __DIR__ . '/../app/pages/orders.php';
+    require_once __DIR__ . '/../app/pages/products.php';
+    require_once __DIR__ . '/../app/pages/integration.php';
+    require_once __DIR__ . '/../app/pages/settings.php';
+    require_once __DIR__ . '/../app/pages/promo_tariff.php';
+    require_once __DIR__ . '/../app/pages/flash.php';
+    require_once __DIR__ . '/../app/pages/plus.php';
+    require_once __DIR__ . '/../app/pages/star.php';
+    require_once __DIR__ . '/../app/pages/reports.php';
+    require_once __DIR__ . '/../app/pages/campaigns.php';
+    require_once __DIR__ . '/../app/pages/discounts.php';
+    require_once __DIR__ . '/../app/pages/ads_live.php';
+    require_once __DIR__ . '/../app/pages/alerts_entitlement.php';
+    require_once __DIR__ . '/../app/pages/pricing_margin.php';
+    require_once __DIR__ . '/../app/pages/buybox.php';
+    require_once __DIR__ . '/../app/pages/placeholder.php';
+
+    $uid = app_require_user();
+
+    if ($route === '/panel') {
+        app_dashboard_page($db);
+        exit;
+    }
+    if ($route === '/panel/rapor/siparis-karlilik') {
+        app_orders_page($db);
+        exit;
+    }
+    if ($route === '/panel/rapor/urun-karlilik') {
+        app_report_products_page($db);
+        exit;
+    }
+    if ($route === '/panel/rapor/kategori-karlilik') {
+        app_report_categories_page($db);
+        exit;
+    }
+    if ($route === '/panel/rapor/iade-zarar') {
+        app_report_returns_page($db);
+        exit;
+    }
+    if ($route === '/panel/rapor/reklam-karlilik') {
+        app_report_ads_page($db);
+        exit;
+    }
+    if ($route === '/panel/canli-performans') {
+        app_live_page($db);
+        exit;
+    }
+    if ($route === '/panel/uyarilar') {
+        app_alerts_page($db);
+        exit;
+    }
+    if ($route === '/panel/hakedis-desi') {
+        app_entitlement_page($db);
+        exit;
+    }
+    if ($route === '/panel/urun-fiyatlandirma') {
+        app_pricing_page($db);
+        exit;
+    }
+    if ($route === '/panel/kar-marji-listesi') {
+        app_margin_list_page($db);
+        exit;
+    }
+    if ($route === '/panel/buybox') {
+        app_buybox_page($db);
+        exit;
+    }
+    if ($route === '/panel/urunler') {
+        app_products_page($db);
+        exit;
+    }
+    if ($route === '/panel/urunler/sablon') {
+        app_products_template($db);
+        exit;
+    }
+    if ($route === '/panel/entegrasyon') {
+        app_integration_page($db);
+        exit;
+    }
+    if ($route === '/panel/ayarlar') {
+        app_settings_page($db);
+        exit;
+    }
+    if ($route === '/panel/promosyon/urun-komisyon-tarifesi') {
+        app_promo_tariff_page($db);
+        exit;
+    }
+    if ($route === '/panel/promosyon/plus-komisyon-tarifesi') {
+        app_plus_page($db);
+        exit;
+    }
+    if ($route === '/panel/promosyon/plus-komisyon-tarifesi/download') {
+        app_plus_download($db);
+        exit;
+    }
+    if ($route === '/panel/promosyon/avantajli-urun-etiketi') {
+        app_star_page($db);
+        exit;
+    }
+    if ($route === '/panel/promosyon/avantajli-urun-etiketi/download') {
+        app_star_download($db);
+        exit;
+    }
+    if ($route === '/panel/promosyon/flash-urunler') {
+        app_flash_page($db);
+        exit;
+    }
+    if ($route === '/panel/promosyon/flash-urunler/download') {
+        app_flash_download($db);
+        exit;
+    }
+    if ($route === '/panel/promosyon/urun-komisyon-tarifesi/download') {
+        app_promo_tariff_download($db);
+        exit;
+    }
+    if ($route === '/panel/promosyon/kampanyalar') {
+        app_campaigns_page($db);
+        exit;
+    }
+    if ($route === '/panel/promosyon/indirimler') {
+        app_discounts_page($db);
+        exit;
+    }
+    if ($route === '/panel/rapor/kampanya-karlilik') {
+        app_campaign_detail_page($db);
+        exit;
+    }
+
+    $ph = covisca_placeholder_for($route);
+    if ($ph !== null) {
+        app_placeholder_page($ph[0], $route, $ph[1], [], app_user_email($db, $uid));
+        exit;
+    }
+
+    http_response_code(404);
+    app_placeholder_page('Sayfa bulunamadı', '/panel', 'Bu adres tanımlı değil.', [], app_user_email($db, $uid));
+    exit;
+}
+
+/* ---- JSON API ---- */
+try {
+    switch ($route) {
+        case '/api/register':
+            if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
+            $r = handle_register($db, covisca_json_input());
+            if ($r['ok']) covisca_login_user((int)$r['id']);
+            covisca_respond_json($r);
+
+        case '/api/login':
+            if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
+            $r = handle_login($db, covisca_json_input());
+            if ($r['ok']) covisca_login_user((int)$r['id'], (string)($r['email'] ?? ''));
+            covisca_respond_json($r);
+
+        case '/api/logout':
+            covisca_logout();
+            covisca_respond_json(['ok' => true]);
+
+        case '/api/me':
+            $uid = covisca_current_user();
+            covisca_respond_json($uid === null ? ['ok' => false] : ['ok' => true, 'user_id' => $uid]);
+
+        case '/api/integration':
+            if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
+            $uid = covisca_current_user();
+            if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+            covisca_respond_json(handle_integration_save($db, $uid, covisca_json_input()));
+
+        case '/api/products/cost':
+            if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
+            $uid = covisca_current_user();
+            if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+            covisca_respond_json(handle_product_set_cost($db, $uid, covisca_json_input()));
+
+        case '/api/products/desi':
+            if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
+            $uid = covisca_current_user();
+            if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+            covisca_respond_json(handle_product_set_desi($db, $uid, covisca_json_input()));
+
+        case '/api/products/desi/bulk':
+            if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
+            $uid = covisca_current_user();
+            if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+            covisca_respond_json(handle_product_set_desis_bulk($db, $uid, covisca_json_input()));
+
+        case '/api/products':
+            if ($method !== 'GET') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
+            $uid = covisca_current_user();
+            if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+            covisca_respond_json(handle_products_list($db, $uid, covisca_json_input()));
+
+        case '/api/dashboard':
+            if ($method !== 'GET') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
+            $uid = covisca_current_user();
+            if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+            covisca_respond_json(handle_dashboard($db, $uid, covisca_json_input()));
+
+        case '/api/orders/summary':
+            if ($method !== 'GET') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
+            $uid = covisca_current_user();
+            if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+            covisca_respond_json(handle_orders_summary($db, $uid, covisca_json_input()));
+
+        case '/api/orders':
+            if ($method !== 'GET') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
+            $uid = covisca_current_user();
+            if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+            covisca_respond_json(handle_orders_list($db, $uid, covisca_json_input()));
+
+        default:
+            http_response_code(404);
+            covisca_respond_json(['ok' => false, 'error' => 'Bulunamadı: ' . $route]);
+    }
+} catch (Throwable $e) {
+    http_response_code(500);
+    covisca_respond_json(['ok' => false, 'error' => 'Sunucu hatası']);
+}

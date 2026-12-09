@@ -1,0 +1,157 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * covisca — uygulama kabuğu (sol menü + üst bar).
+ * Bilgi mimarisi melontik ile aynı; görünüm covisca'ya ait.
+ */
+
+require_once __DIR__ . '/../lib/view.php';
+
+/** Menü tanımı: [grup başlığı => [ [etiket, yol], ... ]]. */
+function app_nav(): array {
+    return [
+        'Genel' => [
+            ['Dashboard', '/panel'],
+            ['Canlı Performans', '/panel/canli-performans'],
+        ],
+        'Promosyon Kârlılık' => [
+            ['Ürün Komisyon Tarifesi', '/panel/promosyon/urun-komisyon-tarifesi'],
+            ['Plus Komisyon Tarifesi', '/panel/promosyon/plus-komisyon-tarifesi'],
+            ['Avantajlı Ürün Etiketi', '/panel/promosyon/avantajli-urun-etiketi'],
+            ['Flash Ürünler', '/panel/promosyon/flash-urunler'],
+            ['İndirimler', '/panel/promosyon/indirimler'],
+            ['Kampanyalar', '/panel/promosyon/kampanyalar'],
+        ],
+        'Raporlar' => [
+            ['Sipariş Kârlılık Analizi', '/panel/rapor/siparis-karlilik'],
+            ['Ürün Kârlılık Analizi', '/panel/rapor/urun-karlilik'],
+            ['Kategori Kârlılık Analizi', '/panel/rapor/kategori-karlilik'],
+            ['İade Zarar Analizi', '/panel/rapor/iade-zarar'],
+            ['Reklam Kârlılık Analizi', '/panel/rapor/reklam-karlilik'],
+            ['Kampanya Kârlılık Analizi', '/panel/rapor/kampanya-karlilik'],
+        ],
+        'Araçlar' => [
+            ['Kâr Marjı Listesi', '/panel/kar-marji-listesi'],
+            ['Buybox', '/panel/buybox'],
+            ['Ürün Fiyatlandırma', '/panel/urun-fiyatlandirma'],
+            ['Uyarı Sayfası', '/panel/uyarilar'],
+            ['Hakediş & Desi Kontrolü', '/panel/hakedis-desi'],
+        ],
+        'Yönetim' => [
+            ['Ürün Ayarları', '/panel/urunler'],
+            ['Ayarlar', '/panel/ayarlar'],
+            ['Entegrasyon', '/panel/entegrasyon'],
+        ],
+    ];
+}
+
+/** Oturum yoksa giriş ekranına yollar; varsa kullanıcı id döner. */
+function app_require_user(): int {
+    $uid = covisca_current_user();
+    if ($uid === null) {
+        header('Location: /giris');
+        exit;
+    }
+    return $uid;
+}
+
+/** Oturumdaki e-posta; yoksa veritabanından bir kez okunup oturuma yazılır. */
+function app_user_email(PDO $db, int $uid): string {
+    $e = (string)($_SESSION['email'] ?? '');
+    if ($e !== '') return $e;
+    $st = $db->prepare('SELECT email FROM users WHERE id = ?');
+    $st->execute([$uid]);
+    $e = (string)($st->fetchColumn() ?: '');
+    if ($e !== '') {
+        covisca_session_start();
+        $_SESSION['email'] = $e;
+    }
+    return $e;
+}
+
+/** HTML başlığı + menü + üst bar. */
+function app_layout_start(string $title, string $route, array $opts = []): void {
+    $email = (string)($opts['email'] ?? '');
+    $group = '';
+    foreach (app_nav() as $g => $items) {
+        foreach ($items as [$label, $href]) {
+            if ($href === $route) { $group = $g; break 2; }
+        }
+    }
+    header('Content-Type: text/html; charset=utf-8');
+    ?><!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><?= view_e($title) ?> · covisca</title>
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<div class="app" id="app">
+  <div class="scrim" data-close-nav></div>
+  <aside class="sidebar">
+    <a class="brand" href="/panel">
+      <span class="brand-mark">c</span>
+      <span class="brand-name">covisca</span>
+    </a>
+    <nav class="nav">
+      <?php foreach (app_nav() as $navGroup => $navItems): ?>
+        <div class="nav-group">
+          <div class="nav-title"><?= view_e($navGroup) ?></div>
+          <?php foreach ($navItems as [$label, $href]): ?>
+            <a class="nav-item<?= view_active($href, $route) ? ' is-active' : '' ?>" href="<?= view_e($href) ?>"><?= view_e($label) ?></a>
+          <?php endforeach; ?>
+        </div>
+      <?php endforeach; ?>
+    </nav>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn nav-toggle" type="button" data-open-nav aria-label="Menü">☰</button>
+      <span class="page-title"><?= view_e($group !== '' ? $group : 'Panel') ?></span>
+      <div class="topbar-right">
+        <?php if ($email !== ''): ?><span class="user-email"><?= view_e($email) ?></span><?php endif; ?>
+        <form method="post" action="/cikis" class="inline">
+          <?= csrf_field() ?>
+          <button class="btn btn-ghost btn-sm" type="submit">Çıkış</button>
+        </form>
+      </div>
+    </header>
+    <main class="content">
+<?php
+}
+
+function app_layout_end(): void {
+    ?>
+    </main>
+  </div>
+</div>
+<script>
+  (function () {
+    var app = document.getElementById('app');
+    var open = document.querySelectorAll('[data-open-nav]');
+    var close = document.querySelectorAll('[data-close-nav]');
+    open.forEach(function (b) { b.addEventListener('click', function () { app.classList.add('nav-open'); }); });
+    close.forEach(function (b) { b.addEventListener('click', function () { app.classList.remove('nav-open'); }); });
+  })();
+</script>
+</body>
+</html>
+<?php
+}
+
+/** Sayfa içi kart başlığı. */
+function app_page_head(string $title, string $subtitle = '', string $actions = ''): void {
+    ?>
+    <div class="page-head">
+      <div>
+        <h2><?= view_e($title) ?></h2>
+        <?php if ($subtitle !== ''): ?><p class="page-sub"><?= $subtitle ?></p><?php endif; ?>
+      </div>
+      <?php if ($actions !== ''): ?><div class="page-actions"><?= $actions ?></div><?php endif; ?>
+    </div>
+    <?php
+}
