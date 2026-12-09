@@ -557,6 +557,12 @@ function app_promo_tariff_page(PDO $db): void {
             <option value="0">Kolon Seçimi</option>
             <?php for ($b = 1; $b <= 4; $b++): ?><option value="<?= $b ?>"><?= $b ?>. Fiyat Aralığı</option><?php endfor; ?>
           </select>
+          <select class="mselect" id="bulk-mode">
+            <option value="margin">Kâr Oranı %</option>
+            <option value="profit">Kâr Tutarı ₺</option>
+          </select>
+          <input class="minput" id="bulk-min" placeholder="Min" inputmode="decimal" style="width:78px">
+          <button class="mbtn-outline" type="button" id="bulk-threshold">Eşiğe göre işaretle</button>
           <button class="mbtn-dark" type="submit" form="bulk-form">Seçilenlere Uygula</button>
         </div>
         <div class="mtoolbar-right">
@@ -605,7 +611,15 @@ function app_promo_tariff_page(PDO $db): void {
                 $selBand = (!$mixed && $pstate['bands'] === 1 && $g['rep']['selected_band'] !== null)
                     ? (int)$g['rep']['selected_band'] : null;
             ?>
-              <tr class="mrow" id="p-<?= view_e($g['pid']) ?>">
+              <tr class="mrow" id="p-<?= view_e($g['pid']) ?>"
+                  data-b1-profit="<?= $bands[1] !== null ? view_e((string)$bands[1]['profit']) : '' ?>"
+                  data-b1-margin="<?= $bands[1] !== null ? view_e((string)$bands[1]['margin']) : '' ?>"
+                  data-b2-profit="<?= $bands[2] !== null ? view_e((string)$bands[2]['profit']) : '' ?>"
+                  data-b2-margin="<?= $bands[2] !== null ? view_e((string)$bands[2]['margin']) : '' ?>"
+                  data-b3-profit="<?= $bands[3] !== null ? view_e((string)$bands[3]['profit']) : '' ?>"
+                  data-b3-margin="<?= $bands[3] !== null ? view_e((string)$bands[3]['margin']) : '' ?>"
+                  data-b4-profit="<?= $bands[4] !== null ? view_e((string)$bands[4]['profit']) : '' ?>"
+                  data-b4-margin="<?= $bands[4] !== null ? view_e((string)$bands[4]['margin']) : '' ?>">
                 <td class="c-var">
                   <input type="checkbox" class="mrow-check" form="bulk-form" name="barcodes[]" value="<?= view_e((string)$rep['barcode']) ?>" hidden>
                   <button class="mpill" type="button" data-variants="<?= view_e($g['pid']) ?>">⌄ <?= (int)$g['variants'] ?></button>
@@ -816,6 +830,23 @@ function app_promo_tariff_page(PDO $db): void {
         var bulk = document.getElementById('bulk-toggle');
         if (bulk) bulk.addEventListener('change', function () {
           document.querySelectorAll('.mrow-check').forEach(function (c) { c.hidden = !bulk.checked; });
+        });
+        var thBtn = document.getElementById('bulk-threshold');
+        if (thBtn) thBtn.addEventListener('click', function () {
+          var bandSel = document.querySelector('select[name="band"][form="bulk-form"]');
+          var band = bandSel ? bandSel.value : '0';
+          if (band === '0') { alert('Önce kolon (fiyat aralığı) seçin.'); return; }
+          var mode = (document.getElementById('bulk-mode') || {}).value || 'margin';
+          var raw = ((document.getElementById('bulk-min') || {}).value || '').replace(',', '.');
+          var min = parseFloat(raw);
+          if (isNaN(min)) { alert('Minimum değer girin.'); return; }
+          document.querySelectorAll('tr.mrow').forEach(function (tr) {
+            var v = tr.getAttribute('data-b' + band + '-' + mode);
+            var ok = v !== null && v !== '' && !isNaN(parseFloat(v)) && parseFloat(v) >= min;
+            var cb = tr.querySelector('.mrow-check');
+            if (cb) { cb.checked = ok; cb.hidden = false; }
+          });
+          if (bulk) bulk.checked = true;
         });
 
         // --- Seçim AJAX: sayfa yenilenmez, ekran yerinden oynamaz ---
