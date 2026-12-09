@@ -11,6 +11,7 @@ require_once __DIR__ . '/../../lib/import_settings.php';
 function app_products_page(PDO $db): void {
     $uid = app_require_user();
     $mk = 'trendyol';
+    $rates = cargo_rates_load($db, $uid, $mk);
 
     /* --- POST --- */
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
@@ -184,7 +185,7 @@ function app_products_page(PDO $db): void {
               <tr><td colspan="14" class="muted" style="padding:24px;text-align:center">Ürün bulunamadı.</td></tr>
             <?php endif; ?>
             <?php foreach ($rows as $i => $r):
-                $p = product_profit($r, $mk);
+                $p = product_profit($r, $mk, $rates);
                 $missing = $r['cost'] === null || (float)$r['cost'] <= 0;
             ?>
               <tr>

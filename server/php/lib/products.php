@@ -8,46 +8,47 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/engine.php';
+require_once __DIR__ . '/order.php';
 require_once __DIR__ . '/cargo.php';
 
 /**
  * Tek ürünün net kârını motorla hesaplar. Maliyet/fiyat/komisyon eksikse null (hesaplanamaz).
  * @param array{price:?float, cost:?float, commission_rate:?float, cargo:?float, kdv:?float} $product
  */
-function product_profit(array $product, string $marketplace): ?array {
+function product_profit(array $product, string $marketplace, array $cargoRates = []): ?array {
     $price = $product['price'] ?? null;
     $cost = $product['cost'] ?? null;
     $rate = $product['commission_rate'] ?? null;
     if ($price === null || $price <= 0 || $cost === null || $rate === null) {
         return null;
     }
-    $kdv = isset($product['kdv']) && (float)$product['kdv'] > 0 ? (float)$product['kdv'] : 20.0;
+    $vat = isset($product['kdv']) && (float)$product['kdv'] > 0 ? (float)$product['kdv'] : 20.0;
+    $costVat = isset($product['cost_vat']) && $product['cost_vat'] !== null ? (float)$product['cost_vat'] : $vat;
 
-    // Kargo: desi varsa tarifeden, yoksa ürün kartındaki kargo, yoksa 0.
+    // Kargo: önce kişisel anlaşma → taşıyıcı tarifesi (desi), yoksa ürün kartındaki kargo.
     $cargo = 0.0;
     if (isset($product['desi']) && $product['desi'] !== null && (float)$product['desi'] > 0) {
-        $c = cargo_fee_from_desi((float)$product['desi']);
-        $cargo = $c['fee'] ?? 0.0;
+        $cargo = $cargoRates !== []
+            ? (float)cargo_fee_estimate((float)$product['desi'], (float)$price, null, $cargoRates)['fee']
+            : (float)cargo_fee_from_desi((float)$product['desi'])['fee'];
     } elseif (array_key_exists('cargo', $product) && $product['cargo'] !== null) {
         $cargo = (float)$product['cargo'];
     }
 
-    $in = [
-        'marketplace' => $marketplace,
-        'price' => (float)$price,
-        'cost' => (float)$cost,
-        'commissionRate' => (float)$rate,
-        'shipping' => $cargo,
-        'shippingPayer' => 'seller',
-        'vatRate' => $kdv,
-        'microExport' => false,
-        'sameDay' => false,
-    ];
-    $r = calc_compute($in);
+    // Melontik "Kâr Marjı Listesi" birebir: komisyon ve KDV zinciri YUVARLANMADAN hesaplanır;
+    // yalnız net KDV / stopaj / kâr 2 haneye yuvarlanır. Hizmet bedeli 13,19 ₺.
+    $commission = (float)$price * (float)$rate / 100.0;
+    $saleVat = $vat > 0 ? (float)$price * $vat / (100 + $vat) : 0.0;
+    $costVatAmt = $costVat > 0 ? (float)$cost * $costVat / (100 + $costVat) : 0.0;
+    $commissionVat = $commission * 20 / 120;
+    $cargoVat = $cargo * 20 / 120;
+    $serviceFee = 13.19;
+    $serviceVat = $serviceFee * 20 / 120;
+    $netKdv = calc_order_round2(max(0.0, $saleVat - $costVatAmt - $commissionVat - $cargoVat - $serviceVat));
+    $stopaj = calc_order_round2((float)$price / (1 + $vat / 100) * 0.01);
 
-    // Ürün başına ekstra gider (KDV dahil, adet başına) kârdan düşülür
     $extra = max(0.0, (float)($product['extra_expense'] ?? 0));
-    $profit = (float)$r['profit'] - $extra;
+    $profit = calc_order_round2((float)$price - (float)$cost - $commission - $cargo - $serviceFee - $netKdv - $stopaj - $extra);
 
     return [
         'price' => (float)$price,
@@ -57,10 +58,10 @@ function product_profit(array $product, string $marketplace): ?array {
         'profit' => $profit,
         'margin' => $price > 0 ? $profit / (float)$price * 100 : 0.0,
         'ratio' => (float)$cost > 0 ? $profit / (float)$cost * 100 : 0.0,
-        'commission' => (float)$r['commission'],
-        'netKdv' => (float)$r['netKdv'],
-        'stopaj' => (float)$r['stopaj'],
-        'serviceFee' => (float)$r['serviceFee'],
+        'commission' => calc_order_round2($commission),
+        'netKdv' => $netKdv,
+        'stopaj' => $stopaj,
+        'serviceFee' => $serviceFee,
     ];
 }
 
@@ -72,11 +73,12 @@ function product_profit(array $product, string $marketplace): ?array {
  */
 function products_with_profit(PDO $db, int $userId, string $marketplace): array {
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
+    $rates = cargo_rates_load($db, $userId, $marketplace);
     $st = $db->prepare('SELECT barcode, name, category, price, cost, cargo, desi, stock, commission_rate, kdv, cost_vat, return_rate, delivery_type, extra_expense FROM products WHERE user_id = ? AND marketplace = ? ORDER BY name');
     $st->execute([$userId, $marketplace]);
     $list = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) {
-        $profit = product_profit($p, $marketplace);
+        $profit = product_profit($p, $marketplace, $rates);
         $list[] = [
             'barcode' => (string)$p['barcode'],
             'name' => (string)$p['name'],
