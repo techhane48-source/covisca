@@ -453,13 +453,18 @@ function reconcile_cargo_invoices(PDO $db, int $userId, string $marketplace, arr
         if ($type !== 'Gönderi Kargo Bedeli' && $type !== 'İade Kargo Bedeli') continue;
         $num = (string)($it['orderNumber'] ?? '');
         if ($num === '') continue;
-        $byOrder[$num] ??= ['out' => 0.0, 'ret' => 0.0];
-        if ($type === 'Gönderi Kargo Bedeli') $byOrder[$num]['out'] += (float)$it['amount'];
-        else $byOrder[$num]['ret'] += (float)$it['amount'];
+        $byOrder[$num] ??= ['out' => 0.0, 'ret' => 0.0, 'out_desis' => []];
+        if ($type === 'Gönderi Kargo Bedeli') {
+            $byOrder[$num]['out'] += (float)$it['amount'];
+            $d = (int)($it['desi'] ?? 0);
+            if ($d > 0) $byOrder[$num]['out_desis'][] = $d;
+        } else {
+            $byOrder[$num]['ret'] += (float)$it['amount'];
+        }
     }
 
-    $find = $db->prepare('SELECT id, service_fee, return_count FROM orders WHERE user_id = ? AND marketplace = ? AND order_number = ? ORDER BY id');
-    $upd = $db->prepare("UPDATE orders SET cargo = ?, cargo_base = ?, cargo_source = 'fatura', net_kdv = ?, stopaj = ?, profit = ?, margin = ?, ratio = ?, return_delivery_loss = ? WHERE id = ?");
+    $find = $db->prepare('SELECT id, service_fee, return_count, cargo_provider FROM orders WHERE user_id = ? AND marketplace = ? AND order_number = ? ORDER BY id');
+    $upd = $db->prepare("UPDATE orders SET cargo = ?, cargo_base = ?, cargo_source = 'fatura', net_kdv = ?, stopaj = ?, profit = ?, margin = ?, ratio = ?, return_delivery_loss = ?, invoice_expected = ? WHERE id = ?");
     $matched = 0;
     $updated = 0;
     foreach ($byOrder as $orderNumber => $amt) {
@@ -484,6 +489,23 @@ function reconcile_cargo_invoices(PDO $db, int $userId, string $marketplace, arr
             $pkgLines[(int)$row['id']] = $ls;
             foreach ($ls as $l) { if (!empty($l['cost_missing'])) { $anyMissing = true; } }
         }
+        // Beklenen fatura: her gönderi kaleminin desisi için taşıyıcı tarifesi toplamı.
+        // (Melontik "fazla kargo faturası" uyarısı: fatura, aynı desinin tarifesinden yüksek mi?)
+        if (!function_exists('cargo_fee_from_desi')) require_once __DIR__ . '/cargo.php';
+        $expected = null;
+        if ($amt['out_desis']) {
+            $sum = 0.0;
+            foreach ($amt['out_desis'] as $d) {
+                // Taşıyıcı adı faturada yok; yanlış pozitif vermemek için desinin EN YÜKSEK
+                // taşıyıcı tarifesi "beklenen" kabul edilir.
+                $maxFee = 0.0;
+                foreach (array_keys(COVISCA_CARRIER_TARIFFS) as $carrierKey) {
+                    $maxFee = max($maxFee, (float)cargo_fee_from_desi((float)$d, $carrierKey)['fee']);
+                }
+                $sum += $maxFee;
+            }
+            $expected = round($sum, 2);
+        }
         // Sipariş toplamı ilk pakete yazılır; diğer paketler 0 (toplam melontik ile aynı).
         foreach ($pkgs as $idx => $row) {
             $orderId = (int)$row['id'];
@@ -495,9 +517,10 @@ function reconcile_cargo_invoices(PDO $db, int $userId, string $marketplace, arr
             $margin = $anyMissing ? 0.0 : (float)$r['margin'];
             $ratio = $anyMissing ? 0.0 : (float)$r['ratio'];
             $upd->execute([
-                $cargo, $cargo, (float)$r['netKdv'], (float)$r['stopaj'], $profit,
+                $cargo, $idx === 0 ? $out : 0.0, (float)$r['netKdv'], (float)$r['stopaj'], $profit,
                 $margin, $ratio,
                 ($idx === 0 && ($ret > 0 || $hasReturn)) ? $total : 0.0,
+                $idx === 0 ? $expected : null,
                 $orderId,
             ]);
             $updated++;

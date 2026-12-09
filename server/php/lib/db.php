@@ -451,6 +451,9 @@ function covisca_migrate(PDO $db): void {
     if (!in_array('cost_missing', $ordersCols, true)) {
         $db->exec('ALTER TABLE orders ADD COLUMN cost_missing INTEGER NOT NULL DEFAULT 0');
     }
+    if (!in_array('invoice_expected', $ordersCols, true)) {
+        $db->exec('ALTER TABLE orders ADD COLUMN invoice_expected REAL');
+    }
 
     // Ürün ayarları ek alanları (melontik: iade oranı, teslimat tipi, ekstra gider)
     $prodCols = array_column($db->query('PRAGMA table_info(products)')->fetchAll(PDO::FETCH_ASSOC), 'name');

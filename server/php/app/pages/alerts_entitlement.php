@@ -13,120 +13,98 @@ require_once __DIR__ . '/../../lib/settings.php';
 function app_alerts_page(PDO $db): void {
     $uid = app_require_user();
     $mk = 'trendyol';
-    [$period, $fromSql, $toSql, $from] = app_report_period();
 
-    $st = $db->prepare(
-        "SELECT order_number, order_date, status, sale, cost, commission, cargo, service_fee, net_kdv, stopaj, profit,
-                (SELECT COUNT(*) FROM order_lines l WHERE l.order_id = orders.id) AS line_count,
-                (SELECT COALESCE(SUM(quantity),0) FROM order_lines l WHERE l.order_id = orders.id) AS qty
-         FROM orders
-         WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
-           AND LOWER(status) NOT IN ('cancelled','returned','unsupplied') AND profit < 0
-         ORDER BY profit ASC"
-    );
-    $st->execute([$uid, $mk, $fromSql, $toSql]);
+    $q = trim((string)($_GET['q'] ?? ''));
+    $cat = trim((string)($_GET['kategori'] ?? ''));
+
+    $where = ['user_id = ?', 'marketplace = ?', '(cost IS NULL OR cost <= 0)'];
+    $args = [$uid, $mk];
+    if ($q !== '') {
+        $where[] = '(barcode LIKE ? OR name LIKE ? OR category LIKE ?)';
+        array_push($args, '%' . $q . '%', '%' . $q . '%', '%' . $q . '%');
+    }
+    if ($cat !== '') {
+        $where[] = 'category = ?';
+        $args[] = $cat;
+    }
+    $w = implode(' AND ', $where);
+
+    $st = $db->prepare("SELECT COUNT(*) c FROM products WHERE $w");
+    $st->execute($args);
+    $count = (int)$st->fetchColumn();
+
+    $st = $db->prepare('SELECT COUNT(*) c FROM products WHERE user_id = ? AND marketplace = ?');
+    $st->execute([$uid, $mk]);
+    $total = (int)$st->fetchColumn();
+
+    $st = $db->prepare("SELECT barcode, name, category, price, stock FROM products WHERE $w ORDER BY name LIMIT 500");
+    $st->execute($args);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
 
-    $totalLoss = 0.0;
-    foreach ($rows as $r) $totalLoss += (float)$r['profit'];
-
-    // Minimum kâr marjı eşiği (Ayarlar → Uyarılar)
-    $settings = settings_get($db, $uid);
-    $threshold = (float)$settings['alert_min_margin'];
-    $below = [];
-    if ((int)$settings['alert_disabled'] === 0 && $threshold > 0) {
-        $st = $db->prepare(
-            "SELECT order_number, order_date, sale, profit, margin
-             FROM orders
-             WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
-               AND LOWER(status) NOT IN ('cancelled','returned','unsupplied')
-               AND cost_missing = 0 AND profit >= 0 AND margin < ?
-             ORDER BY margin ASC LIMIT 200"
-        );
-        $st->execute([$uid, $mk, $fromSql, $toSql, $threshold]);
-        $below = $st->fetchAll(PDO::FETCH_ASSOC);
-    }
+    $st = $db->prepare("SELECT category FROM products WHERE user_id = ? AND marketplace = ? AND category IS NOT NULL AND category <> '' GROUP BY category ORDER BY category");
+    $st->execute([$uid, $mk]);
+    $cats = $st->fetchAll(PDO::FETCH_COLUMN);
 
     $email = app_user_email($db, $uid);
     app_layout_start('Uyarı Sayfası', '/panel/uyarilar', ['email' => $email]);
-    app_page_head('Uyarı Sayfası', view_date($fromSql) . ' – ' . view_date($toSql));
-    app_report_tabs('/panel/uyarilar', $period);
+    app_page_head('Uyarı Sayfası', 'Maliyeti girilmemiş ürünler · ' . $count . ' ürün');
     ?>
 
     <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-      <div class="kpi">
-        <div class="kpi-label">Zararına satış</div>
-        <div class="kpi-value"><?= count($rows) ?> sipariş</div>
-        <div class="kpi-foot">kârı 0'ın altında</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Eşik altı</div>
-        <div class="kpi-value"><?= $threshold > 0 && (int)$settings['alert_disabled'] === 0 ? count($below) . ' sipariş' : 'kapalı' ?></div>
-        <div class="kpi-foot"><?= $threshold > 0 ? 'marj < %' . calc_format($threshold) : 'Ayarlar → Uyarılar' ?></div>
-      </div>
       <div class="kpi is-hero">
-        <div class="kpi-label">Toplam zarar</div>
-        <div class="kpi-value"><?= view_money($totalLoss) ?></div>
-        <div class="kpi-foot">bu dönemde</div>
+        <div class="kpi-label">Maliyeti eksik ürün</div>
+        <div class="kpi-value"><?= $count ?></div>
+        <div class="kpi-foot">maliyet girilmeden kâr hesaplanamaz</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Toplam ürün</div>
+        <div class="kpi-value"><?= $total ?></div>
+        <div class="kpi-foot">katalogdaki varyant</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Eksik oranı</div>
+        <div class="kpi-value"><?= $total > 0 ? view_pct($count / $total * 100) : '—' ?></div>
+        <div class="kpi-foot">maliyeti girilmemiş payı</div>
       </div>
     </div>
+
+    <form class="card" method="get" action="/panel/uyarilar" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">
+      <div class="field" style="margin:0;min-width:280px">
+        <label for="q">Ürün / barkod</label>
+        <input class="input" id="q" name="q" value="<?= view_e($q) ?>" placeholder="Ürün adı veya barkod">
+      </div>
+      <div class="field" style="margin:0">
+        <label for="kategori">Kategori</label>
+        <select class="input" id="kategori" name="kategori">
+          <option value="">Tümü</option>
+          <?php foreach ($cats as $c): ?><option value="<?= view_e((string)$c) ?>" <?= $cat === (string)$c ? 'selected' : '' ?>><?= view_e((string)$c) ?></option><?php endforeach; ?>
+        </select>
+      </div>
+      <button class="btn" type="submit">Filtrele</button>
+      <a class="btn btn-ghost" href="/panel/uyarilar">Temizle</a>
+    </form>
 
     <div class="mcard">
       <div class="mtable-wrap">
         <table class="mtable">
-          <thead>
-            <tr>
-              <th>Sipariş</th><th>Tarih</th><th class="num">Ürün</th><th class="num">Satış</th><th class="num">Maliyet</th>
-              <th class="num">Kargo</th><th class="num">Komisyon</th><th class="num">Net KDV</th><th class="num">Kâr</th>
-              <th class="num">Kâr/Maliyet</th><th class="num">Kâr/Satış</th>
-            </tr>
-          </thead>
+          <thead><tr><th>Ürün</th><th>Barkod</th><th>Kategori</th><th class="num">Satış</th><th class="num">Stok</th><th></th></tr></thead>
           <tbody>
-            <?php if (!$rows): ?>
-              <tr><td colspan="11" style="padding:26px;text-align:center;color:var(--muted)">Bu dönemde zararına satış yok.</td></tr>
-            <?php endif; ?>
-            <?php foreach ($rows as $r): $p = (float)$r['profit']; ?>
+            <?php if (!$rows): ?><tr><td colspan="6" style="padding:26px;text-align:center;color:var(--muted)">Maliyeti eksik ürün yok.</td></tr><?php endif; ?>
+            <?php foreach ($rows as $r): ?>
               <tr>
-                <td class="mono"><?= view_e((string)$r['order_number']) ?></td>
-                <td><?= view_date((string)$r['order_date'], true) ?></td>
-                <td class="num"><?= (int)$r['qty'] ?> adet</td>
-                <td class="num"><?= view_money((float)$r['sale']) ?></td>
-                <td class="num"><?= view_money((float)$r['cost']) ?></td>
-                <td class="num"><?= view_money((float)$r['cargo']) ?></td>
-                <td class="num"><?= view_money((float)$r['commission']) ?></td>
-                <td class="num"><?= view_money((float)$r['net_kdv']) ?></td>
-                <td class="num"><strong style="color:#9F1239"><?= view_money($p) ?></strong></td>
-                <td class="num"><?= (float)$r['cost'] > 0 ? view_pct($p / (float)$r['cost'] * 100) : '—' ?></td>
-                <td class="num"><?= (float)$r['sale'] > 0 ? view_pct($p / (float)$r['sale'] * 100) : '—' ?></td>
+                <td style="min-width:240px;white-space:normal"><?= view_e((string)($r['name'] ?? '')) ?></td>
+                <td class="mono"><?= view_e((string)$r['barcode']) ?></td>
+                <td><?= view_e((string)($r['category'] ?? '—')) ?></td>
+                <td class="num"><?= $r['price'] !== null ? view_money((float)$r['price']) : '—' ?></td>
+                <td class="num"><?= $r['stock'] !== null ? calc_format((float)$r['stock']) : '—' ?></td>
+                <td><a class="btn btn-sm" href="/panel/urunler?q=<?= urlencode((string)$r['barcode']) ?>">Maliyet gir</a></td>
               </tr>
             <?php endforeach; ?>
           </tbody>
         </table>
       </div>
+      <?php if ($count > 500): ?><div class="hint">İlk 500 ürün gösteriliyor — daraltmak için filtre kullanın.</div><?php endif; ?>
     </div>
-
-    <?php if ($threshold > 0 && (int)$settings['alert_disabled'] === 0): ?>
-      <div class="card" style="margin-top:14px">
-        <div class="card-head"><h3>Eşik altı siparişler · marj &lt; %<?= calc_format($threshold) ?></h3></div>
-        <div class="table-wrap">
-          <table class="data">
-            <thead><tr><th>Sipariş</th><th>Tarih</th><th class="num">Satış</th><th class="num">Kâr</th><th class="num">Marj</th></tr></thead>
-            <tbody>
-              <?php if (!$below): ?><tr><td colspan="5" class="muted" style="padding:22px;text-align:center">Eşik altında sipariş yok.</td></tr><?php endif; ?>
-              <?php foreach ($below as $r): ?>
-                <tr>
-                  <td class="mono"><?= view_e((string)$r['order_number']) ?></td>
-                  <td><?= view_date((string)$r['order_date'], true) ?></td>
-                  <td class="num"><?= view_money((float)$r['sale']) ?></td>
-                  <td class="num"><?= view_money((float)$r['profit']) ?></td>
-                  <td class="num"><span class="badge warn"><?= view_pct((float)$r['margin']) ?></span></td>
-                </tr>
-              <?php endforeach; ?>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    <?php endif; ?>
     <?php
     app_layout_end();
 }
@@ -140,7 +118,7 @@ function app_entitlement_page(PDO $db): void {
 
     // Sipariş bazında: ilk satırın barkodu + ürün desisi
     $st = $db->prepare(
-        "SELECT o.id, o.order_number, o.order_date, o.desi, o.cargo, o.cargo_source, o.sale,
+        "SELECT o.id, o.order_number, o.order_date, o.desi, o.cargo, o.cargo_base, o.cargo_source, o.invoice_expected, o.sale,
                 (SELECT l.barcode FROM order_lines l WHERE l.order_id = o.id LIMIT 1) AS barcode,
                 (SELECT p.desi FROM products p JOIN order_lines l ON l.barcode = p.barcode
                    WHERE l.order_id = o.id AND p.user_id = o.user_id AND p.marketplace = o.marketplace LIMIT 1) AS pdesi
@@ -155,20 +133,20 @@ function app_entitlement_page(PDO $db): void {
     $overCargo = [];
     $desiDiff = [];
     foreach ($orders as $o) {
-        $fee = (float)$o['cargo'];
-        $estimate = null;
-        if ($o['pdesi'] !== null && (float)$o['pdesi'] > 0) {
-            $estimate = cargo_fee_estimate((float)$o['pdesi'], (float)$o['sale'], null, $rates);
-        }
-        if (($o['cargo_source'] ?? '') === 'fatura' && $estimate !== null && $fee > (float)$estimate['fee'] + 0.5) {
+        // Gidiş (outbound) fatura tutarı ile beklenen tarife karşılaştırılır; iade bacağı hariç.
+        $fee = $o['cargo_base'] !== null ? (float)$o['cargo_base'] : (float)$o['cargo'];
+        // Melontik "fazla kargo faturası": fatura tutarı, kalemin KENDİ desisinin taşıyıcı
+        // tarifesinden yüksekse uyarı. (Ürün desisiyle kıyaslamak yanlış pozitif üretiyordu.)
+        $expected = $o['invoice_expected'] !== null ? (float)$o['invoice_expected'] : null;
+        if (($o['cargo_source'] ?? '') === 'fatura' && $expected !== null && $fee > $expected + 0.5) {
             $overCargo[] = [
                 'order_number' => (string)$o['order_number'],
                 'order_date' => (string)$o['order_date'],
                 'barcode' => (string)($o['barcode'] ?? ''),
-                'desi' => $o['pdesi'] !== null ? (float)$o['pdesi'] : null,
+                'desi' => $o['desi'] !== null ? (float)$o['desi'] : null,
                 'invoice' => $fee,
-                'estimate' => (float)$estimate['fee'],
-                'diff' => $fee - (float)$estimate['fee'],
+                'estimate' => $expected,
+                'diff' => $fee - $expected,
             ];
         }
         if ($o['desi'] !== null && $o['pdesi'] !== null && (float)$o['desi'] > (float)$o['pdesi'] + 0.01) {
