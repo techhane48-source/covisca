@@ -9,47 +9,80 @@ require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/reports.php';
 require_once __DIR__ . '/../../lib/cargo.php';
 require_once __DIR__ . '/../../lib/settings.php';
+require_once __DIR__ . '/../../lib/products.php';
 
 function app_alerts_page(PDO $db): void {
     $uid = app_require_user();
     $mk = 'trendyol';
 
+    $tab = (string)($_GET['tur'] ?? 'maliyet');
+    if (!in_array($tab, ['maliyet', 'marj'], true)) $tab = 'maliyet';
     $q = trim((string)($_GET['q'] ?? ''));
     $cat = trim((string)($_GET['kategori'] ?? ''));
-
-    $where = ['user_id = ?', 'marketplace = ?', '(cost IS NULL OR cost <= 0)'];
-    $args = [$uid, $mk];
-    if ($q !== '') {
-        $where[] = '(barcode LIKE ? OR name LIKE ? OR category LIKE ?)';
-        array_push($args, '%' . $q . '%', '%' . $q . '%', '%' . $q . '%');
-    }
-    if ($cat !== '') {
-        $where[] = 'category = ?';
-        $args[] = $cat;
-    }
-    $w = implode(' AND ', $where);
-
-    $st = $db->prepare("SELECT COUNT(*) c FROM products WHERE $w");
-    $st->execute($args);
-    $count = (int)$st->fetchColumn();
+    $cfg = settings_get($db, $uid);
+    $minMargin = (float)$cfg['alert_min_margin'];
 
     $st = $db->prepare('SELECT COUNT(*) c FROM products WHERE user_id = ? AND marketplace = ?');
     $st->execute([$uid, $mk]);
     $total = (int)$st->fetchColumn();
 
-    $st = $db->prepare("SELECT barcode, name, category, price, stock FROM products WHERE $w ORDER BY name LIMIT 500");
-    $st->execute($args);
-    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
-
     $st = $db->prepare("SELECT category FROM products WHERE user_id = ? AND marketplace = ? AND category IS NOT NULL AND category <> '' GROUP BY category ORDER BY category");
     $st->execute([$uid, $mk]);
     $cats = $st->fetchAll(PDO::FETCH_COLUMN);
 
+    if ($tab === 'marj') {
+        $all = products_with_profit($db, $uid, $mk);
+        $rows = [];
+        foreach ($all as $p) {
+            if ($p['cost'] === null || (float)$p['cost'] <= 0 || $p['profit'] === null) continue;
+            if ((float)$p['margin'] >= $minMargin) continue;
+            if ($q !== '') {
+                $hay = mb_strtolower((string)$p['name'] . ' ' . (string)$p['barcode'] . ' ' . (string)$p['category'], 'UTF-8');
+                if (mb_stripos($hay, mb_strtolower($q, 'UTF-8')) === false) continue;
+            }
+            if ($cat !== '' && (string)$p['category'] !== $cat) continue;
+            $rows[] = $p;
+        }
+        usort($rows, static fn($a, $b) => (float)$a['margin'] <=> (float)$b['margin']);
+        $count = count($rows);
+        $rows = array_slice($rows, 0, 500);
+        $lowest = $rows ? (float)$rows[0]['margin'] : null;
+    } else {
+        $where = ['user_id = ?', 'marketplace = ?', '(cost IS NULL OR cost <= 0)'];
+        $args = [$uid, $mk];
+        if ($q !== '') {
+            $where[] = '(barcode LIKE ? OR name LIKE ? OR category LIKE ?)';
+            array_push($args, '%' . $q . '%', '%' . $q . '%', '%' . $q . '%');
+        }
+        if ($cat !== '') {
+            $where[] = 'category = ?';
+            $args[] = $cat;
+        }
+        $w = implode(' AND ', $where);
+
+        $st = $db->prepare("SELECT COUNT(*) c FROM products WHERE $w");
+        $st->execute($args);
+        $count = (int)$st->fetchColumn();
+
+        $st = $db->prepare("SELECT barcode, name, category, price, stock FROM products WHERE $w ORDER BY name LIMIT 500");
+        $st->execute($args);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     $email = app_user_email($db, $uid);
     app_layout_start('Uyarı Sayfası', '/panel/uyarilar', ['email' => $email]);
-    app_page_head('Uyarı Sayfası', 'Maliyeti girilmemiş ürünler · ' . $count . ' ürün');
+    app_page_head('Uyarı Sayfası', $tab === 'marj'
+        ? 'Kâr marjı %' . calc_format($minMargin) . ' altındaki ürünler · ' . $count . ' ürün'
+        : 'Maliyeti girilmemiş ürünler · ' . $count . ' ürün');
     ?>
 
+    <div class="tabs" style="margin-bottom:12px">
+      <a class="tab<?= $tab === 'maliyet' ? ' is-active' : '' ?>" href="<?= view_e(view_url('/panel/uyarilar', ['tur' => 'maliyet', 'q' => $q, 'kategori' => $cat])) ?>">Maliyeti eksik</a>
+      <a class="tab<?= $tab === 'marj' ? ' is-active' : '' ?>" href="<?= view_e(view_url('/panel/uyarilar', ['tur' => 'marj', 'q' => $q, 'kategori' => $cat])) ?>">Düşük kâr marjı</a>
+      <span class="small muted" style="align-self:center;margin-left:auto">Eşik: <strong>%<?= calc_format($minMargin) ?></strong> · <a href="/panel/ayarlar?tab=uyarilar">değiştir</a></span>
+    </div>
+
+    <?php if ($tab === 'maliyet'): ?>
     <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
       <div class="kpi is-hero">
         <div class="kpi-label">Maliyeti eksik ürün</div>
@@ -67,8 +100,28 @@ function app_alerts_page(PDO $db): void {
         <div class="kpi-foot">maliyeti girilmemiş payı</div>
       </div>
     </div>
+    <?php else: ?>
+    <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <div class="kpi is-hero">
+        <div class="kpi-label">Eşiğin altında</div>
+        <div class="kpi-value"><?= $count ?></div>
+        <div class="kpi-foot">kâr marjı %<?= calc_format($minMargin) ?> altı</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">En düşük marj</div>
+        <div class="kpi-value"><?= $lowest !== null ? view_pct($lowest) : '—' ?></div>
+        <div class="kpi-foot">listelenen ürünlerde</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Toplam ürün</div>
+        <div class="kpi-value"><?= $total ?></div>
+        <div class="kpi-foot">katalogdaki varyant</div>
+      </div>
+    </div>
+    <?php endif; ?>
 
     <form class="card" method="get" action="/panel/uyarilar" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">
+      <input type="hidden" name="tur" value="<?= view_e($tab) ?>">
       <div class="field" style="margin:0;min-width:280px">
         <label for="q">Ürün / barkod</label>
         <input class="input" id="q" name="q" value="<?= view_e($q) ?>" placeholder="Ürün adı veya barkod">
@@ -86,6 +139,26 @@ function app_alerts_page(PDO $db): void {
 
     <div class="mcard">
       <div class="mtable-wrap">
+        <?php if ($tab === 'marj'): ?>
+        <table class="mtable">
+          <thead><tr><th>Ürün</th><th>Barkod</th><th>Kategori</th><th class="num">Satış</th><th class="num">Maliyet</th><th class="num">Kâr</th><th class="num">Marj</th><th></th></tr></thead>
+          <tbody>
+            <?php if (!$rows): ?><tr><td colspan="8" style="padding:26px;text-align:center;color:var(--muted)">Eşiğin altında ürün yok.</td></tr><?php endif; ?>
+            <?php foreach ($rows as $r): ?>
+              <tr>
+                <td style="min-width:220px;white-space:normal"><?= view_e((string)($r['name'] ?? '')) ?></td>
+                <td class="mono"><?= view_e((string)$r['barcode']) ?></td>
+                <td><?= view_e((string)($r['category'] !== '' ? $r['category'] : '—')) ?></td>
+                <td class="num"><?= view_money((float)$r['price']) ?></td>
+                <td class="num"><?= view_money((float)$r['cost']) ?></td>
+                <td class="num" style="color:<?= (float)$r['profit'] < 0 ? '#C0392B' : 'inherit' ?>"><strong><?= view_money((float)$r['profit']) ?></strong></td>
+                <td class="num"><?= view_pct((float)$r['margin']) ?></td>
+                <td><a class="btn btn-sm" href="/panel/urunler?q=<?= urlencode((string)$r['barcode']) ?>">Düzenle</a></td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+        <?php else: ?>
         <table class="mtable">
           <thead><tr><th>Ürün</th><th>Barkod</th><th>Kategori</th><th class="num">Satış</th><th class="num">Stok</th><th></th></tr></thead>
           <tbody>
@@ -102,6 +175,7 @@ function app_alerts_page(PDO $db): void {
             <?php endforeach; ?>
           </tbody>
         </table>
+        <?php endif; ?>
       </div>
       <?php if ($count > 500): ?><div class="hint">İlk 500 ürün gösteriliyor — daraltmak için filtre kullanın.</div><?php endif; ?>
     </div>
