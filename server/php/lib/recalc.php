@@ -111,7 +111,6 @@ function orders_recalculate(PDO $db, int $userId, string $marketplace, ?array $s
 
                 $returnCount = 0;
                 $active = [];
-                $lineSameDay = false;
                 foreach ($lines as $line) {
                     $qty = (int)$line['quantity'];
                     $ret = returns_lookup($returns, (string)$orderNumber, $line['barcode'], $line['line_id']);
@@ -121,7 +120,6 @@ function orders_recalculate(PDO $db, int $userId, string $marketplace, ?array $s
                     $line['sale'] = $ret >= $qty ? 0.0 : $line['sale_orig'] * $factor;
                     $line['cost'] = $ret >= $qty ? 0.0 : $line['cost_orig'] * $factor;
                     $line['extra_expense'] = $ret >= $qty ? 0.0 : max(0.0, (float)$line['extra_orig']) * $factor;
-                    if ((string)($line['delivery_type'] ?? 'standart') === 'bugun') $lineSameDay = true;
                     $returnCount += $ret;
                     $active[] = $line;
                 }
@@ -132,7 +130,6 @@ function orders_recalculate(PDO $db, int $userId, string $marketplace, ?array $s
                     'orderExpense' => $idx === 0 ? $orderExpense : 0.0,
                     'stopaj' => $stopaj,
                     'netVatMode' => $settings['net_vat_mode'],
-                    'sameDay' => $lineSameDay,
                 ];
                 // Melontik: iade varsa kargo iki katına çıkar (gidiş + dönüş).
                 // Kargo FATURASI kesilmişse tutar zaten gidiş + iade faturasını içerir → çarpma yok.

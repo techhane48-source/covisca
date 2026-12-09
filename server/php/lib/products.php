@@ -178,6 +178,56 @@ function cost_history_by_barcode(PDO $db, int $userId, string $marketplace): arr
 }
 
 /**
+ * Ekstra gider geçmişine kayıt ekler (aynı barkod+tarih+tutar varsa atlar).
+ * $observedAt null ise "şimdi"; son kayıtla aynıysa yazmaz.
+ */
+function extra_history_record(PDO $db, int $userId, string $marketplace, string $barcode, float $amount, ?string $observedAt = null): bool {
+    $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
+    if ($barcode === '' || $amount < 0) return false;
+
+    if ($observedAt === null) {
+        $last = extra_history_latest($db, $userId, $marketplace, $barcode);
+        if ($last !== null && abs($last - $amount) < 0.005) return false;
+        $observedAt = date('Y-m-d H:i:s');
+    }
+
+    $st = $db->prepare('SELECT 1 FROM extra_history WHERE user_id = ? AND marketplace = ? AND barcode = ? AND observed_at = ? AND amount = ? LIMIT 1');
+    $st->execute([$userId, $marketplace, $barcode, $observedAt, $amount]);
+    if ($st->fetchColumn()) return false;
+
+    $db->prepare('INSERT INTO extra_history (user_id, marketplace, barcode, amount, observed_at) VALUES (?, ?, ?, ?, ?)')
+        ->execute([$userId, $marketplace, $barcode, $amount, $observedAt]);
+    return true;
+}
+
+/** Barkodun en son kayıtlı ekstra gideri (yoksa null). */
+function extra_history_latest(PDO $db, int $userId, string $marketplace, string $barcode): ?float {
+    $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
+    $st = $db->prepare('SELECT amount FROM extra_history WHERE user_id = ? AND marketplace = ? AND barcode = ? ORDER BY observed_at DESC, id DESC LIMIT 1');
+    $st->execute([$userId, $marketplace, $barcode]);
+    $v = $st->fetchColumn();
+    return $v === false ? null : (float)$v;
+}
+
+/**
+ * Tüm ekstra gider geçmişini barkoda göre (tarih sırasıyla) döndürür.
+ * @return array<string, array{0..n: array{observed_at:string, amount:float}}>
+ */
+function extra_history_by_barcode(PDO $db, int $userId, string $marketplace): array {
+    $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
+    $st = $db->prepare('SELECT barcode, amount, observed_at FROM extra_history WHERE user_id = ? AND marketplace = ? ORDER BY barcode, observed_at, id');
+    $st->execute([$userId, $marketplace]);
+    $map = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $map[(string)$r['barcode']][] = [
+            'observed_at' => (string)$r['observed_at'],
+            'amount' => (float)$r['amount'],
+        ];
+    }
+    return $map;
+}
+
+/**
  * Ürün desi bilgisini girer (kargo = tarife(desi) için, melontik Ürün Ayarları'ndaki gibi).
  * @return array{ok:bool, error?:string}
  */
@@ -315,6 +365,9 @@ function product_update_fields(PDO $db, int $userId, string $marketplace, string
 
     if (array_key_exists('cost', $fields) && $fields['cost'] !== null) {
         cost_history_record($db, $userId, $marketplace, $barcode, (float)$fields['cost']);
+    }
+    if (array_key_exists('extra_expense', $fields) && $fields['extra_expense'] !== null) {
+        extra_history_record($db, $userId, $marketplace, $barcode, (float)$fields['extra_expense']);
     }
     return ['ok' => true];
 }

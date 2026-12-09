@@ -236,12 +236,6 @@ function sync_store_orders(PDO $db, int $userId, string $marketplace, array $ord
 
         $opts2 = $opts;
         $opts2['cargo'] = $cargo;
-        // Melontik ürün ayarı "Bugün Kargoda" → hizmet bedeli 5,99 (siparişte bir satır bile olsa).
-        $lineSameDay = false;
-        foreach ($lines as $ln) {
-            if ((string)($ln['delivery_type'] ?? 'standart') === 'bugun') { $lineSameDay = true; break; }
-        }
-        $opts2['sameDay'] = !empty($opts['sameDay']) || $lineSameDay;
         if (!$isFirstPackageOfOrder) {
             $opts2['serviceFee'] = 0.0;
             $opts2['orderExpense'] = 0.0; // sipariş başına gider tek kez
@@ -252,7 +246,6 @@ function sync_store_orders(PDO $db, int $userId, string $marketplace, array $ord
             'o' => $o, 'r' => $r, 'lines' => $lines, 'cargoSource' => $cargoSource,
             'orderNumber' => $orderNumber, 'isFirst' => $isFirstPackageOfOrder,
             'baseCargo' => $baseCargo, 'returnCount' => $returnCount, 'hasReturn' => $hasReturn,
-            'sameDay' => $opts2['sameDay'],
         ];
         $rawByOrder[$orderNumber][] = $r['rawNetKdv'];
     }
@@ -336,7 +329,6 @@ function sync_store_orders(PDO $db, int $userId, string $marketplace, array $ord
             $storedReturnLoss = (float)($existing['return_delivery_loss'] ?? 0.0);
             $optsInv = $opts;
             $optsInv['cargo'] = $keepCargo;
-            $optsInv['sameDay'] = !empty($c['sameDay']);
             if (empty($c['isFirst'])) {
                 $optsInv['serviceFee'] = 0.0;
                 $optsInv['orderExpense'] = 0.0;

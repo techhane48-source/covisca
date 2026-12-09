@@ -89,6 +89,17 @@ function covisca_migrate(PDO $db): void {
         )
         SQL,
         <<<SQL
+        CREATE TABLE IF NOT EXISTS extra_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            marketplace TEXT NOT NULL,
+            barcode TEXT NOT NULL,
+            amount REAL NOT NULL,
+            observed_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+        SQL,
+        <<<SQL
         CREATE TABLE IF NOT EXISTS orders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL,
@@ -470,6 +481,13 @@ function covisca_migrate(PDO $db): void {
     if (!in_array('extra_expense', $prodCols, true)) {
         $db->exec('ALTER TABLE products ADD COLUMN extra_expense REAL NOT NULL DEFAULT 0');
     }
+    // Ekstra gider geçmişi: melontik sipariş anındaki değeri dondurur (order.extra_cost).
+    // Mevcut ürünler için başlangıç kaydı = ürünün son güncellenme zamanı; eski siparişler 0 kalır.
+    if ((int)$db->query('SELECT COUNT(*) FROM extra_history')->fetchColumn() === 0) {
+        $db->exec("INSERT INTO extra_history (user_id, marketplace, barcode, amount, observed_at)
+                   SELECT user_id, marketplace, barcode, extra_expense, COALESCE(NULLIF(updated_at, ''), datetime('now'))
+                   FROM products WHERE extra_expense > 0");
+    }
     if (!in_array('stock', $prodCols, true)) {
         $db->exec('ALTER TABLE products ADD COLUMN stock REAL');
     }
@@ -510,6 +528,7 @@ function covisca_migrate(PDO $db): void {
     $db->exec('CREATE INDEX IF NOT EXISTS idx_orders_user_status ON orders(user_id, marketplace, status)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_order_lines_order ON order_lines(order_id)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_cost_history_user ON cost_history(user_id, barcode)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_extra_history_user ON extra_history(user_id, barcode)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_integrations_user ON integrations(user_id, marketplace)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_finance_user_date ON finance_items(user_id, marketplace, transaction_date)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_promo_items_upload ON promo_items(upload_id)');

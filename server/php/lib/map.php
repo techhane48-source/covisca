@@ -188,6 +188,8 @@ function map_order_lines(array $lines): array {
  * Normalize sipariş satırlarını, barkod→ürün tablosuyla birleştirip motor girdisine çevirir.
  * $productsByBarcode: [barcode => ['cost'=>?, 'cargo'=>?, 'commission_rate'=>?, 'vat_rate'=>?, 'desi'=>?]]
  * $costHistory: [barcode => [{observed_at, cost}, ...]] — sipariş tarihinde geçerli maliyet için.
+ * $extraHistory: [barcode => [{observed_at, amount}, ...]] — sipariş tarihinde geçerli ekstra gider için.
+ *   (Melontik sipariş anındaki extra_cost değerini dondurur; yeni ayar eski siparişi değiştirmez.)
  *
  * Maliyet (Melontik kuralı): sipariş tarihinde geçerli maliyet kullanılır (cost_history);
  * yoksa güncel ürün maliyeti; o da yoksa "kâr 0" (maliyet = satış) varsayılır.
@@ -198,7 +200,7 @@ function map_order_lines(array $lines): array {
  *
  * @return array{lines:array, desi:?float, warnings:array<string>}
  */
-function resolve_order_lines(array $order, array $productsByBarcode, array $costHistory = []): array {
+function resolve_order_lines(array $order, array $productsByBarcode, array $costHistory = [], array $extraHistory = []): array {
     $lines = [];
     $warnings = [];
     $totalDesi = 0.0;
@@ -236,8 +238,15 @@ function resolve_order_lines(array $order, array $productsByBarcode, array $cost
         $costVat = ($p !== null && is_numeric($p['cost_vat_rate'] ?? null)) ? (float)$p['cost_vat_rate'] : $vat;
         $desi = ($p !== null && is_numeric($p['desi'] ?? null) && (float)$p['desi'] > 0)
             ? (float)$p['desi'] : null;
-        // Ekstra gider (paketleme/operasyon): ürün ayarındaki birim tutar × adet.
-        $extra = ($p !== null) ? max(0.0, (float)($p['extra_expense'] ?? 0)) : 0.0;
+        // Ekstra gider (paketleme/operasyon): sipariş tarihinde geçerli kayıt (ürün anlık değeri DEĞİL).
+        $extra = 0.0;
+        if ($orderDate !== '' && !empty($extraHistory[$bc])) {
+            $pickedExtra = null;
+            foreach ($extraHistory[$bc] as $h) {
+                if ($h['observed_at'] <= $orderDate) $pickedExtra = $h; else break;
+            }
+            if ($pickedExtra !== null) $extra = max(0.0, (float)$pickedExtra['amount']);
+        }
         $deliveryType = ($p !== null && in_array((string)($p['delivery_type'] ?? ''), ['standart', 'hizli', 'bugun'], true))
             ? (string)$p['delivery_type'] : 'standart';
 

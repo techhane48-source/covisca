@@ -105,6 +105,8 @@ function sync_trendyol(PDO $db, int $userId, array $creds, int $integrationId, ?
     $products = products_by_barcode($db, $userId, 'trendyol');
     // Sipariş tarihinde geçerli maliyet (melontik kuralı) için maliyet geçmişi.
     $costHistory = cost_history_by_barcode($db, $userId, 'trendyol');
+    // Ekstra gider de sipariş anında dondurulur (melontik order.extra_cost).
+    $extraHistory = extra_history_by_barcode($db, $userId, 'trendyol');
     // Satıcının kendi kargo anlaşması varsa desi tarifesi yerine o kullanılır (melontik kuralı).
     $cargoRates = cargo_rates_load($db, $userId, 'trendyol');
 
@@ -163,7 +165,7 @@ function sync_trendyol(PDO $db, int $userId, array $creds, int $integrationId, ?
     foreach ($orders as $o) {
         // İptal/iade siparişleri de SAKLANIR (durum güncellensin); dönem özetlerinde
         // orders_active_sql() ile dışlanır. Burada atlarsak eski "aktif" hâli kalıp kârı şişirir.
-        $res = resolve_order_lines($o, $products, $costHistory);
+        $res = resolve_order_lines($o, $products, $costHistory, $extraHistory);
 
         // Trendyol komisyon oranını henüz bildirmediyse (status Created vb.) melontik, ÜRÜN KOMİSYON
         // TARİFESİ bandının oranını kullanır (canlı veride commission_source="tariff"); tarife yoksa

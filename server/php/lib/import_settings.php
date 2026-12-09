@@ -140,6 +140,9 @@ function import_product_settings(PDO $db, int $userId, string $path, string $mar
             if ($newCost !== null && $cost !== null) {
                 cost_history_record($db, $userId, $marketplace, $barcode, (float)$newCost);
             }
+            if ($extra !== null && abs((float)$newExtra - (float)($c['extra_expense'] ?? 0)) >= 0.005) {
+                extra_history_record($db, $userId, $marketplace, $barcode, (float)$newExtra);
+            }
 
             $updated++;
             if ($cost !== null) $withCost++;
