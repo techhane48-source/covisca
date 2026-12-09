@@ -95,7 +95,7 @@ function check(string $label, string $actual, string $expected): void {
 
     $o = $mem->query("SELECT cargo, cargo_source, profit, return_delivery_loss FROM orders WHERE order_number = 'A1'")->fetch();
     check('kargo = gönderi + iade faturası', calc_format((float)$o['cargo']), '68,48');
-    check('iade kargo bedeli ayrı saklanır', calc_format((float)$o['return_delivery_loss']), '34,24');
+    check('iade kargo bedeli = siparişin toplam kargosu', calc_format((float)$o['return_delivery_loss']), '68,48');
     check('kargo kaynağı fatura', (string)$o['cargo_source'], 'fatura');
 
     $lines = order_lines_from_db($mem, 1);

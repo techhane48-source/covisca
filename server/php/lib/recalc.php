@@ -149,7 +149,9 @@ function orders_recalculate(PDO $db, int $userId, string $marketplace, ?array $s
                 }
                 $computed[] = ['id' => $id, 'r' => $r, 'missing' => $missing, 'lines' => $active,
                     'returnCount' => $returnCount, 'isInvoice' => $isInvoice, 'baseCargo' => $baseCargo,
-                    'returnLoss' => $isInvoice ? (float)($pkg['return_delivery_loss'] ?? 0.0) : ($doubled ? (float)$baseCargo : 0.0)];
+                    'returnLoss' => $isInvoice
+                        ? (float)($pkg['return_delivery_loss'] ?? 0.0)
+                        : ($doubled ? (float)$opts['cargo'] : 0.0)];
             }
             if (!$computed) continue;
 

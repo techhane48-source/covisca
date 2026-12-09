@@ -315,7 +315,8 @@ function sync_store_orders(PDO $db, int $userId, string $marketplace, array $ord
         $existing = $find->fetch();
 
         $storedBase = (float)$c['baseCargo'];
-        $storedReturnLoss = !empty($c['hasReturn']) ? (float)$c['baseCargo'] : 0.0;
+        // Melontik: iade edilen siparişte "iade kargo bedeli" = siparişin TOPLAM kargosu (gidiş+dönüş).
+        $storedReturnLoss = !empty($c['hasReturn']) ? (float)$r['cargo'] : 0.0;
 
         // Kargo FATURASI kesilmiş siparişi sonraki (artımlı) senkron tahmine geri döndürmesin:
         // kayıtlı fatura tutarı korunur, kâr o tutarla yeniden hesaplanır.
@@ -495,7 +496,9 @@ function reconcile_cargo_invoices(PDO $db, int $userId, string $marketplace, arr
             $ratio = $anyMissing ? 0.0 : (float)$r['ratio'];
             $upd->execute([
                 $cargo, $cargo, (float)$r['netKdv'], (float)$r['stopaj'], $profit,
-                $margin, $ratio, $idx === 0 ? $returnLeg : 0.0, $orderId,
+                $margin, $ratio,
+                ($idx === 0 && ($ret > 0 || $hasReturn)) ? $total : 0.0,
+                $orderId,
             ]);
             $updated++;
         }

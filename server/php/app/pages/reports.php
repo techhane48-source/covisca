@@ -79,6 +79,29 @@ function app_report_products_page(PDO $db): void {
         $totReturn += $r['return_cargo'];
     }
 
+    // Ürün KARTI bazında grupla (melontik: varyantlar tek ürün kartı altında toplanır).
+    $groups = [];
+    foreach ($rows as $r) {
+        $pid = $r['product_id'] !== '' ? $r['product_id'] : 'bc:' . $r['barcode'];
+        if (!isset($groups[$pid])) {
+            $title = (string)$r['name'];
+            // Kart başlığından beden/ölçü eki temizlenir ("… , 150 x 250").
+            $title = (string)preg_replace('/\s*,\s*\d+\s*x\s*\d+.*$/u', '', $title);
+            $groups[$pid] = ['pid' => $pid, 'title' => $title, 'category' => $r['category'],
+                'sale' => 0.0, 'qty' => 0, 'cost' => 0.0, 'profit' => 0.0, 'return_cargo' => 0.0, 'items' => []];
+        }
+        $g = &$groups[$pid];
+        $g['sale'] += (float)$r['sale'];
+        $g['qty'] += (int)$r['qty'];
+        $g['cost'] += (float)$r['cost'];
+        $g['profit'] += (float)$r['profit'];
+        $g['return_cargo'] += (float)$r['return_cargo'];
+        $g['items'][] = $r;
+        unset($g);
+    }
+    $groups = array_values($groups);
+    usort($groups, static fn($a, $b) => $b['profit'] <=> $a['profit']);
+
     if (isset($_GET['export'])) {
         $out = [];
         foreach ($rows as $r) {
@@ -95,7 +118,7 @@ function app_report_products_page(PDO $db): void {
 
     $email = app_user_email($db, $uid);
     app_layout_start('Ürün Kârlılık Analizi', '/panel/rapor/urun-karlilik', ['email' => $email]);
-    app_page_head('Ürün Kârlılık Analizi', view_date($fromSql) . ' – ' . view_date($toSql) . ' · ' . count($rows) . ' ürün',
+    app_page_head('Ürün Kârlılık Analizi', view_date($fromSql) . ' – ' . view_date($toSql) . ' · ' . count($groups) . ' ürün kartı · ' . count($rows) . ' varyant',
         '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url('/panel/rapor/urun-karlilik', ['period' => $period, 'q' => $q, 'kategori' => $cat, 'export' => 1])) . '">Raporu İndir</a>');
     app_report_tabs('/panel/rapor/urun-karlilik', $period, ['q' => $q, 'kategori' => $cat]);
     ?>
@@ -127,23 +150,47 @@ function app_report_products_page(PDO $db): void {
             </tr>
           </thead>
           <tbody>
-            <?php if (!$rows): ?>
+            <?php if (!$groups): ?>
               <tr><td colspan="8" style="padding:26px;text-align:center;color:var(--muted)">Kayıt yok.</td></tr>
             <?php endif; ?>
-            <?php foreach ($rows as $r): ?>
+            <?php foreach ($groups as $g): ?>
               <tr>
                 <td style="min-width:240px">
-                  <div class="mprod-title"><?= view_e($r['name'] !== '' ? $r['name'] : $r['barcode']) ?></div>
-                  <div class="mprod-meta mono"><?= view_e($r['barcode']) ?></div>
+                  <div class="mprod-title"><?= view_e($g['title'] !== '' ? $g['title'] : $g['pid']) ?></div>
+                  <div class="mprod-meta mono"><?= count($g['items']) ?> varyant · <a href="?<?= view_e(http_build_query(array_merge($_GET, ['period' => $period, 'q' => $g['items'][0]['barcode']]))) ?>">detay</a></div>
                 </td>
-                <td><?= view_e($r['category'] !== '' ? $r['category'] : '—') ?></td>
-                <td class="num"><?= view_money($r['sale']) ?></td>
-                <td class="num"><?= (int)$r['qty'] ?></td>
-                <td class="num"><strong><?= view_money($r['profit']) ?></strong></td>
-                <td class="num"><?= view_money($r['return_cargo']) ?></td>
-                <td class="num"><?= $r['cost'] > 0 ? view_pct($r['profit'] / $r['cost'] * 100) : '—' ?></td>
-                <td class="num"><?= $r['sale'] > 0 ? view_pct($r['profit'] / $r['sale'] * 100) : '—' ?></td>
+                <td><?= view_e($g['category'] !== '' ? $g['category'] : '—') ?></td>
+                <td class="num"><?= view_money($g['sale']) ?></td>
+                <td class="num"><?= (int)$g['qty'] ?></td>
+                <td class="num"><strong><?= view_money($g['profit']) ?></strong></td>
+                <td class="num"><?= view_money($g['return_cargo']) ?></td>
+                <td class="num"><?= $g['cost'] > 0 ? view_pct($g['profit'] / $g['cost'] * 100) : '—' ?></td>
+                <td class="num"><?= $g['sale'] > 0 ? view_pct($g['profit'] / $g['sale'] * 100) : '—' ?></td>
               </tr>
+              <?php if (count($g['items']) > 1): ?>
+                <tr>
+                  <td colspan="8" style="padding:0 0 10px 0;background:#fafafa">
+                    <details>
+                      <summary style="cursor:pointer;padding:6px 10px;font-size:12px;color:var(--muted)">Varyantları göster</summary>
+                      <table class="data" style="margin:6px 0 0">
+                        <thead><tr><th>Barkod</th><th>Ürün</th><th class="num">Satış</th><th class="num">Adet</th><th class="num">Kâr</th><th class="num">Marj</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($g['items'] as $it): ?>
+                          <tr>
+                            <td class="mono"><?= view_e($it['barcode']) ?></td>
+                            <td style="max-width:320px;white-space:normal"><?= view_e($it['name'] !== '' ? $it['name'] : $it['barcode']) ?></td>
+                            <td class="num"><?= view_money($it['sale']) ?></td>
+                            <td class="num"><?= (int)$it['qty'] ?></td>
+                            <td class="num"><?= view_money($it['profit']) ?></td>
+                            <td class="num"><?= $it['sale'] > 0 ? view_pct($it['profit'] / $it['sale'] * 100) : '—' ?></td>
+                          </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                      </table>
+                    </details>
+                  </td>
+                </tr>
+              <?php endif; ?>
             <?php endforeach; ?>
           </tbody>
           <tfoot>
@@ -232,12 +279,9 @@ function app_report_returns_page(PDO $db): void {
     $mk = 'trendyol';
     [$period, $fromSql, $toSql] = app_report_period();
 
-    $rows = report_product_rows($db, $uid, $mk, $fromSql, $toSql);
-    $sum = report_return_summary($rows);
-
-    // Ürün bazında iade kırılımı
-    $byProduct = array_values(array_filter($rows, static fn($r) => $r['return_sale'] > 0 || $r['return_cargo'] > 0));
-    usort($byProduct, static fn($x, $y) => $y['return_cargo'] <=> $x['return_cargo']);
+    $analysis = report_return_analysis($db, $uid, $mk, $fromSql, $toSql);
+    $sum = $analysis['summary'];
+    $byProduct = $analysis['rows'];
 
     $email = app_user_email($db, $uid);
     app_layout_start('İade Zarar Analizi', '/panel/rapor/iade-zarar', ['email' => $email]);
@@ -259,7 +303,7 @@ function app_report_returns_page(PDO $db): void {
       <div class="kpi">
         <div class="kpi-label">Toplam satış</div>
         <div class="kpi-value"><?= view_money($sum['total_sale']) ?></div>
-        <div class="kpi-foot">aktif + iade</div>
+        <div class="kpi-foot">dönem satışı (iade düşülmüş)</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">İade zararı / satış</div>
