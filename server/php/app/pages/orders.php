@@ -129,12 +129,12 @@ function app_orders_page(PDO $db): void {
             <tr>
               <th>Sipariş</th><th>Tarih</th><th>Durum</th>
               <th class="num">Satış</th><th class="num">Maliyet</th><th class="num">Komisyon</th>
-              <th class="num">Kargo</th><th class="num">Kâr</th><th class="num">Marj</th><th></th>
+              <th class="num">Kargo</th><th class="num">Kâr</th><th class="num">Kâr Oranı</th><th class="num">Kâr Marjı</th><th></th>
             </tr>
           </thead>
           <tbody>
             <?php if (!$rows): ?>
-              <tr><td colspan="10" class="muted" style="padding:24px;text-align:center">Kayıt yok.</td></tr>
+              <tr><td colspan="11" class="muted" style="padding:24px;text-align:center">Kayıt yok.</td></tr>
             <?php endif; ?>
             <?php foreach ($rows as $r): [$sl, $tone] = view_status((string)$r['status']); $oid = (int)$r['id']; ?>
               <tr>
@@ -146,17 +146,18 @@ function app_orders_page(PDO $db): void {
                 <td class="num"><?= view_money((float)$r['commission']) ?><?php if ((int)$r['commission_estimated'] === 1): ?> <span class="badge warn">tahmini</span><?php endif; ?></td>
                 <td class="num"><?= view_money((float)$r['cargo']) ?></td>
                 <td class="num"><strong><?= view_money((float)$r['profit']) ?></strong><?php if ((int)($r['cost_missing'] ?? 0) === 1): ?> <span class="badge warn">maliyet yok</span><?php endif; ?></td>
+                <td class="num"><?= (int)($r['cost_missing'] ?? 0) === 1 || (float)$r['cost'] <= 0 ? '—' : view_pct((float)$r['profit'] / (float)$r['cost'] * 100) ?></td>
                 <td class="num"><?= (int)($r['cost_missing'] ?? 0) === 1 ? '—' : view_pct((float)$r['margin']) ?></td>
                 <td><button class="btn btn-ghost btn-sm" type="button" onclick="var d=document.getElementById('det-<?= $oid ?>');d.style.display=d.style.display==='none'?'':'none';">Detaylar</button></td>
               </tr>
               <tr id="det-<?= $oid ?>" style="display:none">
-                <td colspan="10" style="background:#FBFAF8;padding:14px 16px">
+                <td colspan="11" style="background:#FBFAF8;padding:14px 16px">
                   <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px" class="small">
                     <span>Kargo kaynağı: <strong><?= view_e((string)($r['cargo_source'] ?? '—')) ?></strong></span>
                     <span>Hizmet bedeli: <strong><?= view_money((float)$r['service_fee']) ?></strong></span>
                     <span>Net KDV: <strong><?= view_money((float)$r['net_kdv']) ?></strong></span>
                     <span>Stopaj: <strong><?= view_money((float)$r['stopaj']) ?></strong></span>
-                    <span>Ekstra gider: <strong><?= view_money((float)($r['extra_expense'] ?? 0)) ?></strong></span>
+                    <span>Ek ürün maliyeti: <strong><?= view_money((float)($r['extra_expense'] ?? 0)) ?></strong></span>
                     <?php if ((int)($r['return_count'] ?? 0) > 0): ?>
                       <span>İade: <strong><?= (int)$r['return_count'] ?> adet</strong> · iade kargo zararı <strong><?= view_money((float)($r['return_delivery_loss'] ?? 0)) ?></strong></span>
                     <?php endif; ?>
@@ -169,7 +170,7 @@ function app_orders_page(PDO $db): void {
                   <table class="data" style="background:#fff">
                     <thead>
                       <tr><th>Ürün</th><th>Barkod</th><th class="num">Adet</th><th class="num">Satış</th><th class="num">Maliyet</th>
-                        <th class="num">Ekstra</th><th class="num">Komisyon</th><th class="num">Net KDV</th><th class="num">Stopaj</th><th class="num">Kâr</th></tr>
+                        <th class="num">Ek maliyet</th><th class="num">Komisyon</th><th class="num">Net KDV</th><th class="num">Stopaj</th><th class="num">Kâr</th></tr>
                     </thead>
                     <tbody>
                       <?php foreach (($linesByOrder[$oid] ?? []) as $ln): ?>

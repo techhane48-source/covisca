@@ -20,15 +20,26 @@ function app_dashboard_page(PDO $db): void {
     $tz = new DateTimeZone('Europe/Istanbul');
     $now = new DateTimeImmutable('now', $tz);
     $period = (string)($_GET['period'] ?? '30');
-    if (!in_array($period, ['today', '7', '30', 'month'], true)) $period = '30';
+    if (!in_array($period, ['today', 'yesterday', '7', '10', '15', '20', 'week', '30', 'month', 'prevmonth', 'prevprevmonth'], true)) $period = '30';
+    $to = $now;
     $from = match ($period) {
         'today' => $now->setTime(0, 0),
-        '7'     => $now->modify('-6 days')->setTime(0, 0),
+        'yesterday' => $now->modify('-1 day')->setTime(0, 0),
+        '7' => $now->modify('-6 days')->setTime(0, 0),
+        '10' => $now->modify('-9 days')->setTime(0, 0),
+        '15' => $now->modify('-14 days')->setTime(0, 0),
+        '20' => $now->modify('-19 days')->setTime(0, 0),
+        'week' => $now->modify('monday this week')->setTime(0, 0),
         'month' => $now->modify('first day of this month')->setTime(0, 0),
+        'prevmonth' => $now->modify('first day of last month')->setTime(0, 0),
+        'prevprevmonth' => $now->modify('first day of -2 months')->setTime(0, 0),
         default => $now->modify('-29 days')->setTime(0, 0),
     };
+    if ($period === 'yesterday') $to = $now->setTime(0, 0);
+    if ($period === 'prevmonth') $to = $now->modify('first day of this month')->setTime(0, 0);
+    if ($period === 'prevprevmonth') $to = $now->modify('first day of last month')->setTime(0, 0);
     $fromSql = $from->format('Y-m-d H:i:s');
-    $toSql = $now->format('Y-m-d H:i:s');
+    $toSql = $to->format('Y-m-d H:i:s');
 
     $pp = period_profit_summary($db, $uid, $mk, $fromSql, $toSql);
     $o = $pp['orders'];
@@ -104,8 +115,15 @@ function app_dashboard_page(PDO $db): void {
 
     $label = match ($period) {
         'today' => 'Bugün',
-        '7'     => 'Son 7 gün',
+        'yesterday' => 'Dün',
+        '7' => 'Son 7 gün',
+        '10' => 'Son 10 gün',
+        '15' => 'Son 15 gün',
+        '20' => 'Son 20 gün',
+        'week' => 'Bu hafta',
         'month' => 'Bu ay',
+        'prevmonth' => 'Geçen ay',
+        'prevprevmonth' => 'Önceki ay',
         default => 'Son 30 gün',
     };
 
@@ -142,7 +160,11 @@ function app_dashboard_page(PDO $db): void {
     ?>
 
     <div class="tabs" style="margin-bottom:14px">
-      <?php foreach (['today' => 'Bugün', '7' => 'Son 7 gün', '30' => 'Son 30 gün', 'month' => 'Bu ay'] as $k => $lab): ?>
+      <?php foreach ([
+          'today' => 'Bugün', 'yesterday' => 'Dün', 'week' => 'Bu hafta',
+          '7' => 'Son 7 gün', '10' => 'Son 10 gün', '15' => 'Son 15 gün', '20' => 'Son 20 gün',
+          '30' => 'Son 30 gün', 'month' => 'Bu ay', 'prevmonth' => 'Geçen ay', 'prevprevmonth' => 'Önceki ay',
+      ] as $k => $lab): ?>
         <a class="tab<?= $period === $k ? ' is-active' : '' ?>" href="<?= view_e(view_url('/panel', ['period' => $k])) ?>"><?= view_e($lab) ?></a>
       <?php endforeach; ?>
       <span class="small muted" style="align-self:center;margin-left:6px">
@@ -152,7 +174,7 @@ function app_dashboard_page(PDO $db): void {
 
     <div class="kpi-grid">
       <div class="kpi is-hero">
-        <div class="kpi-label">Gerçek net kâr · <?= view_e($label) ?></div>
+        <div class="kpi-label">Net kâr · <?= view_e($label) ?></div>
         <div class="kpi-value"><?= (int)$o['count'] > 0 ? view_money($pp['real_profit']) : '—' ?></div>
         <div class="kpi-foot">
           <?php if ((int)$o['count'] > 0): ?>
@@ -180,9 +202,14 @@ function app_dashboard_page(PDO $db): void {
         <div class="kpi-foot">reklam/ceza/diğer hariç</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Kâr marjı</div>
-        <div class="kpi-value"><?= (int)$o['count'] > 0 ? view_pct($o['sale'] > 0 ? $o['profit'] / $o['sale'] * 100 : 0) : '—' ?></div>
-        <div class="kpi-foot">brüt kâr / satış</div>
+        <div class="kpi-label">Net kâr / satış</div>
+        <div class="kpi-value"><?= (int)$o['count'] > 0 && $o['sale'] > 0 ? view_pct((float)$pp['real_profit'] / $o['sale'] * 100) : '—' ?></div>
+        <div class="kpi-foot">net kâr / maliyetli ciro</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Net kâr / ürün maliyeti</div>
+        <div class="kpi-value"><?= (int)$o['count'] > 0 && $o['cost'] > 0 ? view_pct((float)$pp['real_profit'] / $o['cost'] * 100) : '—' ?></div>
+        <div class="kpi-foot">net kâr / ürün maliyeti</div>
       </div>
     </div>
 
@@ -293,14 +320,18 @@ function app_dashboard_page(PDO $db): void {
       </div>
       <div class="breakdown">
         <?php
+        $totalCost = (float)$o['cost'] + (float)($o['extra_expense'] ?? 0) + (float)$o['commission']
+            + (float)$o['cargo'] + (float)$o['service_fee'] + (float)$o['net_kdv'] + (float)$o['stopaj']
+            + (float)$pp['ads'] + (float)$pp['penalty'] + (float)$pp['other'];
         $items = [
+            ['Toplam maliyet', $totalCost],
             ['Ürün maliyeti', $o['cost']],
-            ['Ekstra gider', $o['extra_expense'] ?? 0.0],
+            ['Ek ürün maliyeti', $o['extra_expense'] ?? 0.0],
             ['Komisyon', $o['commission']],
             ['Kargo', $o['cargo']],
             ['Hizmet bedeli', $o['service_fee']],
-            ['Net KDV', $o['net_kdv']],
             ['Stopaj', $o['stopaj']],
+            ['Net KDV', $o['net_kdv']],
             ['Reklam', $pp['ads']],
             ['Ceza', $pp['penalty']],
             ['Diğer faturalar', $pp['other']],

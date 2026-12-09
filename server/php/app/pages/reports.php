@@ -12,7 +12,7 @@ function app_report_period(): array {
     $tz = new DateTimeZone('Europe/Istanbul');
     $now = new DateTimeImmutable('now', $tz);
     $period = (string)($_GET['period'] ?? '30');
-    if (!in_array($period, ['today', '7', '30', 'month', 'custom'], true)) $period = '30';
+    if (!in_array($period, ['today', 'yesterday', '7', '10', '15', '20', 'week', '30', 'month', 'prevmonth', 'prevprevmonth', 'custom'], true)) $period = '30';
 
     // Melontik: her raporda serbest tarih aralığı. Seçim oturumda tutulur ki
     // filtre/sekme/export bağlantıları aralığı kaybetmesin.
@@ -38,16 +38,31 @@ function app_report_period(): array {
 
     $from = match ($period) {
         'today' => $now->setTime(0, 0),
+        'yesterday' => $now->modify('-1 day')->setTime(0, 0),
         '7' => $now->modify('-6 days')->setTime(0, 0),
+        '10' => $now->modify('-9 days')->setTime(0, 0),
+        '15' => $now->modify('-14 days')->setTime(0, 0),
+        '20' => $now->modify('-19 days')->setTime(0, 0),
+        'week' => $now->modify('monday this week')->setTime(0, 0),
         'month' => $now->modify('first day of this month')->setTime(0, 0),
+        'prevmonth' => $now->modify('first day of last month')->setTime(0, 0),
+        'prevprevmonth' => $now->modify('first day of -2 months')->setTime(0, 0),
         default => $now->modify('-29 days')->setTime(0, 0),
     };
-    return [$period, $from->format('Y-m-d H:i:s'), $now->format('Y-m-d H:i:s'), $from];
+    $to = $now;
+    if ($period === 'yesterday') $to = $now->setTime(0, 0);
+    if ($period === 'prevmonth') $to = $now->modify('first day of this month')->setTime(0, 0);
+    if ($period === 'prevprevmonth') $to = $now->modify('first day of last month')->setTime(0, 0);
+    return [$period, $from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s'), $from];
 }
 
 function app_report_tabs(string $base, string $period, array $extra = []): void {
     echo '<div class="tabs" style="margin-bottom:12px">';
-    foreach (['today' => 'Bugün', '7' => 'Son 7 gün', '30' => 'Son 30 gün', 'month' => 'Bu ay'] as $k => $lab) {
+    foreach ([
+        'today' => 'Bugün', 'yesterday' => 'Dün', 'week' => 'Bu hafta',
+        '7' => 'Son 7 gün', '10' => 'Son 10 gün', '15' => 'Son 15 gün', '20' => 'Son 20 gün',
+        '30' => 'Son 30 gün', 'month' => 'Bu ay', 'prevmonth' => 'Geçen ay', 'prevprevmonth' => 'Önceki ay',
+    ] as $k => $lab) {
         $href = view_url($base, array_merge($extra, ['period' => $k]));
         echo '<a class="tab' . ($period === $k ? ' is-active' : '') . '" href="' . view_e($href) . '">' . view_e($lab) . '</a>';
     }

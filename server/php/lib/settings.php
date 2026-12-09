@@ -23,8 +23,8 @@ function settings_defaults(): array {
         // Uyarılar
         'alert_min_margin' => 0.0,
         'alert_disabled' => 0,
-        // Ürün kârlılık listesi: kâr/maliyet mi kâr/satış mı
-        'profit_basis' => 'ratio',
+        // Ürün kârlılık listesi: kâr/maliyet mi kâr/satış mı (melontik varsayılanı: kâr/satış)
+        'profit_basis' => 'margin',
         // Kâr marjı renklendirme: [min%, max%] × 8 seviye
         'margin_colors' => [
             [-100, -50], [-50, -20], [-20, -10], [-10, 0],
@@ -70,8 +70,8 @@ function settings_get(PDO $db, int $userId): array {
     $mode = (string)$s['net_vat_mode'];
     if (!in_array($mode, ['floor0', 'negative'], true)) $mode = 'floor0';
 
-    $basis = (string)($s['profit_basis'] ?? 'ratio');
-    if (!in_array($basis, ['ratio', 'margin'], true)) $basis = 'ratio';
+    $basis = (string)($s['profit_basis'] ?? 'margin');
+    if (!in_array($basis, ['ratio', 'margin'], true)) $basis = 'margin';
 
     $colors = $s['margin_colors'] ?? [];
     if (!is_array($colors) || count($colors) !== 8) {
