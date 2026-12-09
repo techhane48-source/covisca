@@ -276,29 +276,34 @@ function campaign_rows(PDO $db, int $uploadId): array {
  * @param array<string,float> $prices barcode => satıcı fiyatı
  */
 function campaign_export_xlsx(string $path, string $campaignName, array $headers, array $top, int $priceCol, array $rows, array $selected, array $prices): bool {
+    $headers = array_values($headers);
+    $headers[] = 'Kar Tutarı';
+    $headers[] = 'Kar/Satış Fiyatı (%)';
     $n = count($headers);
-    $priceCol = max(0, min($n - 1, $priceCol));
+    $priceCol = max(0, min($n - 3, $priceCol));
     $numericCols = [];
     foreach ($headers as $i => $h) {
         $hn = campaign_norm($h);
-        if (str_contains($hn, 'stok') || str_contains($hn, 'fiyat')) $numericCols[$i] = true;
+        if (str_contains($hn, 'stok') || str_contains($hn, 'fiyat') || str_contains($hn, 'kar')) $numericCols[$i] = true;
     }
 
-    $topRow = array_pad(array_slice(array_values($top), 0, $n), $n, '');
+    $topRow = array_pad(array_slice(array_values($top), 0, $n - 2), $n - 2, '');
     $hasTop = false;
     foreach ($topRow as $v) if (trim((string)$v) !== '') { $hasTop = true; break; }
     if ($hasTop && trim((string)($topRow[$priceCol] ?? '')) === '') $topRow[$priceCol] = $campaignName;
+    $topRow = array_pad($topRow, $n, '');
     $out = [];
     if ($hasTop) $out[] = $topRow;
-    $out[] = array_values($headers);
+    $out[] = $headers;
 
     foreach ($rows as $r) {
         $raw = json_decode((string)($r['raw_json'] ?? '[]'), true);
         if (!is_array($raw)) $raw = [];
-        $raw = array_pad(array_slice(array_values($raw), 0, $n), $n, '');
+        $raw = array_pad(array_slice(array_values($raw), 0, $n - 2), $n - 2, '');
         $bc = (string)$r['barcode'];
+        $isSelected = isset($selected[$bc]);
         $sell = null;
-        if (isset($selected[$bc])) {
+        if ($isSelected) {
             $sell = $prices[$bc] ?? ($r['seller_price'] !== null ? (float)$r['seller_price'] : (float)$r['max_price']);
             if ($sell > (float)$r['max_price'] + 0.001) $sell = (float)$r['max_price'];
         }
@@ -309,6 +314,9 @@ function campaign_export_xlsx(string $path, string $campaignName, array $headers
                 if ($num !== null) $raw[$i] = $num;
             }
         }
+        // Melontik çıktısı: kâr sütunları yalnız seçilen satırlarda dolu.
+        $raw[] = $isSelected && $r['profit'] !== null ? round((float)$r['profit'], 2) : '';
+        $raw[] = $isSelected && $r['margin'] !== null ? round((float)$r['margin'], 2) : '';
         $out[] = $raw;
     }
     return xlsx_write($path, $out, 'Kampanya');

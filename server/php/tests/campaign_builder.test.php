@@ -49,9 +49,9 @@ check('ürün %', calc_format(campaign_effective_price(500, 'percentage_item_dis
 // Dışa aktarma: yüklenen başlıklar korunur, seçilen ürünün fiyatı maksimumun üstündeyse maksimuma çekilir.
 $tmp = sys_get_temp_dir() . '/covisca-campaign-test.xlsx';
 $dbRows = [
-    ['barcode' => 'BC1', 'max_price' => 699.9, 'seller_price' => 699.9,
+    ['barcode' => 'BC1', 'max_price' => 699.9, 'seller_price' => 699.9, 'profit' => -100.25, 'margin' => -14.32,
         'raw_json' => json_encode(['BC1', 'Ürün 1', '1399.8', '699.9', '', 'L1'])],
-    ['barcode' => 'BC2', 'max_price' => 1731, 'seller_price' => 1731,
+    ['barcode' => 'BC2', 'max_price' => 1731, 'seller_price' => 1731, 'profit' => 219.47, 'margin' => 13.46,
         'raw_json' => json_encode(['BC2', 'Ürün 2', '1731.0', '1731.0', '', 'L2'])],
 ];
 campaign_export_xlsx($tmp, 'Test', $parsed['headers'], $parsed['top'], (int)$parsed['price_col'],
@@ -59,8 +59,12 @@ campaign_export_xlsx($tmp, 'Test', $parsed['headers'], $parsed['top'], (int)$par
 $out = xlsx_read_rows($tmp, 4);
 check('başlık barkod', (string)$out[0][0], 'Barkod');
 check('başlık kampanya fiyatı', (string)$out[0][4], 'Kampanya İndirimi Öncesi Fiyat');
+check('başlık kâr tutarı', (string)$out[0][6], 'Kar Tutarı');
+check('başlık kâr/satış', (string)$out[0][7], 'Kar/Satış Fiyatı (%)');
 check('seçilen BC1 maksimuma çekildi', (string)$out[1][4], '699.9');
+check('seçilen BC1 kâr', (string)$out[1][6], '-100.25');
 check('seçilen BC2 fiyatı', (string)$out[2][4], '1500');
+check('seçilen BC2 kâr', (string)$out[2][6], '219.47');
 @unlink($tmp);
 
 // DB içe aktarma + kâr hesabı (sepet indirimi eşik altında → indirim yok)
