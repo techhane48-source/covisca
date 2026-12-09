@@ -9,6 +9,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/flash.php';
 require_once __DIR__ . '/../../lib/promo.php';
+require_once __DIR__ . '/../../lib/tariff.php';
 require_once __DIR__ . '/../../lib/settings.php';
 require_once __DIR__ . '/../../lib/cargo.php';
 require_once __DIR__ . '/../../lib/xlsx.php';
@@ -116,6 +117,49 @@ function app_flash_page(PDO $db): void {
                     'total' => $total,
                 ]);
             }
+            header('Location: ' . $base);
+            exit;
+        }
+
+        if ($action === 'bulk_threshold') {
+            $level = (string)($_POST['level'] ?? '24h');
+            if (!in_array($level, ['24h', '3h'], true)) $level = '24h';
+            $basis = (string)($_POST['basis'] ?? 'margin');
+            if (!in_array($basis, ['profit', 'margin', 'ratio'], true)) $basis = 'margin';
+            $value = (float)str_replace(',', '.', (string)($_POST['value'] ?? '0'));
+            if ($value <= 0) {
+                flash_set('bad', 'Eşik değeri 0’dan büyük olmalı.');
+                header('Location: ' . $base);
+                exit;
+            }
+            $settings = settings_get($db, $uid);
+            $rates = cargo_rates_load($db, $uid, 'trendyol');
+            $priceCol = $level === '3h' ? 'price_3h' : 'price_24h';
+            $st = $db->prepare('SELECT * FROM promo_flash WHERE user_id = ? ORDER BY id');
+            $st->execute([$uid]);
+            $items = $st->fetchAll(PDO::FETCH_ASSOC);
+            $prodSt = $db->prepare("SELECT cost, cost_vat, desi, kdv, commission_rate FROM products WHERE user_id = ? AND marketplace = 'trendyol' AND barcode = ?");
+            $db->prepare('UPDATE promo_flash SET selected_price = NULL, selected_source = NULL WHERE user_id = ?')->execute([$uid]);
+            $upd = $db->prepare('UPDATE promo_flash SET selected_price = ?, selected_source = ? WHERE id = ?');
+            $n = 0;
+            foreach ($items as $it) {
+                $price = $it[$priceCol] !== null ? (float)$it[$priceCol] : null;
+                if ($price === null) continue;
+                $prodSt->execute([$uid, (string)$it['barcode']]);
+                $prod = $prodSt->fetch(PDO::FETCH_ASSOC) ?: null;
+                if ($prod === null) continue;
+                $hit = tariff_lookup($db, $uid, 'trendyol', (string)$it['barcode'], $price);
+                $rate = $hit !== null ? (float)$hit['rate'] : (float)($prod['commission_rate'] ?? 21.0);
+                $lv = promo_profit_at($price, $rate, $prod, $settings, $rates);
+                if ($lv === null) continue;
+                $ok = match ($basis) {
+                    'profit' => (float)$lv['profit'] >= $value,
+                    'ratio' => (float)$lv['profit'] / max(0.01, (float)$prod['cost']) * 100 >= $value,
+                    default => (float)$lv['margin'] >= $value,
+                };
+                if ($ok) { $upd->execute([$price, $level, (int)$it['id']]); $n++; }
+            }
+            flash_set('ok', $n . ' ürün ' . ($level === '3h' ? '3 saatlik' : '24 saatlik') . ' fiyatta eşiği karşıladı.');
             header('Location: ' . $base);
             exit;
         }
@@ -288,6 +332,21 @@ function app_flash_page(PDO $db): void {
         </div>
       </div>
       <div class="mtoolbar">
+        <form method="post" action="<?= $base ?>" class="inline" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="bulk_threshold">
+          <select class="input input-sm" name="level" style="width:auto">
+            <option value="24h">24 Saatlik Fiyat</option>
+            <option value="3h">3 Saatlik Fiyat</option>
+          </select>
+          <select class="input input-sm" name="basis" style="width:auto">
+            <option value="margin">Kâr Marjı %</option>
+            <option value="ratio">Kâr Oranı %</option>
+            <option value="profit">Kâr Tutarı ₺</option>
+          </select>
+          <input class="input input-sm" name="value" placeholder="Eşik" inputmode="decimal" style="width:82px">
+          <button class="mbtn-dark" type="submit">Eşiğe göre seç</button>
+        </form>
         <span class="mcount" id="flash-count"><?= $selectedCount ?> ürün seçili</span>
         <div class="mtoolbar-right">
           <form method="post" action="<?= $base ?>" class="inline">

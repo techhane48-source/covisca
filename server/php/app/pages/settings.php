@@ -365,15 +365,15 @@ function app_settings_page(PDO $db): void {
           <h4 style="margin:14px 0 8px">Bildirim tercihleri</h4>
           <?php
           $items = [
-              'returns' => 'İade edilen ürün bilgilendirmelerini kapat',
-              'missing_cost' => 'Eksik maliyet bilgilendirmelerini kapat',
-              'finance' => 'Finansal rapor bilgilendirmelerini kapat',
-              'alerts' => 'Uyarı bilgilendirmelerini kapat',
-              'ads' => 'Reklam kârlılık bilgilendirmelerini kapat',
-              'commissions' => 'Yeni komisyon oranları bilgilendirmelerini kapat',
-              'api_missing' => 'Eksik/girilmemiş API bilgilendirmelerini kapat',
-              'best_products' => 'En kârlı ürünler bilgilendirmelerini kapat',
-              'support' => 'Destek talebi durum bilgilendirmelerini kapat',
+              'returns' => 'İade edilen ürün bilgilendirmelerini aç',
+              'missing_cost' => 'Eksik maliyet bilgilendirmelerini aç',
+              'finance' => 'Finansal rapor bilgilendirmelerini aç',
+              'alerts' => 'Uyarı bilgilendirmelerini aç',
+              'ads' => 'Reklam kârlılık bilgilendirmelerini aç',
+              'commissions' => 'Yeni komisyon oranları bilgilendirmelerini aç',
+              'api_missing' => 'Eksik/girilmemiş API bilgilendirmelerini aç',
+              'best_products' => 'En kârlı ürünler bilgilendirmelerini aç',
+              'support' => 'Destek talebi durum bilgilendirmelerini aç',
           ];
           foreach ($items as $k => $label): ?>
             <label class="small" style="display:flex;gap:8px;align-items:center;margin-bottom:8px">

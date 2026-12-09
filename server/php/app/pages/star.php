@@ -73,6 +73,48 @@ function app_star_page(PDO $db): void {
             exit;
         }
 
+        if ($action === 'bulk_threshold') {
+            $band = (int)($_POST['band'] ?? 0);
+            $basis = (string)($_POST['basis'] ?? 'margin');
+            if (!in_array($basis, ['profit', 'margin', 'ratio'], true)) $basis = 'margin';
+            $value = (float)str_replace(',', '.', (string)($_POST['value'] ?? '0'));
+            if (!in_array($band, [1, 2, 3], true) || $value <= 0) {
+                flash_set('bad', 'Fiyat aralığı ve eşik değeri seçin.');
+                header('Location: ' . $base);
+                exit;
+            }
+            $settings = settings_get($db, $uid);
+            $rates = cargo_rates_load($db, $uid, 'trendyol');
+            $col = 's' . $band . '_high';
+            $st = $db->prepare('SELECT * FROM promo_star WHERE user_id = ? ORDER BY id');
+            $st->execute([$uid]);
+            $items = $st->fetchAll(PDO::FETCH_ASSOC);
+            $prodSt = $db->prepare("SELECT cost, cost_vat, desi, kdv, commission_rate FROM products WHERE user_id = ? AND marketplace = 'trendyol' AND barcode = ?");
+            $db->prepare('UPDATE promo_star SET selected_price = NULL, selected_band = NULL WHERE user_id = ?')->execute([$uid]);
+            $upd = $db->prepare("UPDATE promo_star SET selected_price = $col, selected_band = ? WHERE id = ?");
+            $n = 0;
+            foreach ($items as $it) {
+                $price = $it[$col] !== null ? (float)$it[$col] : null;
+                if ($price === null) continue;
+                $prodSt->execute([$uid, (string)$it['barcode']]);
+                $prod = $prodSt->fetch(PDO::FETCH_ASSOC) ?: null;
+                if ($prod === null) continue;
+                $hit = tariff_lookup($db, $uid, 'trendyol', (string)$it['barcode'], $price);
+                $rate = $hit !== null ? (float)$hit['rate'] : (float)($prod['commission_rate'] ?? 21.0);
+                $lv = promo_profit_at($price, $rate, $prod, $settings, $rates);
+                if ($lv === null) continue;
+                $ok = match ($basis) {
+                    'profit' => (float)$lv['profit'] >= $value,
+                    'ratio' => (float)$lv['profit'] / max(0.01, (float)$prod['cost']) * 100 >= $value,
+                    default => (float)$lv['margin'] >= $value,
+                };
+                if ($ok) { $upd->execute([$band, (int)$it['id']]); $n++; }
+            }
+            flash_set('ok', $n . ' ürün ' . $band . '. fiyat aralığında eşiği karşıladı.');
+            header('Location: ' . $base);
+            exit;
+        }
+
         if ($action === 'clear') {
             $db->prepare('UPDATE promo_star SET selected_price = NULL, selected_band = NULL WHERE user_id = ?')->execute([$uid]);
             flash_set('ok', 'Tüm seçimler kaldırıldı.');
@@ -168,6 +210,22 @@ function app_star_page(PDO $db): void {
         <div class="mzoom"><button type="button" class="mzoom-btn" data-zoom="0.85">A−</button><span class="mzoom-val" id="zoom-label">100%</span><button type="button" class="mzoom-btn" data-zoom="1">A+</button></div>
       </div>
       <div class="mtoolbar">
+        <form method="post" action="<?= $base ?>" class="inline" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="bulk_threshold">
+          <select class="input input-sm" name="band" style="width:auto">
+            <option value="1">1. Fiyat Aralığı</option>
+            <option value="2">2. Fiyat Aralığı</option>
+            <option value="3">3. Fiyat Aralığı</option>
+          </select>
+          <select class="input input-sm" name="basis" style="width:auto">
+            <option value="margin">Kâr Marjı %</option>
+            <option value="ratio">Kâr Oranı %</option>
+            <option value="profit">Kâr Tutarı ₺</option>
+          </select>
+          <input class="input input-sm" name="value" placeholder="Eşik" inputmode="decimal" style="width:82px">
+          <button class="mbtn-dark" type="submit">Eşiğe göre seç</button>
+        </form>
         <span class="mcount" id="star-count"><?= $selectedCount ?> ürün seçili</span>
         <div class="mtoolbar-right">
           <form method="post" action="<?= $base ?>" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="export"><button class="mbtn-outline" type="submit">Seçimlerimi Kaydet ve İndir</button></form>

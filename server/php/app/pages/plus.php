@@ -79,6 +79,44 @@ function app_plus_page(PDO $db): void {
             exit;
         }
 
+        if ($action === 'bulk_threshold') {
+            $basis = (string)($_POST['basis'] ?? 'margin');
+            if (!in_array($basis, ['profit', 'margin', 'ratio'], true)) $basis = 'margin';
+            $value = (float)str_replace(',', '.', (string)($_POST['value'] ?? '0'));
+            if ($value <= 0) {
+                flash_set('bad', 'Eşik değeri 0’dan büyük olmalı.');
+                header('Location: ' . $base);
+                exit;
+            }
+            $settings = settings_get($db, $uid);
+            $rates = cargo_rates_load($db, $uid, 'trendyol');
+            $st = $db->prepare('SELECT * FROM promo_plus WHERE user_id = ? ORDER BY id');
+            $st->execute([$uid]);
+            $items = $st->fetchAll(PDO::FETCH_ASSOC);
+            $prodSt = $db->prepare("SELECT cost, cost_vat, desi, kdv, commission_rate FROM products WHERE user_id = ? AND marketplace = 'trendyol' AND barcode = ?");
+            $db->prepare("UPDATE promo_plus SET selected_price = NULL, selected_source = NULL WHERE user_id = ?")->execute([$uid]);
+            $upd = $db->prepare("UPDATE promo_plus SET selected_price = ?, selected_source = 'plus' WHERE id = ?");
+            $n = 0;
+            foreach ($items as $it) {
+                $prodSt->execute([$uid, (string)$it['barcode']]);
+                $prod = $prodSt->fetch(PDO::FETCH_ASSOC) ?: null;
+                $rate = $it['plus_commission'] !== null ? (float)$it['plus_commission'] : (float)($prod['commission_rate'] ?? 21.0);
+                $price = $it['plus_shown_price'] !== null ? (float)$it['plus_shown_price']
+                    : ($it['plus_cap'] !== null ? (float)$it['plus_cap'] : null);
+                $lv = ($prod !== null && $price !== null) ? promo_profit_at($price, $rate, $prod, $settings, $rates) : null;
+                if ($lv === null) continue;
+                $ok = match ($basis) {
+                    'profit' => (float)$lv['profit'] >= $value,
+                    'ratio' => (float)$lv['profit'] / max(0.01, (float)($prod['cost'] ?? 0)) * 100 >= $value,
+                    default => (float)$lv['margin'] >= $value,
+                };
+                if ($ok) { $upd->execute([$price, (int)$it['id']]); $n++; }
+            }
+            flash_set('ok', $n . ' ürün eşiği karşıladığı için seçildi.');
+            header('Location: ' . $base);
+            exit;
+        }
+
         if ($action === 'clear') {
             $db->prepare('UPDATE promo_plus SET selected_price = NULL, selected_source = NULL WHERE user_id = ?')->execute([$uid]);
             flash_set('ok', 'Tüm seçimler kaldırıldı.');
@@ -175,6 +213,17 @@ function app_plus_page(PDO $db): void {
         <div class="mzoom"><button type="button" class="mzoom-btn" data-zoom="0.85">A−</button><span class="mzoom-val" id="zoom-label">100%</span><button type="button" class="mzoom-btn" data-zoom="1">A+</button></div>
       </div>
       <div class="mtoolbar">
+        <form method="post" action="<?= $base ?>" class="inline" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="bulk_threshold">
+          <select class="input input-sm" name="basis" style="width:auto">
+            <option value="margin">Kâr Marjı %</option>
+            <option value="ratio">Kâr Oranı %</option>
+            <option value="profit">Kâr Tutarı ₺</option>
+          </select>
+          <input class="input input-sm" name="value" placeholder="Eşik" inputmode="decimal" style="width:88px">
+          <button class="mbtn-dark" type="submit">Eşiğe göre seç</button>
+        </form>
         <span class="mcount" id="plus-count"><?= $selectedCount ?> ürün seçili</span>
         <div class="mtoolbar-right">
           <form method="post" action="<?= $base ?>" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="export"><button class="mbtn-outline" type="submit">Seçimlerimi Kaydet ve İndir</button></form>

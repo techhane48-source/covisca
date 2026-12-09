@@ -301,6 +301,13 @@ function app_discounts_page(PDO $db): void {
         <div class="mcard-head" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">
           <strong>İndirimler Kârlılık Analizi</strong>
           <div style="display:flex;gap:8px;align-items:center">
+            <select class="input input-sm" id="disc-basis" style="width:auto">
+              <option value="margin">Kâr Marjı %</option>
+              <option value="ratio">Kâr Oranı %</option>
+              <option value="profit">Kâr Tutarı ₺</option>
+            </select>
+            <input class="input input-sm" id="disc-min" placeholder="Eşik" inputmode="decimal" style="width:82px">
+            <button class="btn btn-ghost btn-sm" type="button" id="discThreshold">Eşiğe göre seç</button>
             <button class="btn btn-ghost btn-sm" type="button" id="selectAll">Toplu Seçim</button>
             <button class="btn btn-sm" type="submit">Seçimlerimi Kaydet ve İndir</button>
           </div>
@@ -319,7 +326,10 @@ function app_discounts_page(PDO $db): void {
                 <?php foreach ($g['items'] as $i => $it): ?>
                   <tr>
                     <td><?php if ($i === 0): ?>
-                      <input type="checkbox" class="pick" name="pick[]" value="<?= view_e($it['barcode']) ?>">
+                      <input type="checkbox" class="pick" name="pick[]" value="<?= view_e($it['barcode']) ?>"
+                             data-profit="<?= $it['calc'] !== null ? view_e((string)$it['calc']['profit']) : '' ?>"
+                             data-margin="<?= $it['calc'] !== null ? view_e((string)$it['calc']['margin']) : '' ?>"
+                             data-ratio="<?= $it['calc'] !== null ? view_e((string)$it['calc']['ratio']) : '' ?>">
                     <?php endif; ?></td>
                     <td style="min-width:240px">
                       <div class="mprod-title"><?= view_e($it['title'] !== '' ? $it['title'] : $it['barcode']) ?></div>
@@ -345,6 +355,16 @@ function app_discounts_page(PDO $db): void {
         var boxes = document.querySelectorAll('input.pick');
         var all = Array.prototype.every.call(boxes, function (b) { return b.checked; });
         boxes.forEach(function (b) { b.checked = !all; });
+      });
+      document.getElementById('discThreshold')?.addEventListener('click', function () {
+        var basis = document.getElementById('disc-basis').value;
+        var raw = (document.getElementById('disc-min').value || '').replace(',', '.');
+        var min = parseFloat(raw);
+        if (isNaN(min)) { alert('Eşik değeri girin.'); return; }
+        document.querySelectorAll('input.pick').forEach(function (b) {
+          var v = b.getAttribute('data-' + basis);
+          b.checked = v !== null && v !== '' && !isNaN(parseFloat(v)) && parseFloat(v) >= min;
+        });
       });
     </script>
     <?php else: ?>
