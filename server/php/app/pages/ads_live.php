@@ -113,6 +113,28 @@ function app_live_page(PDO $db): void {
     $yFrom = $now->modify('-1 day')->setTime(0, 0)->format('Y-m-d H:i:s');
     $yTo = $from;
 
+    if (isset($_GET['export'])) {
+        $st = $db->prepare("SELECT order_number, package_id, order_date, status, sale, cost, extra_expense, commission, cargo,
+                                   service_fee, net_kdv, stopaj, profit, margin, cost_missing
+                            FROM orders WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
+                              AND LOWER(status) NOT IN ('cancelled','unsupplied')
+                            ORDER BY order_date DESC, id DESC");
+        $st->execute([$uid, $mk, $from, $to]);
+        $out = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $out[] = [
+                (string)$r['order_number'], (string)$r['package_id'], (string)$r['order_date'], (string)$r['status'],
+                round((float)$r['sale'], 2), round((float)$r['cost'], 2), round((float)($r['extra_expense'] ?? 0), 2),
+                round((float)$r['commission'], 2), round((float)$r['cargo'], 2), round((float)$r['service_fee'], 2),
+                round((float)$r['net_kdv'], 2), round((float)$r['stopaj'], 2),
+                (int)$r['cost_missing'] === 1 ? 'Hesaplanamadı' : round((float)$r['profit'], 2),
+                (int)$r['cost_missing'] === 1 ? '' : round((float)$r['margin'], 2),
+            ];
+        }
+        report_xlsx('covisca-canli-performans.xlsx',
+            ['Sipariş No', 'Paket', 'Tarih', 'Durum', 'Satış', 'Maliyet', 'Ek ürün maliyeti', 'Komisyon', 'Kargo', 'Hizmet Bedeli', 'Net KDV', 'Stopaj', 'Kâr', 'Marj %'], $out, 'Canlı Performans');
+    }
+
     // Melontik "günlük finans raporu": satış/maliyet yalnız maliyeti TAM siparişlerden,
     // kâr tüm siparişlerden (maliyeti eksiklerde 0). İade/iade edilmiş siparişler DAHİL, iptal hariç.
     $aggSql = "SELECT COUNT(*) c, COALESCE(SUM(sale),0) sale, COALESCE(SUM(cost),0) cost,
@@ -184,7 +206,8 @@ function app_live_page(PDO $db): void {
 
     $email = app_user_email($db, $uid);
     app_layout_start('Canlı Performans', '/panel/canli-performans', ['email' => $email]);
-    app_page_head('Canlı Performans', 'Bugün · ' . view_date($from, false));
+    app_page_head('Canlı Performans', 'Bugün · ' . view_date($from, false),
+        '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url('/panel/canli-performans', ['export' => 1])) . '">Rapor İndir</a>');
     ?>
 
     <div class="kpi-grid">
