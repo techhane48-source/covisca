@@ -602,7 +602,7 @@ function is_active_order_status(string $status): bool {
  */
 function products_by_barcode(PDO $db, int $userId, string $marketplace): array {
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
-    $st = $db->prepare('SELECT barcode, cost, cargo, commission_rate, kdv, cost_vat, desi, extra_expense, delivery_type
+    $st = $db->prepare('SELECT barcode, cost, cargo, commission_rate, kdv, cost_vat, desi, extra_expense, extra_expense_pct, delivery_type
         FROM products WHERE user_id = ? AND marketplace = ?');
     $st->execute([$userId, $marketplace]);
     $map = [];
@@ -616,6 +616,7 @@ function products_by_barcode(PDO $db, int $userId, string $marketplace): array {
             'cost_vat_rate' => $r['cost_vat'] !== null ? (float)$r['cost_vat'] : $vat,
             'desi' => $r['desi'] !== null ? (float)$r['desi'] : null,
             'extra_expense' => max(0.0, (float)($r['extra_expense'] ?? 0)),
+            'extra_expense_pct' => max(0.0, (float)($r['extra_expense_pct'] ?? 0)),
             'delivery_type' => (string)($r['delivery_type'] ?? 'standart'),
         ];
     }

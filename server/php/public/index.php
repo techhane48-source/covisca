@@ -141,6 +141,7 @@ if ($route === '/panel' || str_starts_with($route, '/panel/')) {
     require_once __DIR__ . '/../app/pages/star.php';
     require_once __DIR__ . '/../app/pages/reports.php';
     require_once __DIR__ . '/../app/pages/campaigns.php';
+    require_once __DIR__ . '/../app/pages/campaign_builder.php';
     require_once __DIR__ . '/../app/pages/discounts.php';
     require_once __DIR__ . '/../app/pages/ads_live.php';
     require_once __DIR__ . '/../app/pages/alerts_entitlement.php';
@@ -252,6 +253,10 @@ if ($route === '/panel' || str_starts_with($route, '/panel/')) {
     }
     if ($route === '/panel/promosyon/kampanyalar') {
         app_campaigns_page($db);
+        exit;
+    }
+    if ($route === '/panel/promosyon/kampanya-olustur') {
+        app_campaign_builder_page($db);
         exit;
     }
     if ($route === '/panel/promosyon/indirimler') {

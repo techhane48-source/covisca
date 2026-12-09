@@ -343,6 +343,38 @@ function covisca_migrate(PDO $db): void {
     if (!in_array('errors_json', $promoCols, true)) {
         $db->exec('ALTER TABLE promo_uploads ADD COLUMN errors_json TEXT');
     }
+    if (!in_array('campaign_name', $promoCols, true)) {
+        $db->exec('ALTER TABLE promo_uploads ADD COLUMN campaign_name TEXT');
+    }
+
+    $db->exec("CREATE TABLE IF NOT EXISTS promo_campaign (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        upload_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL,
+        row_no INTEGER,
+        barcode TEXT,
+        title TEXT,
+        product_code TEXT,
+        category TEXT,
+        brand TEXT,
+        color TEXT,
+        size TEXT,
+        stock_code TEXT,
+        stock REAL,
+        current_price REAL,
+        max_price REAL,
+        seller_price REAL,
+        listing_id TEXT,
+        cost REAL,
+        kdv REAL,
+        cost_vat REAL,
+        desi REAL,
+        commission_rate REAL,
+        profit REAL,
+        margin REAL,
+        UNIQUE(upload_id, row_no)
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_promo_campaign_upload ON promo_campaign(upload_id)');
 
     if ($db->query("SELECT name FROM sqlite_master WHERE type='table' AND name='promo_flash'")->fetchColumn()) {
         $flashCols = array_column($db->query('PRAGMA table_info(promo_flash)')->fetchAll(PDO::FETCH_ASSOC), 'name');
