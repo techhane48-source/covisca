@@ -162,7 +162,7 @@ function cargo_fee_from_rates(array $rates, ?float $desi): array {
  * ~30 gün sonra fatura kesin tutarı ezer. Kaynak: Trendyol 10 Ağustos 2026 barem tarifesi ×%20 KDV.
  */
 const COVISCA_BAREM_KDV = [
-    'TEX'        => ['low' => ['t1' => 46.49, 't2' => 87.99],  'mid' => ['t1' => 84.49, 't2' => 94.49]],
+    'TEX'        => ['low' => ['t1' => 46.49, 't2' => 88.00],  'mid' => ['t1' => 84.49, 't2' => 94.49]],
     'PTT'        => ['low' => ['t1' => 46.49, 't2' => 87.99],  'mid' => ['t1' => 84.49, 't2' => 94.49]],
     'ARAS'       => ['low' => ['t1' => 57.99, 't2' => 96.99],  'mid' => ['t1' => 94.99, 't2' => 103.49]],
     'SURAT'      => ['low' => ['t1' => 65.49, 't2' => 104.49], 'mid' => ['t1' => 102.49, 't2' => 110.99]],
@@ -172,15 +172,17 @@ const COVISCA_BAREM_KDV = [
 ];
 
 /**
- * Barem ücreti (tahmin → Tablo 1). Uygun değilse null.
+ * Barem ücreti. $fast = true → Tablo 1 (avantajlı), false → Tablo 2.
+ * Melontik: sipariş tahmininde Tablo 1; ürün kâr marjı listesinde ürünün
+ * hızlı teslimat tipine göre Tablo 1/2.
  * NOT: Melontik, taşıyıcı adı ne olursa olsun barem tablosunda TEX (Trendyol Express)
  * satırını kullanıyor (canlı veriyle doğrulandı: Yurtiçi görünen siparişte de 46,49 uygulanmış).
  * @return array{fee:float, source:string}|null
  */
-function cargo_barem_fee(string $carrier, float $sale): ?array {
+function cargo_barem_fee(string $carrier, float $sale, bool $fast = true): ?array {
     $t = COVISCA_BAREM_KDV['TEX'];
     $band = $sale <= 199.99 ? 'low' : 'mid';
-    return ['fee' => $t[$band]['t1'], 'source' => 'sepet tutarı baremi'];
+    return ['fee' => $t[$band][$fast ? 't1' : 't2'], 'source' => 'sepet tutarı baremi'];
 }
 
 /**

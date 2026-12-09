@@ -25,12 +25,22 @@ function product_profit(array $product, string $marketplace, array $cargoRates =
     $vat = isset($product['kdv']) && (float)$product['kdv'] > 0 ? (float)$product['kdv'] : 20.0;
     $costVat = isset($product['cost_vat']) && $product['cost_vat'] !== null ? (float)$product['cost_vat'] : $vat;
 
-    // Kargo: önce kişisel anlaşma → taşıyıcı tarifesi (desi), yoksa ürün kartındaki kargo.
+    // Kargo (melontik Kâr Marjı Listesi birebir):
+    //  1) Sepet baremi: satış < 350 ₺ ve desi ≤ 10 → ürünün hızlı teslimat tipine göre Tablo 1/2.
+    //  2) Kişisel kargo anlaşması (varsa).
+    //  3) Taşıyıcı desi tarifesi.
     $cargo = 0.0;
-    if (isset($product['desi']) && $product['desi'] !== null && (float)$product['desi'] > 0) {
-        $cargo = $cargoRates !== []
-            ? (float)cargo_fee_estimate((float)$product['desi'], (float)$price, null, $cargoRates)['fee']
-            : (float)cargo_fee_from_desi((float)$product['desi'])['fee'];
+    $desi = (isset($product['desi']) && $product['desi'] !== null && (float)$product['desi'] > 0)
+        ? (float)$product['desi'] : null;
+    $fast = in_array((string)($product['delivery_type'] ?? 'standart'), ['hizli', 'bugun'], true);
+    if ($desi !== null) {
+        if ($marketplace === 'trendyol' && (float)$price < 350 && $desi <= 10) {
+            $cargo = (float)cargo_barem_fee('TEX', (float)$price, $fast)['fee'];
+        } elseif ($cargoRates !== []) {
+            $cargo = (float)cargo_fee_from_rates($cargoRates, $desi)['fee'];
+        } else {
+            $cargo = (float)cargo_fee_from_desi($desi)['fee'];
+        }
     } elseif (array_key_exists('cargo', $product) && $product['cargo'] !== null) {
         $cargo = (float)$product['cargo'];
     }
@@ -42,7 +52,8 @@ function product_profit(array $product, string $marketplace, array $cargoRates =
     $costVatAmt = $costVat > 0 ? (float)$cost * $costVat / (100 + $costVat) : 0.0;
     $commissionVat = $commission * 20 / 120;
     $cargoVat = $cargo * 20 / 120;
-    $serviceFee = 13.19;
+    // Melontik kâr marjı/pricing: "Bugün Kargoda" ürününde hizmet bedeli 5,99 ₺, diğerlerinde 13,19 ₺.
+    $serviceFee = ($marketplace === 'trendyol' && (string)($product['delivery_type'] ?? 'standart') === 'bugun') ? 5.99 : 13.19;
     $serviceVat = $serviceFee * 20 / 120;
     $netKdv = calc_order_round2(max(0.0, $saleVat - $costVatAmt - $commissionVat - $cargoVat - $serviceVat));
     $stopaj = calc_order_round2((float)$price / (1 + $vat / 100) * 0.01);

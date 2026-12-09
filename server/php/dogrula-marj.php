@@ -31,7 +31,7 @@ foreach ($mel as $card) {
 
 $db = covisca_db();
 $rates = cargo_rates_load($db, $uid, 'trendyol');
-$get = $db->prepare('SELECT barcode, name, price, cost, cargo, desi, kdv, cost_vat, commission_rate, extra_expense
+$get = $db->prepare('SELECT barcode, name, price, cost, cargo, desi, kdv, cost_vat, commission_rate, extra_expense, delivery_type
     FROM products WHERE user_id = ? AND barcode = ?');
 
 $checked = 0; $badProfit = 0; $badNkdv = 0; $badStopaj = 0; $sum = 0.0; $missing = 0;
