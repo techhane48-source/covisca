@@ -8,6 +8,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/crypto.php';
 
 /** @return array<string, mixed> */
 function settings_defaults(): array {
@@ -34,6 +35,16 @@ function settings_defaults(): array {
             'returns' => 1, 'missing_cost' => 1, 'finance' => 1, 'alerts' => 1, 'ads' => 1,
             'commissions' => 1, 'api_missing' => 1, 'best_products' => 1, 'support' => 1,
         ],
+        // SMTP (e-posta gönderimi)
+        'smtp_host' => '',
+        'smtp_port' => 587,
+        'smtp_user' => '',
+        'smtp_pass_enc' => '',
+        'smtp_secure' => 'tls',  // tls | ssl | none
+        'mail_from' => '',
+        'mail_from_name' => 'covisca',
+        'mail_daily' => 1,
+        'last_daily_mail' => '',
     ];
 }
 
@@ -86,6 +97,16 @@ function settings_get(PDO $db, int $userId): array {
         'profit_basis' => $basis,
         'margin_colors' => $colors,
         'email_flags' => $flags,
+        'smtp_host' => trim((string)($s['smtp_host'] ?? '')),
+        'smtp_port' => max(1, min(65535, (int)($s['smtp_port'] ?? 587))),
+        'smtp_user' => trim((string)($s['smtp_user'] ?? '')),
+        'smtp_pass_enc' => (string)($s['smtp_pass_enc'] ?? ''),
+        'smtp_secure' => in_array((string)($s['smtp_secure'] ?? 'tls'), ['tls', 'ssl', 'none'], true)
+            ? (string)$s['smtp_secure'] : 'tls',
+        'mail_from' => trim((string)($s['mail_from'] ?? '')),
+        'mail_from_name' => trim((string)($s['mail_from_name'] ?? 'covisca')),
+        'mail_daily' => !empty($s['mail_daily']) ? 1 : 0,
+        'last_daily_mail' => (string)($s['last_daily_mail'] ?? ''),
     ];
 }
 
@@ -173,6 +194,37 @@ function settings_save(PDO $db, int $userId, array $input): array {
         }
         $cur['email_flags'] = array_merge(settings_defaults()['email_flags'], $flags);
     }
+
+    // SMTP ayarları
+    if (array_key_exists('smtp_host', $input)) $cur['smtp_host'] = trim((string)$input['smtp_host']);
+    if (array_key_exists('smtp_port', $input)) {
+        $p = (int)str_replace(' ', '', (string)$input['smtp_port']);
+        if ($p < 1 || $p > 65535) return ['ok' => false, 'error' => 'SMTP portu 1–65535 arasında olmalı.'];
+        $cur['smtp_port'] = $p;
+    }
+    if (array_key_exists('smtp_user', $input)) $cur['smtp_user'] = trim((string)$input['smtp_user']);
+    if (array_key_exists('smtp_pass', $input)) {
+        $pass = (string)$input['smtp_pass'];
+        if ($pass !== '') $cur['smtp_pass_enc'] = covisca_encrypt($pass);
+    }
+    if (array_key_exists('smtp_clear_pass', $input) && !empty($input['smtp_clear_pass'])) {
+        $cur['smtp_pass_enc'] = '';
+    }
+    if (array_key_exists('smtp_secure', $input)) {
+        $sec = (string)$input['smtp_secure'];
+        if (!in_array($sec, ['tls', 'ssl', 'none'], true)) return ['ok' => false, 'error' => 'Geçersiz SMTP güvenliği.'];
+        $cur['smtp_secure'] = $sec;
+    }
+    if (array_key_exists('mail_from', $input)) {
+        $from = trim((string)$input['mail_from']);
+        if ($from !== '' && !filter_var($from, FILTER_VALIDATE_EMAIL)) {
+            return ['ok' => false, 'error' => 'Gönderen e-posta adresi geçersiz.'];
+        }
+        $cur['mail_from'] = $from;
+    }
+    if (array_key_exists('mail_from_name', $input)) $cur['mail_from_name'] = trim((string)$input['mail_from_name']);
+    if (array_key_exists('mail_daily', $input)) $cur['mail_daily'] = !empty($input['mail_daily']) ? 1 : 0;
+    if (array_key_exists('last_daily_mail', $input)) $cur['last_daily_mail'] = (string)$input['last_daily_mail'];
 
     $json = json_encode($cur, JSON_UNESCAPED_UNICODE);
     $db->prepare("INSERT INTO settings (user_id, data, updated_at) VALUES (?, ?, datetime('now'))

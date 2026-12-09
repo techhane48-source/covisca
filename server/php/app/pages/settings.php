@@ -68,8 +68,32 @@ function app_settings_page(PDO $db): void {
         } elseif ($postTab === 'eposta') {
             $flags = [];
             foreach ((array)($_POST['flags'] ?? []) as $k => $v) $flags[$k] = $v;
-            $r = settings_save($db, $uid, ['email_flags' => $flags]);
-            flash_set(!empty($r['ok']) ? 'ok' : 'bad', !empty($r['ok']) ? 'Bildirim tercihleri kaydedildi.' : (string)($r['error'] ?? 'Kaydedilemedi.'));
+            $r = settings_save($db, $uid, [
+                'email_flags' => $flags,
+                'smtp_host' => (string)($_POST['smtp_host'] ?? ''),
+                'smtp_port' => (string)($_POST['smtp_port'] ?? '587'),
+                'smtp_user' => (string)($_POST['smtp_user'] ?? ''),
+                'smtp_pass' => (string)($_POST['smtp_pass'] ?? ''),
+                'smtp_clear_pass' => isset($_POST['smtp_clear_pass']) ? 1 : 0,
+                'smtp_secure' => (string)($_POST['smtp_secure'] ?? 'tls'),
+                'mail_from' => (string)($_POST['mail_from'] ?? ''),
+                'mail_from_name' => (string)($_POST['mail_from_name'] ?? 'covisca'),
+                'mail_daily' => isset($_POST['mail_daily']) ? 1 : 0,
+            ]);
+            if (empty($r['ok'])) {
+                flash_set('bad', (string)($r['error'] ?? 'Kaydedilemedi.'));
+            } elseif (isset($_POST['smtp_test'])) {
+                require_once __DIR__ . '/../../lib/mailer.php';
+                $cfg = mail_config($db, $uid);
+                $to = app_user_email($db, $uid);
+                $body = mail_wrap('covisca test e-postası', '<p>Bu e-posta covisca panelinden gönderildi.</p>'
+                    . '<p>SMTP ayarların çalışıyor. Günlük özet e-postaları <strong>Ayarlar → E-posta</strong> tercihine göre gönderilir.</p>');
+                $send = smtp_send($cfg, $to, 'covisca · test e-postası', $body);
+                flash_set($send['ok'] ? 'ok' : 'bad',
+                    $send['ok'] ? 'Test e-postası gönderildi: ' . $to : 'Gönderilemedi: ' . (string)($send['error'] ?? 'bilinmeyen hata'));
+            } else {
+                flash_set('ok', 'E-posta ayarları kaydedildi.');
+            }
         } elseif ($postTab === 'kargo') {
             $rates = [];
             $bad = false;
@@ -257,6 +281,59 @@ function app_settings_page(PDO $db): void {
         <form method="post" action="/panel/ayarlar">
           <?= csrf_field() ?>
           <input type="hidden" name="tab" value="eposta">
+
+          <h4 style="margin:4px 0 10px">SMTP (gönderim sunucusu)</h4>
+          <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px">
+            <div class="field" style="margin:0">
+              <label for="smtp_host">Sunucu</label>
+              <input class="input" id="smtp_host" name="smtp_host" value="<?= view_e($s['smtp_host']) ?>" placeholder="smtp.hostinger.com">
+            </div>
+            <div class="field" style="margin:0">
+              <label for="smtp_port">Port</label>
+              <input class="input" id="smtp_port" name="smtp_port" value="<?= (int)$s['smtp_port'] ?>" inputmode="numeric">
+            </div>
+            <div class="field" style="margin:0">
+              <label for="smtp_secure">Güvenlik</label>
+              <select class="input" id="smtp_secure" name="smtp_secure">
+                <?php foreach (['tls' => 'STARTTLS (587)', 'ssl' => 'SSL (465)', 'none' => 'Yok'] as $k => $lab): ?>
+                  <option value="<?= $k ?>" <?= $s['smtp_secure'] === $k ? 'selected' : '' ?>><?= view_e($lab) ?></option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
+            <div class="field" style="margin:0">
+              <label for="smtp_user">Kullanıcı</label>
+              <input class="input" id="smtp_user" name="smtp_user" value="<?= view_e($s['smtp_user']) ?>" autocomplete="off">
+            </div>
+            <div class="field" style="margin:0">
+              <label for="smtp_pass">Şifre <?= $s['smtp_pass_enc'] !== '' ? '<span class="small muted">(kayıtlı — boş bırakırsan değişmez)</span>' : '' ?></label>
+              <input class="input" id="smtp_pass" name="smtp_pass" type="password" value="" autocomplete="new-password" placeholder="<?= $s['smtp_pass_enc'] !== '' ? '••••••••' : '' ?>">
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;margin-top:10px">
+            <div class="field" style="margin:0">
+              <label for="mail_from">Gönderen adresi</label>
+              <input class="input" id="mail_from" name="mail_from" value="<?= view_e($s['mail_from']) ?>" placeholder="bildirim@alanadin.com">
+            </div>
+            <div class="field" style="margin:0">
+              <label for="mail_from_name">Gönderen adı</label>
+              <input class="input" id="mail_from_name" name="mail_from_name" value="<?= view_e($s['mail_from_name']) ?>">
+            </div>
+          </div>
+          <?php if ($s['smtp_pass_enc'] !== ''): ?>
+            <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:10px">
+              <input type="checkbox" name="smtp_clear_pass" value="1"> Kayıtlı SMTP şifresini sil
+            </label>
+          <?php endif; ?>
+
+          <label class="small" style="display:flex;gap:8px;align-items:center;margin:14px 0 10px">
+            <input type="hidden" name="mail_daily" value="0">
+            <input type="checkbox" name="mail_daily" value="1" <?= (int)$s['mail_daily'] === 1 ? 'checked' : '' ?>>
+            Günlük özet e-postası gönder (her gün 09:00)
+          </label>
+
+          <h4 style="margin:14px 0 8px">Bildirim tercihleri</h4>
           <?php
           $items = [
               'returns' => 'İade edilen ürün bilgilendirmelerini kapat',
@@ -276,9 +353,16 @@ function app_settings_page(PDO $db): void {
               <?= view_e($label) ?>
             </label>
           <?php endforeach; ?>
-          <button class="btn" type="submit" style="margin-top:12px">Kaydet</button>
+
+          <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+            <button class="btn" type="submit">Kaydet</button>
+            <button class="btn btn-ghost" type="submit" name="smtp_test" value="1">Test e-postası gönder</button>
+          </div>
         </form>
-        <p class="small muted" style="margin-top:10px">Gönderim altyapısı sonraki fazda; tercihler şimdiden saklanıyor.</p>
+        <p class="small muted" style="margin-top:10px">
+          Günlük özet cron ile gönderilir: <code>php server/php/notify.php</code> (her gün 09:00).
+          SMTP şifresi şifreli saklanır.
+        </p>
       </div>
 
     <?php elseif ($tab === 'toplu'): ?>
