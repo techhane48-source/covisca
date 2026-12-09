@@ -151,6 +151,7 @@ function app_dashboard_page(PDO $db): void {
         <?php
         $items = [
             ['Ürün maliyeti', $o['cost']],
+            ['Ekstra gider', $o['extra_expense'] ?? 0.0],
             ['Komisyon', $o['commission']],
             ['Kargo', $o['cargo']],
             ['Hizmet bedeli', $o['service_fee']],

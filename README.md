@@ -5,11 +5,11 @@ Pazaryeri (Trendyol) net kâr analizi — PHP 8.4 + SQLite. Melontik ile **bireb
 ## Ne yapar
 
 - Trendyol sipariş/iade/kargo faturası senkronu
-- Sipariş bazında net kâr: satış − maliyet − komisyon − kargo − hizmet − net KDV − stopaj − reklam − ceza − diğer
+- Sipariş bazında net kâr: satış − maliyet − ekstra gider − komisyon − kargo − hizmet − net KDV − stopaj − reklam − ceza − diğer
 - İade motoru (Trendyol claims), kargo faturası mutabakatı
 - Raporlar: sipariş, ürün, kategori, iade zarar, reklam, kampanya kârlılığı
 - Promosyon: ürün komisyon tarifesi, Plus, avantajlı ürün etiketi, flash ürünler, indirimler, kampanyalar
-- Ürün ayarları (maliyet / KDV / desi), kâr marjı listesi, uyarılar, hakediş & desi kontrolü
+- Ürün ayarları (maliyet / KDV / desi / ekstra gider / teslimat tipi), kâr marjı listesi, uyarılar, hakediş & desi kontrolü
 
 ## Gereksinimler
 

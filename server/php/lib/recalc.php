@@ -38,8 +38,8 @@ function orders_recalculate(PDO $db, int $userId, string $marketplace, ?array $s
     $returns = returns_map($db, $userId, $marketplace);
 
     $st = $db->prepare(
-        'SELECT l.id, l.order_id, l.barcode, l.line_id, l.quantity, l.sale_orig, l.cost_orig,
-                l.sale, l.cost, l.commission_rate, l.vat_rate, l.cost_vat_rate, l.cost_missing
+        'SELECT l.id, l.order_id, l.barcode, l.line_id, l.quantity, l.sale_orig, l.cost_orig, l.extra_orig,
+                l.sale, l.cost, l.extra_expense, l.delivery_type, l.commission_rate, l.vat_rate, l.cost_vat_rate, l.cost_missing
          FROM order_lines l JOIN orders o ON o.id = l.order_id
          WHERE o.user_id = ? AND o.marketplace = ?'
     );
@@ -54,13 +54,14 @@ function orders_recalculate(PDO $db, int $userId, string $marketplace, ?array $s
     $stopaj = (int)$settings['stopaj'] === 1;
     $orderExpense = (float)$settings['order_expense'];
 
-    $updLine = $db->prepare('UPDATE order_lines SET sale = ?, cost = ?, sale_orig = ?, cost_orig = ?, returned_qty = ?, net_vat = ?, stopaj = ?, item_profit = ? WHERE id = ?');
+    $updLine = $db->prepare('UPDATE order_lines SET sale = ?, cost = ?, extra_expense = ?, sale_orig = ?, cost_orig = ?, extra_orig = ?, returned_qty = ?, net_vat = ?, stopaj = ?, item_profit = ? WHERE id = ?');
 
     // Satırları iade düşülmüş "aktif" hâle getir; satır başına KDV/stopaj/kârı da hesapla.
     foreach ($lineRows as $lid => $l) {
         $qty = max(1, (int)$l['quantity']);
         $saleOrig = $l['sale_orig'] !== null ? (float)$l['sale_orig'] : (float)$l['sale'];
         $costOrig = $l['cost_orig'] !== null ? (float)$l['cost_orig'] : (float)$l['cost'];
+        $extraOrig = $l['extra_orig'] !== null ? (float)$l['extra_orig'] : (float)$l['extra_expense'];
         $linesByOrder[(int)$l['order_id']][] = [
             'line_id_db' => $lid,
             'barcode' => (string)$l['barcode'],
@@ -68,6 +69,8 @@ function orders_recalculate(PDO $db, int $userId, string $marketplace, ?array $s
             'quantity' => $qty,
             'sale_orig' => $saleOrig,
             'cost_orig' => $costOrig,
+            'extra_orig' => $extraOrig,
+            'delivery_type' => (string)($l['delivery_type'] ?? 'standart'),
             'commission_rate' => (float)$l['commission_rate'],
             'vat_rate' => (float)$l['vat_rate'],
             'cost_vat_rate' => $l['cost_vat_rate'] !== null ? (float)$l['cost_vat_rate'] : null,
@@ -81,7 +84,7 @@ function orders_recalculate(PDO $db, int $userId, string $marketplace, ?array $s
         $groups[(string)$o['order_number']][] = $o;
     }
 
-    $upd = $db->prepare('UPDATE orders SET sale = ?, cost = ?, commission = ?, cargo = ?, cargo_base = ?, net_kdv = ?, stopaj = ?, profit = ?, margin = ?, ratio = ?, cost_missing = ?, return_count = ?, return_delivery_loss = ? WHERE id = ?');
+    $upd = $db->prepare('UPDATE orders SET sale = ?, cost = ?, extra_expense = ?, commission = ?, cargo = ?, cargo_base = ?, net_kdv = ?, stopaj = ?, profit = ?, margin = ?, ratio = ?, cost_missing = ?, return_count = ?, return_delivery_loss = ? WHERE id = ?');
     $updated = 0;
 
     $db->beginTransaction();
@@ -108,6 +111,7 @@ function orders_recalculate(PDO $db, int $userId, string $marketplace, ?array $s
 
                 $returnCount = 0;
                 $active = [];
+                $lineSameDay = false;
                 foreach ($lines as $line) {
                     $qty = (int)$line['quantity'];
                     $ret = returns_lookup($returns, (string)$orderNumber, $line['barcode'], $line['line_id']);
@@ -116,6 +120,8 @@ function orders_recalculate(PDO $db, int $userId, string $marketplace, ?array $s
                     $line['returned_qty'] = $ret;
                     $line['sale'] = $ret >= $qty ? 0.0 : $line['sale_orig'] * $factor;
                     $line['cost'] = $ret >= $qty ? 0.0 : $line['cost_orig'] * $factor;
+                    $line['extra_expense'] = $ret >= $qty ? 0.0 : max(0.0, (float)$line['extra_orig']) * $factor;
+                    if ((string)($line['delivery_type'] ?? 'standart') === 'bugun') $lineSameDay = true;
                     $returnCount += $ret;
                     $active[] = $line;
                 }
@@ -126,6 +132,7 @@ function orders_recalculate(PDO $db, int $userId, string $marketplace, ?array $s
                     'orderExpense' => $idx === 0 ? $orderExpense : 0.0,
                     'stopaj' => $stopaj,
                     'netVatMode' => $settings['net_vat_mode'],
+                    'sameDay' => $lineSameDay,
                 ];
                 // Melontik: iade varsa kargo iki katına çıkar (gidiş + dönüş).
                 // Kargo FATURASI kesilmişse tutar zaten gidiş + iade faturasını içerir → çarpma yok.
@@ -197,6 +204,7 @@ function orders_recalculate(PDO $db, int $userId, string $marketplace, ?array $s
                 $upd->execute([
                     (float)$r['sale'],
                     (float)$r['cost'],
+                    (float)$r['extra'],
                     (float)$r['commission'],
                     (float)$r['cargo'],
                     (float)($c['baseCargo'] ?? $r['cargo']),
@@ -215,8 +223,10 @@ function orders_recalculate(PDO $db, int $userId, string $marketplace, ?array $s
                     $updLine->execute([
                         (float)$line['sale'],
                         (float)$line['cost'],
+                        (float)$line['extra_expense'],
                         (float)$line['sale_orig'],
                         (float)$line['cost_orig'],
+                        (float)$line['extra_orig'],
                         (int)$line['returned_qty'],
                         $lt['netVat'],
                         $lt['stopaj'],

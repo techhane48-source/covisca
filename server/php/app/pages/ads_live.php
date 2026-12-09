@@ -116,6 +116,7 @@ function app_live_page(PDO $db): void {
     // Melontik "günlük finans raporu": satış/maliyet yalnız maliyeti TAM siparişlerden,
     // kâr tüm siparişlerden (maliyeti eksiklerde 0). İade/iade edilmiş siparişler DAHİL, iptal hariç.
     $aggSql = "SELECT COUNT(*) c, COALESCE(SUM(sale),0) sale, COALESCE(SUM(cost),0) cost,
+                COALESCE(SUM(extra_expense),0) extra_expense,
                 COALESCE(SUM(profit),0) profit, COALESCE(SUM(commission),0) commission,
                 COALESCE(SUM(cargo),0) cargo, COALESCE(SUM(service_fee),0) service_fee,
                 COALESCE(SUM(net_kdv),0) net_kdv, COALESCE(SUM(stopaj),0) stopaj,
@@ -217,6 +218,7 @@ function app_live_page(PDO $db): void {
         <tbody>
           <tr><td>Satış</td><td class="num"><?= view_money($sale) ?></td></tr>
           <tr><td>Maliyet</td><td class="num">-<?= view_money($cost) ?></td></tr>
+          <tr><td>Ekstra gider</td><td class="num">-<?= view_money((float)($o['extra_expense'] ?? 0)) ?></td></tr>
           <tr><td>Komisyon</td><td class="num">-<?= view_money((float)($o['commission'] ?? 0)) ?></td></tr>
           <tr><td>Kargo</td><td class="num">-<?= view_money((float)($o['cargo'] ?? 0)) ?></td></tr>
           <tr><td>Hizmet bedeli</td><td class="num">-<?= view_money((float)($o['service_fee'] ?? 0)) ?></td></tr>

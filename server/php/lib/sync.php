@@ -169,24 +169,24 @@ function sync_store_orders(PDO $db, int $userId, string $marketplace, array $ord
 
     $find = $db->prepare('SELECT id, cargo, cargo_base, cargo_source, return_delivery_loss FROM orders WHERE user_id = ? AND marketplace = ? AND order_number = ? AND package_id = ?');
     $update = $db->prepare(
-        'UPDATE orders SET status = ?, sale = ?, cost = ?, commission = ?, cargo = ?, cargo_base = ?, cargo_source = ?,
+        'UPDATE orders SET status = ?, sale = ?, cost = ?, extra_expense = ?, commission = ?, cargo = ?, cargo_base = ?, cargo_source = ?,
          desi = ?, cargo_provider = ?, commission_estimated = ?, cost_missing = ?,
          service_fee = ?, net_kdv = ?, stopaj = ?, profit = ?, margin = ?, ratio = ?, order_date = ?,
          gross_amount = ?, discount = ?, return_count = ?, return_delivery_loss = ? WHERE id = ?'
     );
     $insert = $db->prepare(
-        'INSERT INTO orders (user_id, marketplace, order_number, package_id, status, sale, cost, commission, cargo,
+        'INSERT INTO orders (user_id, marketplace, order_number, package_id, status, sale, cost, extra_expense, commission, cargo,
          cargo_base, cargo_source, desi, cargo_provider, commission_estimated, cost_missing, service_fee, net_kdv, stopaj, profit, margin, ratio, order_date,
          gross_amount, discount, return_count, return_delivery_loss)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
     );
     $delLines = $db->prepare('DELETE FROM order_lines WHERE order_id = ?');
     $delDiscounts = $db->prepare('DELETE FROM order_discounts WHERE order_id = ?');
     $insDiscount = $db->prepare('INSERT OR REPLACE INTO order_discounts (order_id, name, amount) VALUES (?,?,?)');
     $insLine = $db->prepare(
-        'INSERT INTO order_lines (order_id, barcode, product_name, quantity, price, sale, cost, cargo, commission_rate, vat_rate, cost_vat_rate,
-          commission_estimated, cost_missing, sale_orig, cost_orig, line_id, product_id, gross_amount, returned_qty, net_vat, stopaj, item_profit)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+        'INSERT INTO order_lines (order_id, barcode, product_name, quantity, price, sale, cost, extra_expense, cargo, commission_rate, vat_rate, cost_vat_rate,
+          delivery_type, commission_estimated, cost_missing, sale_orig, cost_orig, extra_orig, line_id, product_id, gross_amount, returned_qty, net_vat, stopaj, item_profit)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
     );
 
     $own = !$db->inTransaction();
@@ -213,8 +213,10 @@ function sync_store_orders(PDO $db, int $userId, string $marketplace, array $ord
             $line['returned_qty'] = $ret;
             $line['sale_orig'] = (float)($line['sale'] ?? 0.0);
             $line['cost_orig'] = (float)($line['cost'] ?? 0.0);
+            $line['extra_orig'] = max(0.0, (float)($line['extra_expense'] ?? 0.0));
             $line['sale'] = $ret >= $qty ? 0.0 : $line['sale_orig'] * $factor;
             $line['cost'] = $ret >= $qty ? 0.0 : $line['cost_orig'] * $factor;
+            $line['extra_expense'] = $ret >= $qty ? 0.0 : max(0.0, (float)($line['extra_expense'] ?? 0.0)) * $factor;
             $returnCount += $ret;
             $activeLines[] = $line;
         }
@@ -234,6 +236,12 @@ function sync_store_orders(PDO $db, int $userId, string $marketplace, array $ord
 
         $opts2 = $opts;
         $opts2['cargo'] = $cargo;
+        // Melontik ürün ayarı "Bugün Kargoda" → hizmet bedeli 5,99 (siparişte bir satır bile olsa).
+        $lineSameDay = false;
+        foreach ($lines as $ln) {
+            if ((string)($ln['delivery_type'] ?? 'standart') === 'bugun') { $lineSameDay = true; break; }
+        }
+        $opts2['sameDay'] = !empty($opts['sameDay']) || $lineSameDay;
         if (!$isFirstPackageOfOrder) {
             $opts2['serviceFee'] = 0.0;
             $opts2['orderExpense'] = 0.0; // sipariş başına gider tek kez
@@ -244,6 +252,7 @@ function sync_store_orders(PDO $db, int $userId, string $marketplace, array $ord
             'o' => $o, 'r' => $r, 'lines' => $lines, 'cargoSource' => $cargoSource,
             'orderNumber' => $orderNumber, 'isFirst' => $isFirstPackageOfOrder,
             'baseCargo' => $baseCargo, 'returnCount' => $returnCount, 'hasReturn' => $hasReturn,
+            'sameDay' => $opts2['sameDay'],
         ];
         $rawByOrder[$orderNumber][] = $r['rawNetKdv'];
     }
@@ -327,6 +336,7 @@ function sync_store_orders(PDO $db, int $userId, string $marketplace, array $ord
             $storedReturnLoss = (float)($existing['return_delivery_loss'] ?? 0.0);
             $optsInv = $opts;
             $optsInv['cargo'] = $keepCargo;
+            $optsInv['sameDay'] = !empty($c['sameDay']);
             if (empty($c['isFirst'])) {
                 $optsInv['serviceFee'] = 0.0;
                 $optsInv['orderExpense'] = 0.0;
@@ -342,7 +352,7 @@ function sync_store_orders(PDO $db, int $userId, string $marketplace, array $ord
         if ($existing) {
             $orderId = (int)$existing['id'];
             $update->execute([
-                $status, (float)$r['sale'], (float)$r['cost'], (float)$r['commission'], (float)$r['cargo'], $storedBase, $cargoSource,
+                $status, (float)$r['sale'], (float)$r['cost'], (float)$r['extra'], (float)$r['commission'], (float)$r['cargo'], $storedBase, $cargoSource,
                 $desi, $cargoProvider, $estimated, $costMissing,
                 (float)$r['serviceFee'], (float)$r['netKdv'], (float)$r['stopaj'], (float)$r['profit'],
                 (float)$r['margin'], (float)$r['ratio'], $orderDate,
@@ -355,7 +365,7 @@ function sync_store_orders(PDO $db, int $userId, string $marketplace, array $ord
         } else {
             $insert->execute([
                 $userId, $marketplace, $orderNumber, $packageId, $status,
-                (float)$r['sale'], (float)$r['cost'], (float)$r['commission'], (float)$r['cargo'], $storedBase, $cargoSource,
+                (float)$r['sale'], (float)$r['cost'], (float)$r['extra'], (float)$r['commission'], (float)$r['cargo'], $storedBase, $cargoSource,
                 $desi, $cargoProvider, $estimated, $costMissing,
                 (float)$r['serviceFee'], (float)$r['netKdv'], (float)$r['stopaj'], (float)$r['profit'],
                 (float)$r['margin'], (float)$r['ratio'], $orderDate,
@@ -384,14 +394,17 @@ function sync_store_orders(PDO $db, int $userId, string $marketplace, array $ord
                 (float)($line['price'] ?? 0.0),
                 (float)($line['sale'] ?? 0.0),
                 (float)($line['cost'] ?? 0.0),
+                (float)($line['extra_expense'] ?? 0.0),
                 0.0,
                 (float)($line['commission_rate'] ?? 0.0),
                 (float)($line['vat_rate'] ?? 20.0),
                 isset($line['cost_vat_rate']) && $line['cost_vat_rate'] !== null ? (float)$line['cost_vat_rate'] : null,
+                (string)($line['delivery_type'] ?? 'standart'),
                 !empty($line['commission_estimated']) ? 1 : 0,
                 !empty($line['cost_missing']) ? 1 : 0,
                 (float)($line['sale_orig'] ?? $line['sale'] ?? 0.0),
                 (float)($line['cost_orig'] ?? $line['cost'] ?? 0.0),
+                (float)($line['extra_orig'] ?? $line['extra_expense'] ?? 0.0),
                 (string)($line['line_id'] ?? ''),
                 (string)($line['product_id'] ?? ''),
                 isset($line['gross_amount']) ? (float)$line['gross_amount'] : null,
@@ -591,12 +604,14 @@ function is_active_order_status(string $status): bool {
 }
 
 /**
- * Barkod → kullanıcının girdiği maliyet/komisyon/kargo/KDV/desi sözlüğü (çözümleme için).
- * @return array<string, array{cost:?float, cargo:?float, commission_rate:?float, vat_rate:float, cost_vat_rate:float, desi:?float}>
+ * Barkod → kullanıcının girdiği maliyet/komisyon/kargo/KDV/desi/ekstra gider sözlüğü.
+ * @return array<string, array{cost:?float, cargo:?float, commission_rate:?float, vat_rate:float,
+ *         cost_vat_rate:float, desi:?float, extra_expense:float, delivery_type:string}>
  */
 function products_by_barcode(PDO $db, int $userId, string $marketplace): array {
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
-    $st = $db->prepare('SELECT barcode, cost, cargo, commission_rate, kdv, cost_vat, desi FROM products WHERE user_id = ? AND marketplace = ?');
+    $st = $db->prepare('SELECT barcode, cost, cargo, commission_rate, kdv, cost_vat, desi, extra_expense, delivery_type
+        FROM products WHERE user_id = ? AND marketplace = ?');
     $st->execute([$userId, $marketplace]);
     $map = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
@@ -608,6 +623,8 @@ function products_by_barcode(PDO $db, int $userId, string $marketplace): array {
             'vat_rate' => $vat,
             'cost_vat_rate' => $r['cost_vat'] !== null ? (float)$r['cost_vat'] : $vat,
             'desi' => $r['desi'] !== null ? (float)$r['desi'] : null,
+            'extra_expense' => max(0.0, (float)($r['extra_expense'] ?? 0)),
+            'delivery_type' => (string)($r['delivery_type'] ?? 'standart'),
         ];
     }
     return $map;

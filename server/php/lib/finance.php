@@ -165,6 +165,7 @@ function period_profit_summary(PDO $db, int $userId, string $marketplace, string
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
     $st = $db->prepare(
         "SELECT COUNT(*) c, COALESCE(SUM(sale),0) sale, COALESCE(SUM(cost),0) cost,
+                COALESCE(SUM(extra_expense),0) extra_expense,
                 COALESCE(SUM(commission),0) commission, COALESCE(SUM(cargo),0) cargo,
                 COALESCE(SUM(service_fee),0) service_fee, COALESCE(SUM(net_kdv),0) net_kdv,
                 COALESCE(SUM(stopaj),0) stopaj, COALESCE(SUM(profit),0) profit,
@@ -180,6 +181,7 @@ function period_profit_summary(PDO $db, int $userId, string $marketplace, string
         'count' => (int)$o['c'],
         'sale' => (float)$o['sale'],
         'cost' => (float)$o['cost'],
+        'extra_expense' => (float)$o['extra_expense'],
         'commission' => (float)$o['commission'],
         'cargo' => (float)$o['cargo'],
         'service_fee' => (float)$o['service_fee'],

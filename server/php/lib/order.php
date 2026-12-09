@@ -32,6 +32,8 @@ function calc_order_round2(float $x): float {
 function calc_order_line(array $line, bool $microExport = false, bool $stopajEnabled = true): array {
     $sale = (float)($line['sale'] ?? 0.0);
     $cost = (float)($line['cost'] ?? 0.0);
+    // Ekstra gider (paketleme/operasyon): ürün ayarından gelir, KDV'siz net gider varsayılır.
+    $extra = max(0.0, (float)($line['extra_expense'] ?? 0.0));
     $rate = (float)($line['commission_rate'] ?? 0.0);
     $vatRate = (float)($line['vat_rate'] ?? 20.0);
     $costVatRate = array_key_exists('cost_vat_rate', (array)$line) && $line['cost_vat_rate'] !== null
@@ -47,9 +49,9 @@ function calc_order_line(array $line, bool $microExport = false, bool $stopajEna
     $netVat = calc_order_round2($saleVat - $costVat - $commissionVat);
 
     $stopaj = $stopajEnabled ? calc_order_round2(1 / 100 * ($sale / (1 + $saleVatRate / 100))) : 0.0;
-    $profit = calc_order_round2($sale - $cost - $commission - $netVat - $stopaj);
+    $profit = calc_order_round2($sale - $cost - $extra - $commission - $netVat - $stopaj);
 
-    return ['commission' => $commission, 'netVat' => $netVat, 'stopaj' => $stopaj, 'profit' => $profit];
+    return ['commission' => $commission, 'netVat' => $netVat, 'stopaj' => $stopaj, 'profit' => $profit, 'extra' => $extra];
 }
 
 /**
@@ -68,6 +70,7 @@ function calc_order_profit(array $lines, string $marketplace, array $opts = []):
 
     $sale = 0.0;
     $cost = 0.0;
+    $extraTotal = 0.0;
     $commission = 0.0;
     $stopaj = 0.0;
     $lineNetVatSum = 0.0;
@@ -80,6 +83,7 @@ function calc_order_profit(array $lines, string $marketplace, array $opts = []):
         $cost += (float)($line['cost'] ?? 0.0);
         $commission += $l['commission'];
         $stopaj += $l['stopaj'];
+        $extraTotal += $l['extra'];
         $lineNetVatSum += $l['netVat'];
 
         if ($marketplace === 'hepsiburada') {
@@ -115,14 +119,15 @@ function calc_order_profit(array $lines, string $marketplace, array $opts = []):
     $orderExpense = max(0.0, (float)($opts['orderExpense'] ?? 0.0));
 
     $profit = calc_order_round2(
-        $sale - $cost - $commission - $serviceFee - $paymentFee - $internationalFee
+        $sale - $cost - $extraTotal - $commission - $serviceFee - $paymentFee - $internationalFee
         - $cargo - $netKdv - $stopaj - $orderExpense
     );
     $margin = $sale > 0 ? $profit / $sale * 100 : 0.0;
     $ratio = $cost > 0 ? $profit / $cost * 100 : 0.0;
 
     return [
-        'sale' => $sale, 'cost' => $cost, 'commission' => $commission, 'cargo' => $cargo,
+        'sale' => $sale, 'cost' => $cost, 'extra' => $extraTotal,
+        'commission' => $commission, 'cargo' => $cargo,
         'serviceFee' => $serviceFee, 'paymentFee' => $paymentFee, 'internationalFee' => $internationalFee,
         'netKdv' => $netKdv, 'rawNetKdv' => $rawNetKdv, 'stopaj' => $stopaj,
         'orderExpense' => $orderExpense, 'profit' => $profit,

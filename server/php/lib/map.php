@@ -236,6 +236,10 @@ function resolve_order_lines(array $order, array $productsByBarcode, array $cost
         $costVat = ($p !== null && is_numeric($p['cost_vat_rate'] ?? null)) ? (float)$p['cost_vat_rate'] : $vat;
         $desi = ($p !== null && is_numeric($p['desi'] ?? null) && (float)$p['desi'] > 0)
             ? (float)$p['desi'] : null;
+        // Ekstra gider (paketleme/operasyon): ürün ayarındaki birim tutar × adet.
+        $extra = ($p !== null) ? max(0.0, (float)($p['extra_expense'] ?? 0)) : 0.0;
+        $deliveryType = ($p !== null && in_array((string)($p['delivery_type'] ?? ''), ['standart', 'hizli', 'bugun'], true))
+            ? (string)$p['delivery_type'] : 'standart';
 
         if ($costMissing) $warnings[] = 'maliyet eksik (kâr 0 varsayıldı): ' . ($bc !== '' ? $bc : 'barkodsuz satır');
         if ($rate === null) $warnings[] = 'komisyon eksik: ' . ($bc !== '' ? $bc : 'barkodsuz satır');
@@ -254,6 +258,9 @@ function resolve_order_lines(array $order, array $productsByBarcode, array $cost
             'cost_vat_rate' => $costVat,
             'desi' => $desi,
             'cost_missing' => $costMissing ? 1 : 0,
+            // Melontik ürün ayarları: ekstra gider (satır toplamı) + teslimat tipi.
+            'extra_expense' => $extra * $qty,
+            'delivery_type' => $deliveryType,
             // Melontik birebir: iade eşleştirmesi + kampanya detayı için satır kimliği/brüt tutar.
             'line_id' => (string)($l['line_id'] ?? ''),
             'product_id' => (string)($l['product_id'] ?? ''),

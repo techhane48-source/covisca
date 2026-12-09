@@ -373,6 +373,9 @@ function covisca_migrate(PDO $db): void {
         'net_vat' => 'REAL',
         'stopaj' => 'REAL',
         'item_profit' => 'REAL',
+        'extra_expense' => 'REAL NOT NULL DEFAULT 0',
+        'extra_orig' => 'REAL NOT NULL DEFAULT 0',
+        'delivery_type' => "TEXT NOT NULL DEFAULT 'standart'",
     ] as $col => $type) {
         if (!in_array($col, $lineCols, true)) {
             $db->exec("ALTER TABLE order_lines ADD COLUMN {$col} {$type}");
@@ -385,6 +388,7 @@ function covisca_migrate(PDO $db): void {
         'return_count' => 'INTEGER NOT NULL DEFAULT 0',
         'return_delivery_loss' => 'REAL NOT NULL DEFAULT 0',
         'cargo_base' => 'REAL',
+        'extra_expense' => 'REAL NOT NULL DEFAULT 0',
     ] as $col => $type) {
         if (!in_array($col, $ordersCols, true)) {
             $db->exec("ALTER TABLE orders ADD COLUMN {$col} {$type}");
