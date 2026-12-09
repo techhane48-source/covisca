@@ -7,8 +7,8 @@ declare(strict_types=1);
  * Trendyol Satış Fiyatı, Stok, Ürün Maliyeti (KDV Dahil), Maliyet KDV Oranı, Para Birimi,
  * Ürün Desisi, Teslimat Tipi, Ekstra Maliyet (%), Ekstra Maliyet (TL), Renk, Beden, Marka
  *
- * Kural: yalnızca maliyet/desi/KDV güncellenir. Boş maliyet mevcut değeri SİLMEZ
- * (melontik'te maliyeti boş ürünler de dışa aktarılır; kullanıcı girdisini ezmeyiz).
+ * Kural: boş hücre mevcut değeri SİLMEZ (melontik'te maliyeti boş ürünler de dışa aktarılır;
+ * kullanıcı girdisini ezmeyiz). Yalnız dolu hücreler yazılır.
  */
 
 require_once __DIR__ . '/xlsx.php';
@@ -22,8 +22,19 @@ function import_norm_header(string $s): string {
     return (string)$s;
 }
 
+/** Melontik "Teslimat Tipi" metnini iç anahtara çevirir. */
+function import_delivery_type(string $raw): ?string {
+    $n = import_norm_header($raw);
+    if ($n === '') return null;
+    if (str_contains($n, 'hızlı') || str_contains($n, 'hizli')) return 'hizli';
+    if (str_contains($n, 'bugün') || str_contains($n, 'bugun')) return 'bugun';
+    if (str_contains($n, 'standart')) return 'standart';
+    return null;
+}
+
 /**
- * @return array{updated:int, missing:int, skipped:int, with_cost:int, with_desi:int}
+ * @return array{updated:int, missing:int, skipped:int, with_cost:int, with_desi:int,
+ *               with_stock:int, with_delivery:int, with_extra:int}
  */
 function import_product_settings(PDO $db, int $userId, string $path, string $marketplace = 'trendyol'): array {
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
@@ -46,6 +57,8 @@ function import_product_settings(PDO $db, int $userId, string $path, string $mar
         $map[import_norm_header((string)$h)] = $j;
     }
     $col = static function (string $needle) use ($map): ?int {
+        // Önce TAM eşleşme (ör. "Stok" ≠ "Stok kodu"), sonra içeren.
+        if (isset($map[$needle])) return $map[$needle];
         foreach ($map as $h => $j) {
             if (strpos($h, $needle) !== false) return $j;
         }
@@ -56,6 +69,10 @@ function import_product_settings(PDO $db, int $userId, string $path, string $mar
     $cCost = $col('ürün maliyeti');
     $cCostVat = $col('maliyet kdv');
     $cDesi = $col('ürün desisi');
+    $cStock = $col('stok');
+    $cModel = $col('model kodu');
+    $cDelivery = $col('teslimat');
+    $cExtraTl = $col('ekstra maliyet (tl)');
     if ($cBarcode === null || $cCost === null || $cDesi === null) {
         throw new RuntimeException('Excel sütunları eksik (Barkod / Ürün Maliyeti / Ürün Desisi).');
     }
@@ -67,16 +84,21 @@ function import_product_settings(PDO $db, int $userId, string $path, string $mar
         return is_numeric($v) ? (float)$v : null;
     };
 
-    $upd = $db->prepare("UPDATE products SET cost = ?, cost_vat = ?, desi = ?, updated_at = datetime('now')
+    $upd = $db->prepare("UPDATE products SET cost = ?, cost_vat = ?, desi = ?, stock = ?, model_code = ?,
+                                delivery_type = ?, extra_expense = ?, updated_at = datetime('now')
                          WHERE user_id = ? AND marketplace = ? AND barcode = ?");
 
-    $exists = $db->prepare('SELECT 1 FROM products WHERE user_id = ? AND marketplace = ? AND barcode = ?');
+    $cur = $db->prepare('SELECT cost, cost_vat, desi, stock, model_code, delivery_type, extra_expense
+                         FROM products WHERE user_id = ? AND marketplace = ? AND barcode = ?');
 
     $updated = 0;
     $missing = 0;
     $skipped = 0;
     $withCost = 0;
     $withDesi = 0;
+    $withStock = 0;
+    $withDelivery = 0;
+    $withExtra = 0;
 
     $db->beginTransaction();
     try {
@@ -87,28 +109,44 @@ function import_product_settings(PDO $db, int $userId, string $path, string $mar
             $cost = $num((string)($r[$cCost] ?? ''));
             $costVat = $cCostVat !== null ? $num((string)($r[$cCostVat] ?? '')) : null;
             $desi = $num((string)($r[$cDesi] ?? ''));
+            $stock = $cStock !== null ? $num((string)($r[$cStock] ?? '')) : null;
+            $model = $cModel !== null ? trim((string)($r[$cModel] ?? '')) : '';
+            $delivery = $cDelivery !== null ? import_delivery_type((string)($r[$cDelivery] ?? '')) : null;
+            $extra = $cExtraTl !== null ? $num((string)($r[$cExtraTl] ?? '')) : null;
 
-            if ($cost === null && $desi === null) { $skipped++; continue; }
+            // Hiçbir alan dolu değilse satırı atla.
+            if ($cost === null && $desi === null && $stock === null && $model === '' && $delivery === null && $extra === null) {
+                $skipped++;
+                continue;
+            }
 
-            $exists->execute([$userId, $marketplace, $barcode]);
-            if (!$exists->fetchColumn()) { $missing++; continue; }
-
-            // Mevcut değerleri koru: boş gelen alan NULL ile ezilmesin.
-            $cur = $db->prepare('SELECT cost, cost_vat, desi FROM products WHERE user_id = ? AND marketplace = ? AND barcode = ?');
             $cur->execute([$userId, $marketplace, $barcode]);
-            $c = $cur->fetch(PDO::FETCH_ASSOC) ?: [];
+            $c = $cur->fetch(PDO::FETCH_ASSOC);
+            if (!$c) { $missing++; continue; }
+
+            // Mevcut değerleri koru: boş gelen alan ezilmez.
             $newCost = $cost !== null ? $cost : ($c['cost'] ?? null);
             $newVat = $costVat !== null ? $costVat : ($c['cost_vat'] ?? null);
             $newDesi = $desi !== null ? $desi : ($c['desi'] ?? null);
+            $newStock = $stock !== null ? $stock : ($c['stock'] ?? null);
+            $newModel = $model !== '' ? $model : ($c['model_code'] ?? null);
+            $newDelivery = $delivery !== null ? $delivery : ($c['delivery_type'] ?? 'standart');
+            $newExtra = $extra !== null ? $extra : ($c['extra_expense'] ?? 0);
 
-            $upd->execute([$newCost, $newVat, $newDesi, $userId, $marketplace, $barcode]);
-            // Güncel maliyeti tarihli geçmişe yaz (bundan sonraki siparişler bunu kullanır).
-            if ($newCost !== null) {
+            $upd->execute([$newCost, $newVat, $newDesi, $newStock, $newModel, $newDelivery, $newExtra,
+                $userId, $marketplace, $barcode]);
+
+            // Güncel maliyeti tarihli geçmişe yaz (yeni siparişler bunu kullanır).
+            if ($newCost !== null && $cost !== null) {
                 cost_history_record($db, $userId, $marketplace, $barcode, (float)$newCost);
             }
+
             $updated++;
             if ($cost !== null) $withCost++;
             if ($desi !== null) $withDesi++;
+            if ($stock !== null) $withStock++;
+            if ($delivery !== null) $withDelivery++;
+            if ($extra !== null) $withExtra++;
         }
         $db->commit();
     } catch (Throwable $e) {
@@ -117,7 +155,8 @@ function import_product_settings(PDO $db, int $userId, string $path, string $mar
     }
 
     return ['updated' => $updated, 'missing' => $missing, 'skipped' => $skipped,
-            'with_cost' => $withCost, 'with_desi' => $withDesi];
+            'with_cost' => $withCost, 'with_desi' => $withDesi, 'with_stock' => $withStock,
+            'with_delivery' => $withDelivery, 'with_extra' => $withExtra];
 }
 
 /**

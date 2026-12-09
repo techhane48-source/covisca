@@ -356,11 +356,12 @@ function sync_returns(PDO $db, int $userId, array $creds, ?callable $get = null,
                 $claimTs = isset($claim['claimDate']) && is_numeric($claim['claimDate'])
                     ? (int)floor(((int)$claim['claimDate']) / 1000) : 0;
                 $claimDate = $claimTs > 0 ? gmdate('Y-m-d H:i:s', $claimTs) : null;
-                // Melontik gibi "tamamlanmış" iadeyi say: talep en az 24 saat önce açılmış olmalı
+                // Melontik gibi "tamamlanmış" iadeyi say: talep en az 48 saat önce açılmış olmalı
+                // (canlı veri: 22–27 saatlik talepler henüz sayılmıyor, 52 saatlik sayılıyor)
                 // ve otomatik onay tarihi (varsa) bugünden ileri olmamalı; aksi hâlde iade yolda sayılır.
                 $tz = new DateTimeZone('Europe/Istanbul');
                 $todayEnd = (new DateTime('today 23:59:59', $tz))->getTimestamp();
-                $freshCut = time() - 86400;
+                $freshCut = time() - 2 * 86400;
                 foreach (($claim['items'] ?? []) as $item) {
                     $line = $item['orderLine'] ?? [];
                     $barcode = (string)($line['barcode'] ?? '');

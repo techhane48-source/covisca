@@ -6,6 +6,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/../layout.php';
+require_once __DIR__ . '/../../lib/import_settings.php';
 
 function app_products_page(PDO $db): void {
     $uid = app_require_user();
@@ -23,7 +24,7 @@ function app_products_page(PDO $db): void {
         if ($action === 'update') {
             $barcode = trim((string)($_POST['barcode'] ?? ''));
             $fields = [];
-            foreach (['cost', 'cost_vat', 'desi', 'cargo', 'return_rate', 'extra_expense'] as $k) {
+            foreach (['cost', 'cost_vat', 'desi', 'stock', 'cargo', 'return_rate', 'extra_expense'] as $k) {
                 $raw = trim((string)($_POST[$k] ?? ''));
                 $fields[$k] = $raw === '' ? null : csv_parse_number($raw);
                 if ($raw !== '' && $fields[$k] === null) {
@@ -41,9 +42,32 @@ function app_products_page(PDO $db): void {
         }
 
         if ($action === 'import') {
-            $content = '';
+            $filePath = null;
             if (!empty($_FILES['file']['tmp_name']) && is_uploaded_file($_FILES['file']['tmp_name'])) {
-                $content = (string)file_get_contents($_FILES['file']['tmp_name']);
+                $filePath = (string)$_FILES['file']['tmp_name'];
+            }
+            $ext = $filePath !== null ? strtolower(pathinfo((string)($_FILES['file']['name'] ?? ''), PATHINFO_EXTENSION)) : '';
+            $isXlsx = $filePath !== null && in_array($ext, ['xlsx', 'xlsm'], true);
+            if ($isXlsx) {
+                try {
+                    $r = import_product_settings($db, $uid, $filePath, $mk);
+                    $msg = $r['updated'] . ' ürün güncellendi';
+                    if ($r['missing'] > 0) $msg .= ', ' . $r['missing'] . ' barkod katalogda yok';
+                    if ($r['skipped'] > 0) $msg .= ', ' . $r['skipped'] . ' satır atlandı';
+                    $msg .= ' — maliyet: ' . $r['with_cost'] . ', desi: ' . $r['with_desi']
+                        . ', stok: ' . $r['with_stock'] . ', teslimat: ' . $r['with_delivery']
+                        . ', ekstra maliyet: ' . $r['with_extra'];
+                    flash_set($r['missing'] > 0 ? 'warn' : 'ok', $msg);
+                } catch (Throwable $e) {
+                    flash_set('bad', 'Excel okunamadı: ' . $e->getMessage());
+                }
+                header('Location: /panel/urunler');
+                exit;
+            }
+
+            $content = '';
+            if ($filePath !== null) {
+                $content = (string)file_get_contents($filePath);
             }
             if (trim($content) === '') {
                 $content = (string)($_POST['csv'] ?? '');
@@ -84,7 +108,7 @@ function app_products_page(PDO $db): void {
     $st->execute($args);
     $tot = $st->fetch(PDO::FETCH_ASSOC) ?: ['c' => 0, 'm' => 0];
 
-    $st = $db->prepare("SELECT barcode, name, category, price, cost, cargo, desi, kdv, cost_vat, commission_rate, return_rate, delivery_type, extra_expense
+    $st = $db->prepare("SELECT barcode, name, category, price, cost, cargo, desi, stock, kdv, cost_vat, commission_rate, return_rate, delivery_type, extra_expense
                         FROM products WHERE $whereSql ORDER BY (cost IS NULL OR cost <= 0) DESC, name LIMIT $per OFFSET $offset");
     $st->execute($args);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
@@ -117,13 +141,13 @@ function app_products_page(PDO $db): void {
     </form>
 
     <div class="card" style="margin-bottom:14px">
-      <div class="card-head"><h3>CSV ile maliyet yükle</h3></div>
+      <div class="card-head"><h3>Excel / CSV ile yükle</h3></div>
       <form method="post" action="/panel/urunler" enctype="multipart/form-data" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="import">
         <div class="field" style="margin:0">
-          <label for="file">Dosya (.csv)</label>
-          <input class="input" id="file" name="file" type="file" accept=".csv,text/csv">
+          <label for="file">Dosya (.xlsx / .csv)</label>
+          <input class="input" id="file" name="file" type="file" accept=".xlsx,.xlsm,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
         </div>
         <div class="field" style="margin:0;flex:1 1 320px">
           <label for="csv">…veya doğrudan yapıştır</label>
@@ -131,7 +155,7 @@ function app_products_page(PDO $db): void {
         </div>
         <button class="btn" type="submit">Yükle</button>
       </form>
-      <div class="hint">Virgül de ayraç olarak kabul edilir. Maliyet KDV dahildir. Yüklenen maliyetler maliyet geçmişine de yazılır.</div>
+      <div class="hint">Melontik <strong>Ürün Ayarları → Excel Dosyasını İndir</strong> çıktısı doğrudan yüklenebilir (Barkod, Ürün Maliyeti, Maliyet KDV Oranı, Ürün Desisi, Stok, Teslimat Tipi, Ekstra Maliyet TL). Boş hücreler mevcut değeri silmez. Maliyet KDV dahildir; yüklenen maliyetler maliyet geçmişine de yazılır.</div>
     </div>
 
     <?php foreach ($rows as $i => $r): ?>
@@ -150,13 +174,14 @@ function app_products_page(PDO $db): void {
               <th>Ürün</th><th>Barkod</th><th>Kategori</th>
               <th class="num">Satış</th><th class="num">Komisyon</th>
               <th class="num">Maliyet (KDV dahil)</th><th class="num">Maliyet KDV %</th><th class="num">Desi</th>
+              <th class="num">Stok</th>
               <th class="num">İade %</th><th>Teslimat</th><th class="num">Ekstra gider</th>
               <th class="num">Kâr (tahmini)</th><th></th>
             </tr>
           </thead>
           <tbody>
             <?php if (!$rows): ?>
-              <tr><td colspan="13" class="muted" style="padding:24px;text-align:center">Ürün bulunamadı.</td></tr>
+              <tr><td colspan="14" class="muted" style="padding:24px;text-align:center">Ürün bulunamadı.</td></tr>
             <?php endif; ?>
             <?php foreach ($rows as $i => $r):
                 $p = product_profit($r, $mk);
@@ -179,6 +204,10 @@ function app_products_page(PDO $db): void {
                 <td class="num">
                   <input class="input input-sm" form="pf<?= $i ?>" name="desi" inputmode="decimal"
                          value="<?= $r['desi'] !== null ? calc_format((float)$r['desi']) : '' ?>" placeholder="1">
+                </td>
+                <td class="num">
+                  <input class="input input-sm" form="pf<?= $i ?>" name="stock" inputmode="numeric"
+                         value="<?= isset($r['stock']) && $r['stock'] !== null ? calc_format((float)$r['stock']) : '' ?>" placeholder="0" style="width:78px">
                 </td>
                 <td class="num">
                   <input class="input input-sm" form="pf<?= $i ?>" name="return_rate" inputmode="decimal"

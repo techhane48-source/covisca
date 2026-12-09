@@ -72,7 +72,7 @@ function product_profit(array $product, string $marketplace): ?array {
  */
 function products_with_profit(PDO $db, int $userId, string $marketplace): array {
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
-    $st = $db->prepare('SELECT barcode, name, category, price, cost, cargo, desi, commission_rate, kdv, cost_vat, return_rate, delivery_type, extra_expense FROM products WHERE user_id = ? AND marketplace = ? ORDER BY name');
+    $st = $db->prepare('SELECT barcode, name, category, price, cost, cargo, desi, stock, commission_rate, kdv, cost_vat, return_rate, delivery_type, extra_expense FROM products WHERE user_id = ? AND marketplace = ? ORDER BY name');
     $st->execute([$userId, $marketplace]);
     $list = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) {
@@ -88,6 +88,7 @@ function products_with_profit(PDO $db, int $userId, string $marketplace): array 
             'commission_rate' => $p['commission_rate'] !== null ? (float)$p['commission_rate'] : null,
             'kdv' => $p['kdv'] !== null ? (float)$p['kdv'] : null,
             'desi' => $p['desi'] !== null ? (float)$p['desi'] : null,
+            'stock' => isset($p['stock']) && $p['stock'] !== null ? (float)$p['stock'] : null,
             'return_rate' => isset($p['return_rate']) && $p['return_rate'] !== null ? (float)$p['return_rate'] : null,
             'delivery_type' => (string)($p['delivery_type'] ?? 'standart'),
             'extra_expense' => isset($p['extra_expense']) ? (float)$p['extra_expense'] : 0.0,
@@ -295,6 +296,12 @@ function product_update_fields(PDO $db, int $userId, string $marketplace, string
             return ['ok' => false, 'error' => 'Geçersiz teslimat tipi.'];
         }
         $sets[] = 'delivery_type = ?';
+        $args[] = $v;
+    }
+    if (array_key_exists('stock', $fields) && $fields['stock'] !== null) {
+        $v = (float)$fields['stock'];
+        if ($v < 0) return ['ok' => false, 'error' => 'Stok negatif olamaz.'];
+        $sets[] = 'stock = ?';
         $args[] = $v;
     }
 

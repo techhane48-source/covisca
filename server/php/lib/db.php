@@ -463,6 +463,12 @@ function covisca_migrate(PDO $db): void {
     if (!in_array('extra_expense', $prodCols, true)) {
         $db->exec('ALTER TABLE products ADD COLUMN extra_expense REAL NOT NULL DEFAULT 0');
     }
+    if (!in_array('stock', $prodCols, true)) {
+        $db->exec('ALTER TABLE products ADD COLUMN stock REAL');
+    }
+    if (!in_array('model_code', $prodCols, true)) {
+        $db->exec('ALTER TABLE products ADD COLUMN model_code TEXT');
+    }
     if (!in_array('size', $prodCols, true)) {
         $db->exec('ALTER TABLE products ADD COLUMN size TEXT');
     }
