@@ -168,7 +168,7 @@ function app_entitlement_page(PDO $db): void {
 
     $email = app_user_email($db, $uid);
     app_layout_start('Hakediş & Desi Kontrolü', '/panel/hakedis-desi', ['email' => $email]);
-    app_page_head('Hakediş & Desi Kontrolü', view_date($fromSql) . ' – ' . view_date($toSql));
+    app_page_head('Hakediş & Desi Kontrolü', view_date_range($fromSql, $toSql));
     app_report_tabs('/panel/hakedis-desi', $period);
     ?>
 

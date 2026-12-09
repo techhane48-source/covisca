@@ -12,7 +12,30 @@ function app_report_period(): array {
     $tz = new DateTimeZone('Europe/Istanbul');
     $now = new DateTimeImmutable('now', $tz);
     $period = (string)($_GET['period'] ?? '30');
-    if (!in_array($period, ['today', '7', '30', 'month'], true)) $period = '30';
+    if (!in_array($period, ['today', '7', '30', 'month', 'custom'], true)) $period = '30';
+
+    // Melontik: her raporda serbest tarih aralığı. Seçim oturumda tutulur ki
+    // filtre/sekme/export bağlantıları aralığı kaybetmesin.
+    $fromParam = trim((string)($_GET['from'] ?? ''));
+    $toParam = trim((string)($_GET['to'] ?? ''));
+    $validDate = static fn(string $d): bool =>
+        (bool)preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && strtotime($d) !== false;
+    if ($validDate($fromParam) && $validDate($toParam) && $fromParam <= $toParam) {
+        $_SESSION['report_from'] = $fromParam;
+        $_SESSION['report_to'] = $toParam;
+        $period = 'custom';
+    }
+    if ($period === 'custom') {
+        $f = (string)($_SESSION['report_from'] ?? '');
+        $t = (string)($_SESSION['report_to'] ?? '');
+        if ($validDate($f) && $validDate($t) && $f <= $t) {
+            $from = new DateTimeImmutable($f . ' 00:00:00', $tz);
+            $to = (new DateTimeImmutable($t . ' 00:00:00', $tz))->modify('+1 day');
+            return ['custom', $from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s'), $from];
+        }
+        $period = '30';
+    }
+
     $from = match ($period) {
         'today' => $now->setTime(0, 0),
         '7' => $now->modify('-6 days')->setTime(0, 0),
@@ -28,6 +51,18 @@ function app_report_tabs(string $base, string $period, array $extra = []): void 
         $href = view_url($base, array_merge($extra, ['period' => $k]));
         echo '<a class="tab' . ($period === $k ? ' is-active' : '') . '" href="' . view_e($href) . '">' . view_e($lab) . '</a>';
     }
+    $rf = (string)($_SESSION['report_from'] ?? '');
+    $rt = (string)($_SESSION['report_to'] ?? '');
+    echo '<form method="get" action="' . view_e($base) . '" style="display:flex;gap:6px;align-items:center;margin-left:10px">';
+    foreach ($extra as $k => $v) {
+        if (is_scalar($v)) echo '<input type="hidden" name="' . view_e((string)$k) . '" value="' . view_e((string)$v) . '">';
+    }
+    echo '<input type="hidden" name="period" value="custom">';
+    echo '<input class="input input-sm" type="date" name="from" value="' . view_e($rf) . '" style="width:150px">';
+    echo '<span class="small muted">–</span>';
+    echo '<input class="input input-sm" type="date" name="to" value="' . view_e($rt) . '" style="width:150px">';
+    echo '<button class="btn btn-ghost btn-sm" type="submit">Uygula</button>';
+    echo '</form>';
     echo '</div>';
 }
 
@@ -41,6 +76,31 @@ function report_csv(string $filename, array $header, array $rows): never {
         fwrite($out, implode(';', array_map(static fn($v) => csv_escape((string)$v), $r)) . "\n");
     }
     fclose($out);
+    exit;
+}
+
+/**
+ * Raporu XLSX (Excel) olarak indirir. Melontik raporları Excel üretir.
+ * Hücreler sayı ise sayı, metin ise metin olarak yazılır (barkod bozulmaz).
+ * @param array<int, string|int|float|null> $header
+ * @param array<int, array<int, string|int|float|null>> $rows
+ */
+function report_xlsx(string $filename, array $header, array $rows, string $sheet = 'Rapor'): never {
+    require_once __DIR__ . '/../../lib/xlsx_write.php';
+    $dir = covisca_data_dir() . '/exports';
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    $tmp = $dir . '/rapor-' . bin2hex(random_bytes(6)) . '.xlsx';
+    $all = array_merge([$header], $rows);
+    if (!xlsx_write($tmp, $all, $sheet)) {
+        http_response_code(500);
+        echo 'Rapor dosyası oluşturulamadı.';
+        exit;
+    }
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    header('Content-Length: ' . (string)filesize($tmp));
+    readfile($tmp);
+    @unlink($tmp);
     exit;
 }
 
@@ -106,19 +166,20 @@ function app_report_products_page(PDO $db): void {
         $out = [];
         foreach ($rows as $r) {
             $out[] = [
-                $r['barcode'], $r['name'], $r['category'], calc_format($r['sale']), $r['qty'], calc_format($r['profit']),
-                calc_format($r['return_cargo']),
-                $r['cost'] > 0 ? calc_format($r['profit'] / $r['cost'] * 100) : '0,00',
-                $r['sale'] > 0 ? calc_format($r['profit'] / $r['sale'] * 100) : '0,00',
+                $r['barcode'], $r['name'], $r['category'],
+                round((float)$r['sale'], 2), (int)$r['qty'], round((float)$r['profit'], 2),
+                round((float)$r['return_cargo'], 2),
+                $r['cost'] > 0 ? round($r['profit'] / $r['cost'] * 100, 2) : 0.0,
+                $r['sale'] > 0 ? round($r['profit'] / $r['sale'] * 100, 2) : 0.0,
             ];
         }
-        report_csv('covisca-urun-karlilik.csv',
-            ['Barkod', 'Ürün', 'Kategori', 'Satış', 'Adet', 'Kâr', 'İade Kargo Zararı', 'Kâr Oranı %', 'Kâr Marjı %'], $out);
+        report_xlsx('covisca-urun-karlilik.xlsx',
+            ['Barkod', 'Ürün', 'Kategori', 'Satış', 'Adet', 'Kâr', 'İade Kargo Zararı', 'Kâr Oranı %', 'Kâr Marjı %'], $out, 'Ürün Kârlılık');
     }
 
     $email = app_user_email($db, $uid);
     app_layout_start('Ürün Kârlılık Analizi', '/panel/rapor/urun-karlilik', ['email' => $email]);
-    app_page_head('Ürün Kârlılık Analizi', view_date($fromSql) . ' – ' . view_date($toSql) . ' · ' . count($groups) . ' ürün kartı · ' . count($rows) . ' varyant',
+    app_page_head('Ürün Kârlılık Analizi', view_date_range($fromSql, $toSql) . ' · ' . count($groups) . ' ürün kartı · ' . count($rows) . ' varyant',
         '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url('/panel/rapor/urun-karlilik', ['period' => $period, 'q' => $q, 'kategori' => $cat, 'export' => 1])) . '">Raporu İndir</a>');
     app_report_tabs('/panel/rapor/urun-karlilik', $period, ['q' => $q, 'kategori' => $cat]);
     ?>
@@ -224,16 +285,16 @@ function app_report_categories_page(PDO $db): void {
     if (isset($_GET['export'])) {
         $out = [];
         foreach ($rows as $r) {
-            $out[] = [$r['category'], calc_format($r['sale']), $r['qty'], calc_format($r['profit']),
-                $r['cost'] > 0 ? calc_format($r['profit'] / $r['cost'] * 100) : '0,00',
-                $r['sale'] > 0 ? calc_format($r['profit'] / $r['sale'] * 100) : '0,00'];
+            $out[] = [$r['category'], round((float)$r['sale'], 2), (int)$r['qty'], round((float)$r['profit'], 2),
+                $r['cost'] > 0 ? round($r['profit'] / $r['cost'] * 100, 2) : 0.0,
+                $r['sale'] > 0 ? round($r['profit'] / $r['sale'] * 100, 2) : 0.0];
         }
-        report_csv('covisca-kategori-karlilik.csv', ['Kategori', 'Satış', 'Adet', 'Kâr', 'Kâr Oranı %', 'Kâr Marjı %'], $out);
+        report_xlsx('covisca-kategori-karlilik.xlsx', ['Kategori', 'Satış', 'Adet', 'Kâr', 'Kâr Oranı %', 'Kâr Marjı %'], $out, 'Kategori Kârlılık');
     }
 
     $email = app_user_email($db, $uid);
     app_layout_start('Kategori Kârlılık Analizi', '/panel/rapor/kategori-karlilik', ['email' => $email]);
-    app_page_head('Kategori Kârlılık Analizi', view_date($fromSql) . ' – ' . view_date($toSql),
+    app_page_head('Kategori Kârlılık Analizi', view_date_range($fromSql, $toSql),
         '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url('/panel/rapor/kategori-karlilik', ['period' => $period, 'export' => 1])) . '">Raporu İndir</a>');
     app_report_tabs('/panel/rapor/kategori-karlilik', $period);
     ?>
@@ -285,7 +346,7 @@ function app_report_returns_page(PDO $db): void {
 
     $email = app_user_email($db, $uid);
     app_layout_start('İade Zarar Analizi', '/panel/rapor/iade-zarar', ['email' => $email]);
-    app_page_head('İade Zarar Analizi', view_date($fromSql) . ' – ' . view_date($toSql));
+    app_page_head('İade Zarar Analizi', view_date_range($fromSql, $toSql));
     app_report_tabs('/panel/rapor/iade-zarar', $period);
     ?>
 

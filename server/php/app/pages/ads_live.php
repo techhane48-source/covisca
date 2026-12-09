@@ -45,7 +45,7 @@ function app_report_ads_page(PDO $db): void {
 
     $email = app_user_email($db, $uid);
     app_layout_start('Reklam Kârlılık Analizi', '/panel/rapor/reklam-karlilik', ['email' => $email]);
-    app_page_head('Reklam Kârlılık Analizi', view_date($fromSql) . ' – ' . view_date($toSql));
+    app_page_head('Reklam Kârlılık Analizi', view_date_range($fromSql, $toSql));
     app_report_tabs('/panel/rapor/reklam-karlilik', $period);
     ?>
 

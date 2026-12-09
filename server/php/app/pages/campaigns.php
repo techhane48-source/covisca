@@ -31,18 +31,18 @@ function app_campaigns_page(PDO $db): void {
         $out = [];
         foreach ($rows as $r) {
             $out[] = [
-                $r['name'], calc_format($r['profit']), calc_format($r['sale']), calc_format($r['cost']),
-                calc_format($r['gross']), calc_format($r['discount']), $r['qty'], $r['orders'], $r['products'],
-                calc_format($r['profit_rate_sale']), calc_format($r['profit_rate_cost']), calc_format($r['discount_rate']),
+                $r['name'], round((float)$r['profit'], 2), round((float)$r['sale'], 2), round((float)$r['cost'], 2),
+                round((float)$r['gross'], 2), round((float)$r['discount'], 2), (int)$r['qty'], (int)$r['orders'], (int)$r['products'],
+                round((float)$r['profit_rate_sale'], 2), round((float)$r['profit_rate_cost'], 2), round((float)$r['discount_rate'], 2),
             ];
         }
-        report_csv('covisca-kampanyalar.csv',
-            ['Kampanya', 'Kâr', 'Satış', 'Maliyet', 'Brüt Ciro', 'İndirim', 'Adet', 'Sipariş', 'Ürün Çeşidi', 'Kâr Marjı %', 'Kâr Oranı %', 'İndirim Oranı %'], $out);
+        report_xlsx('covisca-kampanyalar.xlsx',
+            ['Kampanya', 'Kâr', 'Satış', 'Maliyet', 'Brüt Ciro', 'İndirim', 'Adet', 'Sipariş', 'Ürün Çeşidi', 'Kâr Marjı %', 'Kâr Oranı %', 'İndirim Oranı %'], $out, 'Kampanyalar');
     }
 
     $email = app_user_email($db, $uid);
     app_layout_start('Kampanyalar', campaigns_base_url(), ['email' => $email]);
-    app_page_head('Kampanyalar', view_date($fromSql) . ' – ' . view_date($toSql) . ' · ' . count($rows) . ' kampanya',
+    app_page_head('Kampanyalar', view_date_range($fromSql, $toSql) . ' · ' . count($rows) . ' kampanya',
         '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url(campaigns_base_url(), ['period' => $period, 'q' => $q, 'export' => 1])) . '">Raporu İndir</a>');
     app_report_tabs(campaigns_base_url(), $period, ['q' => $q]);
     ?>
@@ -127,7 +127,7 @@ function app_campaign_detail_page(PDO $db): void {
 
     $email = app_user_email($db, $uid);
     app_layout_start('Kampanya Detayı', '/panel/rapor/kampanya-karlilik', ['email' => $email]);
-    app_page_head($name, view_date($fromSql) . ' – ' . view_date($toSql) . ' · ' . $det['orders'] . ' sipariş · ' . count($rows) . ' ürün',
+    app_page_head($name, view_date_range($fromSql, $toSql) . ' · ' . $det['orders'] . ' sipariş · ' . count($rows) . ' ürün',
         '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url('/panel/rapor/kampanya-karlilik', ['period' => $period, 'kampanya' => $name, 'export' => 1])) . '">Raporu İndir</a>');
     app_report_tabs('/panel/rapor/kampanya-karlilik', $period, ['kampanya' => $name]);
     ?>

@@ -37,6 +37,16 @@ function view_date(?string $dt, bool $withTime = false): string {
     return $out;
 }
 
+/** Tarih aralığı: bitiş (dışlayıcı) bir önceki güne çevrilerek "10 Kas 2026 – 7 Ara 2026". */
+function view_date_range(?string $from, ?string $to, string $sep = ' – '): string {
+    $toLabel = '—';
+    if ($to !== null && $to !== '') {
+        $ts = strtotime($to);
+        if ($ts !== false) $toLabel = view_date(date('Y-m-d H:i:s', $ts - 1));
+    }
+    return view_date($from) . $sep . $toLabel;
+}
+
 /** Sipariş durumu → [etiket, ton]. */
 function view_status(?string $status): array {
     $s = strtolower(trim((string)$status));

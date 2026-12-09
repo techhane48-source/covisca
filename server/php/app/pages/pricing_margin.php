@@ -9,6 +9,7 @@ require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/engine.php';
 require_once __DIR__ . '/../../lib/cargo.php';
 require_once __DIR__ . '/../../lib/products.php';
+require_once __DIR__ . '/reports.php';
 
 function app_pricing_page(PDO $db): void {
     $uid = app_require_user();
@@ -203,20 +204,16 @@ function app_margin_list_page(PDO $db): void {
     foreach ($rows as $r) { $totProfit += (float)$r['profit']; if ($r['profit'] > 0) $karCount++; }
 
     if (isset($_GET['export'])) {
-        header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="covisca-kar-marji-listesi.csv"');
-        $out = fopen('php://output', 'w');
-        fwrite($out, "\xEF\xBB\xBF");
-        fwrite($out, "barkod;urun;kategori;satis;maliyet;kargo;kar;kar_orani;kar_marji\n");
+        $out = [];
         foreach ($rows as $r) {
-            fwrite($out, implode(';', array_map(static fn($v) => csv_escape((string)$v), [
-                $r['barcode'], $r['name'], $r['category'], calc_format((float)$r['price']), calc_format((float)$r['cost']),
-                calc_format((float)$r['cargo']), calc_format((float)$r['profit']),
-                calc_format((float)$r['ratio']), calc_format((float)$r['margin']),
-            ])) . "\n");
+            $out[] = [
+                $r['barcode'], $r['name'], $r['category'],
+                round((float)$r['price'], 2), round((float)$r['cost'], 2), round((float)$r['cargo'], 2),
+                round((float)$r['profit'], 2), round((float)$r['ratio'], 2), round((float)$r['margin'], 2),
+            ];
         }
-        fclose($out);
-        exit;
+        report_xlsx('covisca-kar-marji-listesi.xlsx',
+            ['Barkod', 'Ürün', 'Kategori', 'Satış', 'Maliyet', 'Kargo', 'Kâr', 'Kâr Oranı', 'Kâr Marjı'], $out, 'Kâr Marjı');
     }
 
     $page = max(1, (int)($_GET['sayfa'] ?? 1));

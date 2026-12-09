@@ -57,7 +57,7 @@ function app_dashboard_page(PDO $db): void {
     $email = app_user_email($db, $uid);
 
     app_layout_start('Dashboard', '/panel', ['email' => $email]);
-    app_page_head('Dashboard', 'Dönem: ' . view_date($fromSql) . ' – ' . view_date($toSql));
+    app_page_head('Dashboard', 'Dönem: ' . view_date_range($fromSql, $toSql));
 
     if ($intgRow === null) {
         ?>

@@ -6,23 +6,13 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/../layout.php';
+require_once __DIR__ . '/reports.php';
 
 function app_orders_page(PDO $db): void {
     $uid = app_require_user();
     $mk = 'trendyol';
 
-    $tz = new DateTimeZone('Europe/Istanbul');
-    $now = new DateTimeImmutable('now', $tz);
-    $period = (string)($_GET['period'] ?? '30');
-    if (!in_array($period, ['today', '7', '30', 'month'], true)) $period = '30';
-    $from = match ($period) {
-        'today' => $now->setTime(0, 0),
-        '7'     => $now->modify('-6 days')->setTime(0, 0),
-        'month' => $now->modify('first day of this month')->setTime(0, 0),
-        default => $now->modify('-29 days')->setTime(0, 0),
-    };
-    $fromSql = $from->format('Y-m-d H:i:s');
-    $toSql = $now->format('Y-m-d H:i:s');
+    [$period, $fromSql, $toSql] = app_report_period();
 
     $group = (string)($_GET['durum'] ?? 'aktif');
     $q = trim((string)($_GET['q'] ?? ''));
@@ -53,6 +43,26 @@ function app_orders_page(PDO $db): void {
     $st->execute($args);
     $tot = $st->fetch(PDO::FETCH_ASSOC) ?: ['c' => 0, 's' => 0, 'p' => 0];
 
+    if (isset($_GET['export'])) {
+        $st = $db->prepare("SELECT order_number, package_id, status, order_date, sale, cost, extra_expense, commission, cargo,
+                                   service_fee, net_kdv, stopaj, profit, margin, cost_missing
+                            FROM orders WHERE $whereSql ORDER BY order_date DESC, id DESC");
+        $st->execute($args);
+        $out = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $out[] = [
+                (string)$r['order_number'], (string)$r['package_id'], (string)$r['order_date'], (string)$r['status'],
+                round((float)$r['sale'], 2), round((float)$r['cost'], 2), round((float)($r['extra_expense'] ?? 0), 2),
+                round((float)$r['commission'], 2), round((float)$r['cargo'], 2), round((float)$r['service_fee'], 2),
+                round((float)$r['net_kdv'], 2), round((float)$r['stopaj'], 2),
+                (int)$r['cost_missing'] === 1 ? 'Hesaplanamadı' : round((float)$r['profit'], 2),
+                (int)$r['cost_missing'] === 1 ? '' : round((float)$r['margin'], 2),
+            ];
+        }
+        report_xlsx('covisca-siparis-karlilik.xlsx',
+            ['Sipariş No', 'Paket', 'Tarih', 'Durum', 'Satış', 'Maliyet', 'Ekstra Gider', 'Komisyon', 'Kargo', 'Hizmet Bedeli', 'Net KDV', 'Stopaj', 'Kâr', 'Marj %'], $out, 'Sipariş Kârlılık');
+    }
+
     $listSql = "SELECT order_number, package_id, status, order_date, sale, cost, commission, cargo,
                        cargo_source, commission_estimated, cost_missing, service_fee, net_kdv, stopaj, profit, margin
                 FROM orders WHERE $whereSql ORDER BY order_date DESC, id DESC LIMIT $per OFFSET $offset";
@@ -64,18 +74,19 @@ function app_orders_page(PDO $db): void {
     $email = app_user_email($db, $uid);
 
     app_layout_start('Sipariş Kârlılık Analizi', '/panel/rapor/siparis-karlilik', ['email' => $email]);
-    app_page_head('Sipariş Kârlılık Analizi', view_date($fromSql) . ' – ' . view_date($toSql) . ' · ' . (int)$tot['c'] . ' sipariş');
+    app_page_head('Sipariş Kârlılık Analizi', view_date_range($fromSql, $toSql) . ' · ' . (int)$tot['c'] . ' sipariş',
+        '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url('/panel/rapor/siparis-karlilik', [
+            'period' => $period, 'durum' => $group, 'q' => $q, 'export' => 1,
+        ])) . '">Raporu İndir</a>');
 
-    $baseQuery = ['period' => $period, 'durum' => $group, 'q' => $q];
+    $baseQuery = ['durum' => $group, 'q' => $q];
     ?>
 
+    <?php app_report_tabs('/panel/rapor/siparis-karlilik', $period, $baseQuery); ?>
+
     <div class="tabs" style="margin-bottom:12px">
-      <?php foreach (['today' => 'Bugün', '7' => 'Son 7 gün', '30' => 'Son 30 gün', 'month' => 'Bu ay'] as $k => $lab): ?>
-        <a class="tab<?= $period === $k ? ' is-active' : '' ?>" href="<?= view_e(view_url('/panel/rapor/siparis-karlilik', ['period' => $k] + $baseQuery)) ?>"><?= view_e($lab) ?></a>
-      <?php endforeach; ?>
-      <span style="width:8px"></span>
       <?php foreach (['aktif' => 'Aktif', 'teslim' => 'Teslim/sevk', 'bekleyen' => 'Bekleyen', 'iptal' => 'İptal/iade', 'hepsi' => 'Hepsi'] as $k => $lab): ?>
-        <a class="tab<?= $group === $k ? ' is-active' : '' ?>" href="<?= view_e(view_url('/panel/rapor/siparis-karlilik', ['durum' => $k] + $baseQuery)) ?>"><?= view_e($lab) ?></a>
+        <a class="tab<?= $group === $k ? ' is-active' : '' ?>" href="<?= view_e(view_url('/panel/rapor/siparis-karlilik', ['durum' => $k, 'period' => $period] + $baseQuery)) ?>"><?= view_e($lab) ?></a>
       <?php endforeach; ?>
     </div>
 
