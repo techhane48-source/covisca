@@ -9,6 +9,12 @@ require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/reports.php';
 require_once __DIR__ . '/../../lib/finance.php';
 require_once __DIR__ . '/../../lib/reports.php';
+require_once __DIR__ . '/../../lib/products.php';
+require_once __DIR__ . '/../../lib/csv.php';
+require_once __DIR__ . '/../../lib/recalc.php';
+require_once __DIR__ . '/../../lib/settings.php';
+require_once __DIR__ . '/../../lib/integration.php';
+require_once __DIR__ . '/../../lib/sync_run.php';
 
 function app_report_ads_page(PDO $db): void {
     $uid = app_require_user();
@@ -114,6 +120,58 @@ function app_live_page(PDO $db): void {
     $yFrom = $now->modify('-1 day')->setTime(0, 0)->format('Y-m-d H:i:s');
     $yTo = $from;
 
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        if (!csrf_valid($_POST['_csrf'] ?? null)) {
+            flash_set('bad', 'Oturum doğrulaması başarısız.');
+            header('Location: /panel/canli-performans');
+            exit;
+        }
+        $action = (string)($_POST['action'] ?? '');
+
+        if ($action === 'cost') {
+            $barcode = trim((string)($_POST['barcode'] ?? ''));
+            $raw = trim((string)($_POST['cost'] ?? ''));
+            $cost = $raw !== '' ? csv_parse_number($raw) : null;
+            if ($barcode === '' || $cost === null || $cost < 0) {
+                flash_set('bad', 'Geçerli bir maliyet girin.');
+            } else {
+                $up = $db->prepare("UPDATE products SET cost = ?, updated_at = datetime('now') WHERE user_id = ? AND marketplace = ? AND barcode = ?");
+                $up->execute([$cost, $uid, $mk, $barcode]);
+                if ($up->rowCount() > 0) {
+                    // Bugünkü siparişler yeni maliyetle hesaplansın; geçmiş siparişler eski geçmişte kalır.
+                    cost_history_record($db, $uid, $mk, $barcode, $cost, $from);
+                    $q = $db->prepare("SELECT DISTINCT o.order_number FROM orders o JOIN order_lines l ON l.order_id = o.id
+                        WHERE o.user_id = ? AND o.marketplace = ? AND o.order_date >= ? AND o.order_date < ? AND l.barcode = ?");
+                    $q->execute([$uid, $mk, $from, $to, $barcode]);
+                    $nums = $q->fetchAll(PDO::FETCH_COLUMN);
+                    if ($nums) orders_recalculate($db, $uid, $mk, settings_get($db, $uid), $nums);
+                    flash_set('ok', 'Maliyet güncellendi: ' . $barcode . ' · ' . calc_format($cost) . ' ₺');
+                } else {
+                    flash_set('bad', 'Ürün bulunamadı: ' . $barcode);
+                }
+            }
+            header('Location: /panel/canli-performans');
+            exit;
+        }
+
+        if ($action === 'sync') {
+            $creds = integration_credentials($db, $uid, $mk);
+            $st = $db->prepare('SELECT id FROM integrations WHERE user_id = ? AND marketplace = ? ORDER BY id LIMIT 1');
+            $st->execute([$uid, $mk]);
+            $iid = (int)$st->fetchColumn();
+            if ($creds === null || $iid <= 0) {
+                flash_set('bad', 'Trendyol entegrasyonu bulunamadı.');
+            } else {
+                $res = sync_trendyol($db, $uid, $creds, $iid, null, ['products' => false, 'windows' => 1, 'invoices' => false]);
+                flash_set(!empty($res['ok']) ? 'ok' : 'bad', !empty($res['ok'])
+                    ? 'Veriler güncellendi · ' . (int)($res['orders'] ?? 0) . ' sipariş işlendi.'
+                    : 'Senkron başarısız: ' . (string)($res['error'] ?? 'bilinmeyen hata'));
+            }
+            header('Location: /panel/canli-performans');
+            exit;
+        }
+    }
+
     if (isset($_GET['export'])) {
         $st = $db->prepare("SELECT order_number, package_id, order_date, status, sale, cost, extra_expense, commission, cargo,
                                    service_fee, net_kdv, stopaj, profit, margin, cost_missing
@@ -209,7 +267,12 @@ function app_live_page(PDO $db): void {
     $email = app_user_email($db, $uid);
     app_layout_start('Canlı Performans', '/panel/canli-performans', ['email' => $email]);
     app_page_head('Canlı Performans', 'Bugün · ' . view_date($from, false),
-        '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url('/panel/canli-performans', ['export' => 1])) . '">Rapor İndir</a>');
+        '<form method="post" action="/panel/canli-performans" style="display:inline">'
+        . csrf_field()
+        . '<input type="hidden" name="action" value="sync">'
+        . '<button class="btn btn-ghost btn-sm" type="submit">Verileri Güncelle</button></form> '
+        . '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url('/panel/canli-performans', ['export' => 1])) . '">Rapor İndir</a>');
+    flash_render();
     ?>
 
     <div class="kpi-grid">
@@ -291,7 +354,15 @@ function app_live_page(PDO $db): void {
                   <div class="mprod-title"><?= view_e($r['name'] !== '' ? $r['name'] : $r['barcode']) ?></div>
                   <div class="mprod-meta mono"><?= view_e($r['barcode']) ?></div>
                 </td>
-                <td class="num"><?= view_money($unitCost) ?></td>
+                <td class="num">
+                  <form method="post" action="/panel/canli-performans" style="display:flex;gap:4px;justify-content:flex-end">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="cost">
+                    <input type="hidden" name="barcode" value="<?= view_e((string)$r['barcode']) ?>">
+                    <input class="input input-sm" name="cost" value="<?= calc_format((float)$unitCost) ?>" inputmode="decimal" style="width:86px">
+                    <button class="btn btn-ghost btn-sm" type="submit">Kaydet</button>
+                  </form>
+                </td>
                 <td class="num"><strong><?= view_money($r['profit']) ?></strong></td>
                 <td class="num"><?= $r['sale'] > 0 ? view_pct($r['profit'] / $r['sale'] * 100) : '—' ?></td>
                 <td class="num muted">—</td>
