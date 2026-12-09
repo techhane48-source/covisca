@@ -9,6 +9,7 @@ Pazaryeri (Trendyol) net kâr analizi — PHP 8.4 + SQLite. Melontik ile **bireb
 - İade motoru (Trendyol claims), kargo faturası mutabakatı
 - Raporlar: sipariş, ürün, kategori, iade zarar, reklam, kampanya kârlılığı
 - Promosyon: ürün komisyon tarifesi, Plus, avantajlı ürün etiketi, flash ürünler, indirimler, kampanyalar
+- Kendi kampanyanı oluştur: Trendyol çoklu kampanya Excel’i yükle → maksimum fiyat kârlılığı → eşikle seç → aynı formatta Excel indir
 - Ürün ayarları (maliyet / KDV / desi / ekstra gider / teslimat tipi), kâr marjı listesi, uyarılar, hakediş & desi kontrolü
 - Kâr Marjı Listesi'nden onaylı TSF güncelleme (önce rapor indirme, max 1.000 ürün, stok korunur)
 - Promosyon ekranlarında (komisyon/plus/etiket/flash/indirim) kâr eşiğine göre toplu seçim
