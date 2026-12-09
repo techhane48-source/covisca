@@ -109,27 +109,27 @@ function star_import(PDO $db, int $userId, array $parsed, string $fileName = '')
 function star_export_rows(PDO $db, int $userId): array {
     $header = [
         'ÜRÜN İSMİ', 'BARKOD', 'BEDEN', 'MODEL KODU', 'KATEGORİ', 'MARKA', 'STOK', 'KOMİSYON TARİFESİ',
-        '1 Yıldız Üst Fiyat', '1 Yıldız Alt Fiyat', '2 Yıldız Üst Fiyat', '2 Yıldız Alt Fiyat', '3 Yıldız Üst Fiyat',
+        '1 YILDIZ ÜST FİYAT', '1 YILDIZ ALT FİYAT', '2 YILDIZ ÜST FİYAT', '2 YILDIZ ALT FİYAT', '3 YILDIZ ÜST FİYAT',
         'MÜŞTERİNİN GÖRDÜĞÜ FİYAT', 'TRENDYOL SATIŞ FİYATI', 'Müşterinin Gördüğü Güncel Fiyat',
         'Plus Müşterinin Gördüğü Fiyat', 'Güncel Uygulanan Promosyonlar', 'YENİ TSF (FİYAT GÜNCELLE)',
         'Tarife Sonuna Kadar Uygula', 'EXTERNAL ID', 'TARİFE GRUBU',
     ];
+    // Melontik fiyat hücreleri METİN ve Türkçe ondalıkla yazılıyor (633,99 · 596,90). Birebir kopyalıyoruz.
+    $tr = static fn($v): string => $v === null || $v === '' ? '' : number_format((float)$v, 2, ',', '.');
+    $en = static fn($v): string => $v === null || $v === '' ? '' : number_format((float)$v, 2, '.', '');
+
     $st = $db->prepare('SELECT * FROM promo_star WHERE user_id = ? ORDER BY COALESCE(row_no, 1000000), id');
     $st->execute([$userId]);
     $rows = [$header];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $rows[] = [
             (string)$r['title'], (string)$r['barcode'], (string)$r['size'], (string)$r['model_code'], (string)$r['category'],
-            (string)$r['brand'], $r['stock'] !== null ? (float)$r['stock'] : null, (string)$r['commission_tariff'],
-            $r['s1_high'] !== null ? (float)$r['s1_high'] : null, $r['s1_low'] !== null ? (float)$r['s1_low'] : null,
-            $r['s2_high'] !== null ? (float)$r['s2_high'] : null, $r['s2_low'] !== null ? (float)$r['s2_low'] : null,
-            $r['s3_high'] !== null ? (float)$r['s3_high'] : null,
-            $r['customer_price'] !== null ? (float)$r['customer_price'] : null,
-            $r['trendyol_price'] !== null ? (float)$r['trendyol_price'] : null,
-            $r['shown_price'] !== null ? (float)$r['shown_price'] : null,
-            $r['plus_price'] !== null ? (float)$r['plus_price'] : null,
+            (string)$r['brand'], $r['stock'] !== null ? (string)(float)$r['stock'] . '.0' : null, (string)$r['commission_tariff'],
+            $tr($r['s1_high']), $tr($r['s1_low']), $tr($r['s2_high']), $tr($r['s2_low']), $tr($r['s3_high']),
+            $tr($r['customer_price']), $tr($r['trendyol_price']),
+            $en($r['shown_price']), $en($r['plus_price']),
             (string)$r['promotions'],
-            $r['selected_price'] !== null ? (float)$r['selected_price'] : ($r['new_price'] !== null ? (float)$r['new_price'] : null),
+            $r['selected_price'] !== null ? (float)$r['selected_price'] : ($r['new_price'] !== null ? (float)$r['new_price'] : ''),
             (string)$r['apply_until'], (string)$r['external_id'], (string)$r['tariff_group'],
         ];
     }

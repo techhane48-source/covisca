@@ -136,10 +136,15 @@ function plus_export_rows(PDO $db, int $userId): array {
             $r['shown_price'] !== null ? (float)$r['shown_price'] : null,
             $r['plus_shown_price'] !== null ? (float)$r['plus_shown_price'] : null,
             (string)$r['promotions'],
-            $r['selected_price'] !== null ? (float)$r['selected_price'] : (string)($r['plus_selection'] ?? ''),
-            (string)($r['tariff_selection'] ?? ''),
-            $r['calculated_commission'] !== null ? (float)$r['calculated_commission'] : null,
-            (string)$r['cancelled'], (string)$r['external_id'], (string)$r['tariff_group'],
+            // "Plus Fiyat Seçimi": yalnız kullanıcı seçim yaptıysa dolu (melontik birebir; kaynak değer taşınmaz)
+            $r['selected_price'] !== null ? (float)$r['selected_price'] : '',
+            // "Tarife Seçimi": kaynaktan gelen 0/0.0 anlamsız değeri taşınmaz
+            (in_array(trim((string)($r['tariff_selection'] ?? '')), ['', '0', '0.0'], true) ? '' : (string)$r['tariff_selection']),
+            // "Hesaplanan Komisyon": seçim yoksa melontik "-" yazar
+            ($r['calculated_commission'] !== null && (float)$r['calculated_commission'] != 0.0)
+                ? (float)$r['calculated_commission'] : '-',
+            (in_array(trim((string)$r['cancelled']), ['', '0', '0.0'], true) ? '' : (string)$r['cancelled']),
+            (string)$r['external_id'], (string)$r['tariff_group'],
         ];
     }
     return $rows;
