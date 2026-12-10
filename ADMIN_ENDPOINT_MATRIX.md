@@ -53,6 +53,8 @@
 | `/admin/crm` | GET | `crm.view` | — | — | — | Segmentler |
 | `/admin/destek` | GET | `support.view` | — | — | — | Talep listesi |
 | `/admin/destek` | POST | `support.manage` | ✅ | — | `support.*` | Destek yanıtı finansal değil; reauth zorunlu değil |
+| `/admin/kurucu` | GET | `system.view` | — | — | `founder.*`, `flag`, `feedback`, `manual_demo` | Aşama 5 kurucu merkezi |
+| `/admin/kurucu` | POST | `system.manage` | ✅ | ✅ reauth | aynı | Feature flag/beta/geri bildirim/manuel demo/duyuru e-postası |
 | `/admin/personel` | GET | `staff.manage` | — | — | — | Yönetici listesi |
 | `/admin/personel` | POST | `staff.manage` | ✅ | ✅ | `staff.*`, `admin.created`, `admin.twofa_reset` | Rol/pasif/parola/2FA |
 | `/admin/site` | GET | `site.manage` | — | — | — | Duyuru/yardım/hukuki |

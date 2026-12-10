@@ -234,7 +234,7 @@ Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 
 - `admin.test.php`: 166 kontrol ✅
 - `admin_security.test.php`: 79 kontrol ✅
-- Tam suite: 34 dosya / 1.547 kontrol / 0 hata ✅
+- Tam suite: 35 dosya / 1.602 kontrol / 0 hata ✅
 - `PHASE 1` için canlı veri/ödeme değiştirilmedi.
 
 ### Aşama 1 kalan / harici bağımlılıklar
@@ -263,7 +263,7 @@ Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 
 ### Kanıt
 - `payment.test.php`: **141 kontrol** ✅ (mock motor, izole DB; gerçek sağlayıcı testi değildir)
-- Tam suite: **34 dosya / 1.547 kontrol / 0 hata** ✅
+- Tam suite: **35 dosya / 1.602 kontrol / 0 hata** ✅
 - `payment_sandbox.php check` (izole geçici veri dizini): `ready_for_real_sandbox=false` —
   IYZICO anahtarları ve plan `provider_plan_ref` değerleri eksik; `PAYMENT_PROVIDER=mock`.
 
@@ -295,7 +295,7 @@ sağlanana kadar **harici bağımlılık bekliyor**. Lansman onayı hâlâ veril
 
 ### Kanıt
 - `experience.test.php`: **71 kontrol** ✅
-- Tam suite: **34 dosya / 1.547 kontrol / 0 hata** ✅
+- Tam suite: **35 dosya / 1.602 kontrol / 0 hata** ✅
 - HTTP smoke: public sayfalar 200, bilinmeyen hukuki tür 404, panel 302.
 
 ### Lansman engelleri (değişmedi)
@@ -317,7 +317,7 @@ sağlanana kadar **harici bağımlılık bekliyor**. Lansman onayı hâlâ veril
 
 ### Kanıt
 - `resilience.test.php`: **49 kontrol** ✅ (gerçek Trendyol API'sine istek ATILMADI)
-- Tam suite: **34 dosya / 1.547 kontrol / 0 hata** ✅
+- Tam suite: **35 dosya / 1.602 kontrol / 0 hata** ✅
 - CLI tatbikatları izole temp dizinde doğrulandı; canlı DB değiştirilmedi.
 
 ### Harici bağımlılıklar (başarılı sayılmadı)
@@ -327,3 +327,27 @@ sağlanana kadar **harici bağımlılık bekliyor**. Lansman onayı hâlâ veril
 | Uzak yedek hedefi kurulumu + ilk itiş | ⏳ üretim |
 | Hostinger cron/paket limitleri | ⏳ üretim — kapasite garantisi verilmez |
 | RPO/RTO üretim ölçümü | ⏳ üretim boyutuyla tatbikat |
+
+---
+
+## 13. Aşama 5 güncellemesi (10 Aralık 2026)
+
+### Tamamlananlar (başarılı)
+- Feature flags: sistem + plan + müşteri + beta kitle; `/admin/kurucu` yönetimi;
+  `/panel/canli-performans` ve `/panel/buybox` flag kapısıyla sorunsuz devre dışı bırakılabilir.
+- Kurucu dashboard: bugün gelir/yeni üye/yeni abonelik/kayıp KPI'ları + aksiyon merkezi
+  (başarısız ödemeler, yaklaşan yenilemeler, deneme bitenler, bağlantı sorunları).
+- Davranış ölçümü yalnız mevcut gerçek kayıtlardan (veri minimizasyonu; sahte metrik yok).
+- Geri bildirim merkezi (müşteri formu + admin işleme), duyurular müşteri panelinde.
+- Manuel demo aboneliği (deneme ömrü kilidi kurucu geçişi + audit); özel fiyat mevcut özellik.
+- Duyuru e-postası yalnız pazarlama izni verenlere; SMTP yoksa hata döner (başarılı sayılmaz).
+
+### Kanıt
+- `founder.test.php`: **53 kontrol** ✅
+- Tam suite: **35 dosya / 1.602 kontrol / 0 hata** ✅
+
+### Harici bağımlılıklar
+| Madde | Durum |
+|---|---|
+| Gerçek SMTP duyuru teslimi | ⏳ |
+| Manuel demo'nun sağlayıcı tarafı etkisi | ⏳ iyzico anahtarı (bilinçli: sağlayıcı aboneliği oluşturmaz) |

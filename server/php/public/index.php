@@ -310,6 +310,18 @@ if ($route === '/panel' || str_starts_with($route, '/panel/')) {
         app_report_ads_page($db);
         exit;
     }
+    if ($route === '/panel/canli-performans' || $route === '/panel/buybox') {
+        // Sorunlu özelliği tamamen kapatmadan devre dışı bırakma: feature flag kapısı.
+        require_once __DIR__ . '/../../lib/founder.php';
+        founder_migrate($db);
+        $flagKey = $route === '/panel/buybox' ? 'feature.buybox' : 'feature.live_performance';
+        if (!feature_enabled($db, $flagKey, $uid, sub_entitlements($db, $uid)['plan'] ?? null)) {
+            app_placeholder_page('Geçici olarak kapalı', $route,
+                'Bu araç bakım nedeniyle kısa süre devre dışı. Diğer araçlar çalışmaya devam ediyor.',
+                [], app_user_email($db, $uid));
+            exit;
+        }
+    }
     if ($route === '/panel/canli-performans') {
         app_live_page($db);
         exit;

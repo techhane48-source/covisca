@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/reports.php';
+require_once __DIR__ . '/../../lib/experience.php';
 
 function app_dashboard_page(PDO $db): void {
     $uid = app_require_user();
@@ -410,6 +411,24 @@ function app_dashboard_page(PDO $db): void {
       }
     </style>
     <?php
+
+        /* Duyurular / changelog (admin Site yönetimi → Duyuru yayınla) */
+    try {
+        $announcements = announcements_for($db, $uid);
+    } catch (Throwable $e) {
+        $announcements = [];
+    }
+    if ($announcements): ?>
+    <div class="card">
+      <h3>Duyurular</h3>
+      <?php foreach ($announcements as $an): ?>
+        <div style="border-left:3px solid #39bdf8;padding:6px 10px;margin-bottom:8px">
+          <strong><?= view_e((string)$an['title']) ?></strong>
+          <div class="small" style="white-space:pre-wrap"><?= view_e((string)$an['body']) ?></div>
+        </div>
+      <?php endforeach; ?>
+    </div>
+    <?php endif;
 
     app_layout_end();
 }

@@ -64,6 +64,7 @@ function admin_route(PDO $db, string $route, string $method): void {
         '/admin/eposta' => ['admin_email_page', 'email.view'],
         '/admin/entegrasyon' => ['admin_integrations_page', 'integrations.view'],
         '/admin/sistem' => ['admin_system_page', 'system.view'],
+        '/admin/kurucu' => ['admin_founder_page', 'system.view'],
         '/admin/crm' => ['admin_crm_page', 'crm.view'],
         '/admin/destek' => ['admin_support_page', 'support.view'],
         '/admin/personel' => ['admin_staff_page', 'staff.manage'],

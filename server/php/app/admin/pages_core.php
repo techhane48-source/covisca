@@ -15,6 +15,10 @@ require_once __DIR__ . '/../../lib/payment_admin.php';
 function admin_dashboard_page(PDO $db): void {
     $admin = admin_require($db, 'dashboard.view');
     $m = admin_metrics($db);
+    require_once __DIR__ . '/../../lib/founder.php';
+    founder_migrate($db);
+    $todayF = founder_today_metrics($db);
+    $acF = founder_action_center($db);
     $growth = admin_growth($db, 'day', 14);
     $month = admin_growth($db, 'month', 6);
 
@@ -35,6 +39,10 @@ function admin_dashboard_page(PDO $db): void {
           ['ARPU', admin_money($m['arpu']), 'ücretli başına'],
           ['LTV', admin_money($m['ltv']), 'ARPU / churn'],
           ['CAC', admin_money($m['cac']), $m['cac'] === null ? 'pazarlama gideri yok' : 'son 30 gün'],
+          ['Bugün gelir', admin_money($todayF['revenue']), 'ödenmiş'],
+          ['Bugün yeni üye', number_format($todayF['new_members'], 0, ',', '.'), 'kayıt'],
+          ['Bugün yeni abonelik', number_format($todayF['new_subscriptions'], 0, ',', '.'), 'ilk ödeme'],
+          ['Bugün kayıp', number_format($todayF['lost'], 0, ',', '.'), 'expired/canceled'],
       ];
       foreach ($cards as [$l, $v, $f]): ?>
         <div class="kpi"><div class="l"><?= admin_e($l) ?></div><div class="v"><?= admin_e($v) ?></div><div class="f"><?= admin_e($f) ?></div></div>
@@ -85,6 +93,9 @@ function admin_dashboard_page(PDO $db): void {
         <tr><td>Başarısız e-posta</td><td class="num"><?= $failedMail ?></td><td><a href="/admin/eposta?tab=outbox">listele</a></td></tr>
         <tr><td>Eşleşmemiş ödeme olayı</td><td class="num"><?= $unmatched ?></td><td><a href="/admin/finans?tab=olaylar">listele</a></td></tr>
         <tr><td>Senkron hatası olan mağaza</td><td class="num"><?= $syncErr ?></td><td><a href="/admin/entegrasyon">listele</a></td></tr>
+        <tr><td>Yaklaşan yenileme (7 gün)</td><td class="num"><?= count($acF['upcoming_renewals']) ?></td><td><a href="/admin/kurucu">aksiyon merkezi</a></td></tr>
+        <tr><td>Deneme biten (≤48 saat)</td><td class="num"><?= count($acF['trials_ending']) ?></td><td><a href="/admin/kurucu">aksiyon merkezi</a></td></tr>
+        <tr><td>Başarısız ödeme (7 gün)</td><td class="num"><?= count($acF['failed_payments']) ?></td><td><a href="/admin/finans">listele</a></td></tr>
       </table>
     </div>
     <?php
@@ -630,5 +641,178 @@ function admin_crm_page(PDO $db): void {
         echo '</tr>';
     }
     echo '</tbody></table></div>';
+    admin_layout_end();
+}
+
+/* ---------------- Kurucu merkezi (Aşama 5) ---------------- */
+
+function admin_founder_page(PDO $db): void {
+    require_once __DIR__ . '/../../lib/founder.php';
+    founder_migrate($db);
+    $admin = admin_require($db, 'system.view');
+    $msg = '';
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        if (!admin_can($db, $admin, 'system.manage')) { http_response_code(403); exit; }
+        if (!admin_csrf_valid($_POST['_csrf'] ?? null)) { $msg = 'CSRF hatası.'; }
+        else {
+            admin_reauth_require($db);
+            $action = (string)($_POST['action'] ?? '');
+            if ($action === 'flag') {
+                $key = (string)($_POST['key'] ?? '');
+                if ($key === '') { $msg = 'Anahtar zorunlu.'; }
+                else {
+                    if ((string)($_POST['op'] ?? 'set') === 'delete') {
+                        feature_flag_delete($db, $key);
+                        admin_audit($db, 'founder.flag_delete', 'flag', 0, [], ['key' => $key]);
+                        $msg = 'Flag silindi.';
+                    } else {
+                        $audience = (string)($_POST['audience'] ?? '');
+                        feature_flag_set($db, $key, !empty($_POST['enabled']), $audience, (string)($_POST['note'] ?? ''));
+                        admin_audit($db, 'founder.flag_set', 'flag', 0, [], ['key' => $key, 'enabled' => !empty($_POST['enabled']), 'audience' => $audience]);
+                        $msg = 'Flag kaydedildi: ' . admin_e($key);
+                    }
+                }
+            } elseif ($action === 'customer_flag') {
+                $ok = customer_flag_set($db, (int)$_POST['user_id'], (string)$_POST['key'], (string)($_POST['mode'] ?? 'deny'));
+                admin_audit($db, 'founder.customer_flag', 'user', (int)$_POST['user_id'], [], ['key' => (string)$_POST['key'], 'mode' => (string)($_POST['mode'] ?? 'deny')]);
+                $msg = $ok ? 'Müşteri bayrağı kaydedildi.' : 'Geçersiz mod.';
+            } elseif ($action === 'beta') {
+                beta_member_set($db, (int)$_POST['user_id'], (string)($_POST['op'] ?? 'add') === 'add');
+                admin_audit($db, 'founder.beta_member', 'user', (int)$_POST['user_id'], [], ['op' => (string)($_POST['op'] ?? 'add')]);
+                $msg = 'Beta üyelik güncellendi.';
+            } elseif ($action === 'feedback_handle') {
+                $r = feedback_handle($db, (int)$_POST['id'], (int)$admin['id'], (string)($_POST['op'] ?? 'handle') === 'handle');
+                admin_audit($db, 'founder.feedback_handle', 'feedback', (int)$_POST['id'], [], ['op' => (string)($_POST['op'] ?? 'handle')]);
+                $msg = !empty($r['ok']) ? 'Geri bildirim güncellendi.' : (string)$r['error'];
+            } elseif ($action === 'manual_demo') {
+                $r = admin_manual_trial($db, (int)$_POST['user_id'], (int)$_POST['integration_id'], (int)$_POST['days'], (string)$admin['email']);
+                admin_audit($db, 'founder.manual_demo', 'subscription', (int)($r['subscription_id'] ?? 0), [],
+                    ['user_id' => (int)$_POST['user_id'], 'integration_id' => (int)$_POST['integration_id'], 'days' => (int)$_POST['days'], 'ok' => !empty($r['ok'])]);
+                $msg = !empty($r['ok']) ? 'Manuel demo oluşturuldu (bitiş: ' . admin_e((string)$r['trial_ends_at']) . ' UTC).' : (string)($r['error'] ?? '');
+            } elseif ($action === 'announce_email') {
+                $r = announcement_email_send($db, (int)$_POST['id'], (string)$admin['email']);
+                admin_audit($db, 'founder.announce_email', 'announcement', (int)$_POST['id'], [], [
+                    'ok' => !empty($r['ok']), 'sent' => (int)($r['sent'] ?? 0), 'failed' => (int)($r['failed'] ?? 0)]);
+                $msg = !empty($r['ok']) ? 'Duyuru e-postası: gönderilen ' . (int)($r['sent'] ?? 0) . ', hatalı ' . (int)($r['failed'] ?? 0) . ' (hedef: pazarlama izni verenler).'
+                    : (string)($r['error'] ?? 'Gönderilemedi.');
+            }
+        }
+    }
+
+    $flags = feature_flags_list($db);
+    $feedback = feedback_list($db, 50);
+    $betas = $db->query('SELECT b.*, u.email FROM beta_members b JOIN users u ON u.id = b.user_id ORDER BY b.user_id LIMIT 50')->fetchAll(PDO::FETCH_ASSOC);
+    $anns = $db->query('SELECT * FROM announcements ORDER BY id DESC LIMIT 20')->fetchAll(PDO::FETCH_ASSOC);
+    $today = founder_today_metrics($db);
+    $behavior = founder_behavior_summary($db);
+    $actions = founder_action_center($db);
+
+    admin_layout_start($db, $admin, 'Kurucu merkezi', '/admin/kurucu');
+    if ($msg !== '') echo '<div class="alert ok">' . $msg . '</div>';
+    ?>
+    <div class="grid g4">
+      <div class="kpi"><div class="l">Bugün gelir</div><div class="v"><?= admin_money($today['revenue']) ?></div><div class="f">ödenmiş</div></div>
+      <div class="kpi"><div class="l">Bugün yeni üye</div><div class="v"><?= (int)$today['new_members'] ?></div><div class="f">kayıt</div></div>
+      <div class="kpi"><div class="l">Bugün yeni abonelik</div><div class="v"><?= (int)$today['new_subscriptions'] ?></div><div class="f">ilk ödeme</div></div>
+      <div class="kpi"><div class="l">Bugün kayıp</div><div class="v"><?= (int)$today['lost'] ?></div><div class="f">expired/canceled</div></div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h2>Aksiyon merkezi</h2>
+      <table>
+        <tr><td>Başarısız ödeme (7 gün)</td><td class="num"><?= count($actions['failed_payments']) ?></td><td><a href="/admin/finans">finans</a></td></tr>
+        <tr><td>Yaklaşan yenileme (7 gün)</td><td class="num"><?= count($actions['upcoming_renewals']) ?></td><td><a href="/admin/musteriler?durum=active">müşteriler</a></td></tr>
+        <tr><td>Deneme biten (≤48 saat)</td><td class="num"><?= count($actions['trials_ending']) ?></td><td><a href="/admin/musteriler?durum=trialing">müşteriler</a></td></tr>
+        <tr><td>Bağlantı sorunu olan mağaza</td><td class="num"><?= count($actions['connection_issues']) ?></td><td><a href="/admin/entegrasyon">entegrasyon</a></td></tr>
+      </table>
+      <?php if ($actions['failed_payments']): ?>
+        <p class="small" style="margin-top:8px">Son başarısız ödemeler:
+          <?php foreach (array_slice($actions['failed_payments'], 0, 5) as $f): ?>
+            <a href="/admin/musteri?id=<?= (int)$f['user_id'] ?>">#<?= (int)$f['id'] ?> <?= admin_e((string)$f['email']) ?></a>
+          <?php endforeach; ?>
+        </p>
+      <?php endif; ?>
+    </div>
+
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card">
+        <h2>Feature flags</h2>
+        <form method="post" action="/admin/kurucu" class="row">
+          <?= admin_csrf_field() ?><input type="hidden" name="action" value="flag">
+          <div><label>Anahtar (ör. feature.buybox)</label><input name="key" required></div>
+          <div><label>Kitle</label><select name="audience"><option value="">herkes</option><option value="beta">yalnız beta</option></select></div>
+          <div><label>Not</label><input name="note"></div>
+          <label style="font-weight:400"><input type="checkbox" name="enabled" value="1" style="width:auto" checked> açık</label>
+          <div><button class="btn sm" type="submit">Kaydet</button></div>
+        </form>
+        <table style="margin-top:10px"><thead><tr><th>Anahtar</th><th>Durum</th><th>Kitle</th><th>Not</th><th></th></tr></thead><tbody>
+        <?php foreach ($flags as $f): ?>
+          <tr><td class="small"><?= admin_e((string)$f['key']) ?></td>
+              <td><?= (int)$f['enabled'] === 1 ? '<span class="adm-badge ok">açık</span>' : '<span class="adm-badge muted">kapalı</span>' ?></td>
+              <td class="small"><?= admin_e((string)$f['audience'] ?: 'herkes') ?></td>
+              <td class="small muted"><?= admin_e((string)$f['note']) ?></td>
+              <td><form method="post" action="/admin/kurucu"><?= admin_csrf_field() ?><input type="hidden" name="action" value="flag"><input type="hidden" name="op" value="delete"><input type="hidden" name="key" value="<?= admin_e((string)$f['key']) ?>"><button class="btn ghost sm" type="submit">sil</button></form></td></tr>
+        <?php endforeach; ?>
+        </tbody></table>
+        <p class="hint">Müşteri bazlı bayrak: kullanıcı + anahtar + allow/deny (aşağıda). Plan bazlı kontrol: /admin/paketler.</p>
+      </div>
+
+      <div class="card">
+        <h2>Beta kullanıcılar</h2>
+        <form method="post" action="/admin/kurucu" class="row">
+          <?= admin_csrf_field() ?><input type="hidden" name="action" value="beta">
+          <div><label>Kullanıcı ID</label><input name="user_id" inputmode="numeric" required></div>
+          <div><label>İşlem</label><select name="op"><option value="add">Ekle</option><option value="remove">Çıkar</option></select></div>
+          <div><button class="btn sm" type="submit">Uygula</button></div>
+        </form>
+        <table style="margin-top:10px"><thead><tr><th>ID</th><th>E-posta</th></tr></thead><tbody>
+        <?php foreach ($betas as $b): ?><tr><td class="small"><?= (int)$b['user_id'] ?></td><td class="small"><?= admin_e((string)$b['email']) ?></td></tr><?php endforeach; ?>
+        </tbody></table>
+      </div>
+    </div>
+
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card">
+        <h2>Geri bildirim merkezi</h2>
+        <?php if (!$feedback): ?><p class="small muted">Kayıt yok.</p><?php endif; ?>
+        <table><thead><tr><th>#</th><th>Kullanıcı</th><th>Mesaj</th><th>Durum</th><th></th></tr></thead><tbody>
+        <?php foreach ($feedback as $fb): ?>
+          <tr><td class="small"><?= (int)$fb['id'] ?></td><td class="small"><?= admin_e((string)$fb['email']) ?></td>
+              <td class="small"><?= admin_e(mb_substr((string)$fb['message'], 0, 120)) ?></td>
+              <td><?= $fb['handled_at'] ? '<span class="adm-badge ok">işlendi</span>' : '<span class="adm-badge muted">açık</span>' ?></td>
+              <td><form method="post" action="/admin/kurucu"><?= admin_csrf_field() ?><input type="hidden" name="action" value="feedback_handle"><input type="hidden" name="id" value="<?= (int)$fb['id'] ?>"><input type="hidden" name="op" value="<?= $fb['handled_at'] ? 'reopen' : 'handle' ?>"><button class="btn ghost sm" type="submit"><?= $fb['handled_at'] ? 'yeniden aç' : 'işaretle' ?></button></form></td></tr>
+        <?php endforeach; ?>
+        </tbody></table>
+      </div>
+
+      <div class="card">
+        <h2>Manuel demo / duyuru e-postası</h2>
+        <form method="post" action="/admin/kurucu" class="row">
+          <?= admin_csrf_field() ?><input type="hidden" name="action" value="manual_demo">
+          <div><label>Kullanıcı ID</label><input name="user_id" inputmode="numeric" required></div>
+          <div><label>Mağaza ID</label><input name="integration_id" inputmode="numeric" required></div>
+          <div><label>Gün</label><input name="days" inputmode="numeric" value="14" required></div>
+          <div><button class="btn sm" type="submit">Demo oluştur</button></div>
+        </form>
+        <form method="post" action="/admin/kurucu" style="margin-top:10px" class="row">
+          <?= admin_csrf_field() ?><input type="hidden" name="action" value="announce_email">
+          <div><label>Duyuru</label><select name="id"><?php foreach ($anns as $a): if ((int)$a['is_published'] !== 1) continue; ?><option value="<?= (int)$a['id'] ?>"><?= admin_e((string)$a['title']) ?><?= $a['emailed_at'] ? ' (gönderildi)' : '' ?></option><?php endforeach; ?></select></div>
+          <div><button class="btn sm" type="submit">İzinli kullanıcılara gönder</button></div>
+        </form>
+        <p class="hint">E-posta yalnızca pazarlama izni vermiş ve doğrulanmış kullanıcılara gider; SMTP yoksa hata döner (başarılı sayılmaz).</p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h2>Müşteri davranışı (yalnız ölçülebilir)</h2>
+      <p class="hint"><?= admin_e((string)$behavior['note']) ?></p>
+      <p class="small">Bugün giriş yapan: <strong><?= (int)$behavior['logins_today'] ?></strong></p>
+      <table><thead><tr><th>Müşteri</th><th class="num">Sipariş</th></tr></thead><tbody>
+      <?php foreach ($behavior['top_customers_by_orders'] as $tc): ?>
+        <tr><td class="small"><a href="/admin/musteri?id=<?= (int)$tc['id'] ?>"><?= admin_e((string)$tc['email']) ?></a></td><td class="num"><?= (int)$tc['orders'] ?></td></tr>
+      <?php endforeach; ?>
+      </tbody></table>
+    </div>
+    <?php
     admin_layout_end();
 }

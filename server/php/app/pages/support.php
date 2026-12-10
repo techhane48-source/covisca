@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/experience.php';
+require_once __DIR__ . '/../../lib/founder.php';
 
 /** /panel/destek */
 function app_support_page(PDO $db): void {
@@ -39,6 +40,14 @@ function app_support_page(PDO $db): void {
                 }
                 $error = (string)($r['error'] ?? 'Yanıt gönderilemedi.');
                 $selected = (int)($_POST['ticket_id'] ?? 0);
+            } elseif ($action === 'feedback') {
+                $r = feedback_add($db, $uid, (string)($_POST['message'] ?? ''), 'panel');
+                if (!empty($r['ok'])) {
+                    flash_set('ok', 'Geri bildiriminiz kaydedildi. Teşekkürler!');
+                    header('Location: /panel/destek');
+                    exit;
+                }
+                $error = (string)($r['error'] ?? 'Geri bildirim kaydedilemedi.');
             }
         }
     }
@@ -79,6 +88,16 @@ function app_support_page(PDO $db): void {
         <?php endforeach; ?>
       </tbody></table>
       <?php endif; ?>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h3>Ürün geri bildirimi</h3>
+      <form method="post" action="/panel/destek">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="feedback">
+        <div class="field"><label>Fikriniz / öneriniz</label><textarea class="input" name="message" rows="3" maxlength="2000" required></textarea></div>
+        <button class="btn ghost" type="submit">Geri bildirim gönder</button>
+      </form>
     </div>
 
     <?php if ($selected > 0):
