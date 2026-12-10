@@ -300,9 +300,30 @@ function mail_send_direct(PDO $db, int $userId, string $templateId, string $to, 
     return ['ok' => !empty($res['ok']), 'error' => $res['error'] ?? null];
 }
 
+/**
+ * Otomatik tetikleyici açık mı? (Admin e-posta merkezinden yönetilir.)
+ * Güvenlik e-postaları (01 doğrulama, 03 sıfırlama, 04 yeni cihaz) kapatılamaz.
+ */
+function mail_trigger_enabled(PDO $db, string $templateId): bool {
+    if (in_array($templateId, ['01-dogrulama', '03-sifre-sifirlama', '04-yeni-giris'], true)) return true;
+    static $cache = [];
+    if (array_key_exists($templateId, $cache)) return $cache[$templateId];
+    $key = 'mail_trigger_' . $templateId;
+    try {
+        $st = $db->prepare('SELECT value FROM system_settings WHERE key = ? LIMIT 1');
+        $st->execute([$key]);
+        $v = $st->fetchColumn();
+        $cache[$templateId] = $v === false ? true : (string)$v === '1';
+    } catch (Throwable $e) {
+        $cache[$templateId] = true;
+    }
+    return $cache[$templateId];
+}
+
 /** Kuyruğa (outbox) e-posta ekler. Aynı dedupe anahtarı ikinci kez eklenmez. */
 function mail_enqueue(PDO $db, int $userId, string $templateId, string $to, array $vars,
                       ?string $dedupeKey = null, int $delaySeconds = 0): ?int {
+    if (!mail_trigger_enabled($db, $templateId)) return null;
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) return null;
     if (!isset(mail_manifest()[$templateId])) return null;
 

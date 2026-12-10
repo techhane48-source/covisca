@@ -276,6 +276,26 @@ Aynı kullanıcının 2 mağazasından birinde abonelik varken diğeri **yetkisi
 
 ---
 
+### P1-11 — Super Admin paneli (YÜKSEK → kapatıldı)
+
+**Dosyalar:** `lib/admin.php`, `app/admin/*`, `public/index.php`
+
+| Kontrol | Uygulama | Test |
+|---|---|---|
+| Müşteriden tam ayrı kimlik | ayrı çerez `covisca_admin`, ayrı `admin_users` | HTTP + servis |
+| Zorunlu 2FA | TOTP (RFC 6238), kurulum olmadan panel kapalı | vektör + akış |
+| RBAC | `admin_role_permissions` DB'de, her modülde `admin_require` | 4 rol × modül |
+| Kritik işlem | reauth (10 dk) → iade/fiyat/uzatma/silme/bakım/senkron | HTTP 302 → reauth |
+| Denetim | `admin_audit` (yönetici, işlem, varlık, IP) | 103 testte >= 10 kayıt |
+| Maskeleme | satıcı ID/anahtar gizli | sayfa testi |
+| Bakım modu | müşteri 503, admin 200 | HTTP |
+| Brute-force | ayrı `admin_login` sayacı | servis |
+| Kart verisi | admin tablosunda yok | şema |
+
+**Açık:** impersonation (süreli/gerekçeli), oturum boşta zaman aşımı, audit hash zinciri.
+
+---
+
 ## 3. Yapılan pozitif kontroller
 
 | Kontrol | Sonuç |
@@ -300,9 +320,9 @@ Aynı kullanıcının 2 mağazasından birinde abonelik varken diğeri **yetkisi
 | ASVS bölümü | Durum | Not |
 |---|---|---|
 | V1 Mimari | ⚠️ | Katmanlar ayrı; tehdit modeli belgesi yok |
-| V2 Kimlik doğrulama | ⚠️ | Parola + e-posta doğrulama + throttle; 2FA/MFA yok |
-| V3 Oturum | ⚠️ | Fixation/epoch koruması var; boşta zaman aşımı yok |
-| V4 Erişim kontrolü | ✅ | Sayfa + API + tenant filtreleri doğrulandı |
+| V2 Kimlik doğrulama | ✅ | Parola + e-posta doğrulama; admin TOTP 2FA zorunlu |
+| V3 Oturum | ⚠️ | Fixation/epoch + ayrı admin çerezi; boşta zaman aşımı yok |
+| V4 Erişim kontrolü | ✅ | Sayfa + API + tenant + admin RBAC doğrulandı |
 | V5 Doğrulama/serialization | ✅ | Parametreli SQL, JSON şema kontrolü, dosya sınırı |
 | V6 Kriptografi | ✅ | AES-256-GCM, `password_hash`, rastgele token, webhook HMAC |
 | V7 Hata/log | ❌ | Merkezî log, korelasyon ID, alarm yok |
@@ -319,10 +339,11 @@ Aynı kullanıcının 2 mağazasından birinde abonelik varken diğeri **yetkisi
 ## 5. Açık risklerin öncelik sırası
 
 1. **iyzico sandbox/canlı doğrulama yok** — ödeme yolu gerçek anahtarla denenmedi (iş riski).
-2. Admin paneli / yetkilendirilmiş yönetim UI yok (P1-4).
-3. KVKK hesap silme ve veri dışa aktarma yok (P1-5).
-4. Abonelik iadesi iyzico'da otomatik değil (manuel) (P2-11).
-5. CSP yokluğu (P2-2).
-6. Trendyol hız sınırı (P2-3).
-7. Merkezî log/alarm yokluğu (V7).
-8. 2FA yokluğu.
+2. Admin impersonation (süreli/gerekçeli) ve oturum boşta zaman aşımı yok.
+3. KVKK public metinleri + kayıt onayı + pazarlama izni akışı eksik.
+4. Audit kaydı DB seviyesinde değiştirilemez değil (hash zinciri yok).
+5. Abonelik iadesi iyzico'da otomatik değil (manuel).
+6. CSP yokluğu (P2-2).
+7. Trendyol hız sınırı (P2-3).
+8. Merkezî log/alarm yokluğu (V7).
+9. 2FA yedek kodu yok.

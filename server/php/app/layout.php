@@ -81,7 +81,40 @@ function app_require_user(): int {
         exit;
     }
 
+    // Bakım modu: müşteri paneli kapatılır (yönetici paneli etkilenmez).
+    try {
+        $mm = $db->query("SELECT value FROM system_settings WHERE key = 'maintenance_mode'")->fetchColumn();
+        if ((string)$mm === '1') {
+            http_response_code(503);
+            app_maintenance_page($db);
+            exit;
+        }
+    } catch (Throwable $e) {
+        // tablo yoksa yok say
+    }
+
     return $uid;
+}
+
+/** Bakım modu ekranı. */
+function app_maintenance_page(PDO $db): void {
+    $msg = '';
+    try {
+        $st = $db->prepare("SELECT value FROM system_settings WHERE key = 'maintenance_message'");
+        $st->execute();
+        $msg = (string)($st->fetchColumn() ?: '');
+    } catch (Throwable $e) {}
+    if (!headers_sent()) header('Content-Type: text/html; charset=utf-8');
+    ?><!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bakım · covisca</title>
+<style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:radial-gradient(1200px 600px at 20% 0%,#0d2a67,#081426);color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{max-width:520px;text-align:center}.logo{font-size:26px;font-weight:800;letter-spacing:.5px}.logo b{color:#39bdf8}
+h1{font-size:24px;margin:18px 0 8px}p{color:#c7d6ea;line-height:1.6}</style></head>
+<body><div class="card"><div class="logo">covis<b>ca</b></div>
+<h1>Kısa bir bakım çalışması yapıyoruz</h1>
+<p><?= htmlspecialchars($msg !== '' ? $msg : 'Lütfen birkaç dakika sonra tekrar deneyin.', ENT_QUOTES, 'UTF-8') ?></p>
+<p style="color:#7ecbff;font-size:13px">Verileriniz güvende.</p></div></body></html>
+<?php
 }
 
 /**

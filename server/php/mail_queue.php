@@ -40,4 +40,5 @@ register_shutdown_function(static function () use ($lock): void {
 });
 
 $stats = mail_process_queue($db, $limit);
+cron_heartbeat($db, 'mail_queue', (int)$stats['failed'] > 0 ? 'error' : 'ok', $stats);
 echo json_encode($stats, JSON_UNESCAPED_UNICODE), "\n";

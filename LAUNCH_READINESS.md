@@ -21,18 +21,18 @@
 | **Abonelik çekirdeği / 7 gün deneme** | ✅ **Yapıldı** (73 test) · sağlayıcıdan bağımsız |
 | **Paket kısıtları / tek mağaza** | ✅ **Yapıldı** — backend + API'de uygulanıyor |
 | **Ödeme altyapısı** | ✅ **Yapıldı** (98 test) · iyzico adaptörü + mock · kart verisi tutulmuyor |
+| **Super Admin paneli** | ✅ **Yapıldı** (103 + 32 test) · 12 modül, ayrı oturum, RBAC, zorunlu 2FA |
 | **iyzico sandbox/canlı doğrulama** | ❌ **Anahtar yok — lansman engelleyici** |
-| **Admin paneli / işlem kaydı** | ❌ **Servis katmanı var, UI yok — lansman engelleyici** |
-| **KVKK / hesap silme** | ❌ **YOK — lansman engelleyici** |
+| **KVKK / hesap silme** | ⚠️ **Kısmi** — export + planlı silme var; public metinler/onay yok |
 | Yedekleme | ⚠️ Günlük yedek var; geri yükleme prosedürü test edilmemiş |
 | Performans | ✅ 24 sayfa < 300 ms; tarife sayfası 13,6 MB → 0,2 MB |
 | Yük / eşzamanlılık | ✅ 4 paralel abonelik oluşturma → tek kayıt; 600 kayıt 0 hata |
 
 ### Karar: **LANSMA ONAYI VERİLMEDİ (koşullu)**
 
-Abonelik çekirdeği, ödeme mimarisi, deneme suistimal koruması ve paket yetkileri tamamlandı ve test edildi.
-Kalan engeller: **iyzico sandbox doğrulaması** (gerçek anahtar), **admin paneli UI**, **KVKK/hesap silme**,
-yedek geri yükleme tatbikatı. Bunlar tamamlanınca lansman kapısı açılabilir.
+Abonelik, ödeme mimarisi, paket yetkileri ve **Super Admin paneli** tamamlandı ve test edildi.
+Kalan engeller: **iyzico sandbox doğrulaması** (gerçek anahtar), KVKK public metinleri/onay akışı,
+admin impersonation + oturum zaman aşımı, yedek geri yükleme tatbikatı.
 
 > Not: Bu denetimde **2 kritik (P0) ve 4 yüksek (P1) teknik açık düzeltildi**; kalan P0/P1'ler ürün kapsamı işidir (bkz. §4 düzeltme planı).
 
@@ -67,6 +67,9 @@ yedek geri yükleme tatbikatı. Bunlar tamamlanınca lansman kapısı açılabil
 | P2-10 | Orta | iyzico sandbox doğrulaması yapılmadı | ❌ Anahtar bekliyor |
 | P2-11 | Orta | Abonelik iadesi iyzico'da otomatik değil (manuel) | ❌ Açık |
 | P2-12 | Orta | Yükseltmede oransal (proration) yok | ❌ Açık |
+| P2-13 | Orta | Admin impersonation (süreli destek erişimi) yok | ❌ Açık |
+| P2-14 | Orta | Admin oturumunda boşta zaman aşımı yok | ❌ Açık |
+| P2-15 | Orta | Audit hash zinciri yok | ❌ Açık |
 | P3-1 | Düşük | `calc_round2` negatif yarım kuruş farkı | ❌ Açık |
 | P3-2 | Düşük | Ölü placeholder haritası | ❌ Açık |
 | P3-3 | Düşük | Test artığı kullanıcılar | ❌ Açık |
@@ -119,12 +122,13 @@ yedek geri yükleme tatbikatı. Bunlar tamamlanınca lansman kapısı açılabil
 
 ### Sıradaki (lansman öncesi zorunlu)
 1. **iyzico sandbox doğrulaması** (P0): anahtarlar + plan referansları → checkout → webhook → iade uçtan uca.
-2. **Admin paneli + audit UI** (P1-4): ödeme/abonelik/fiyat/iade ekranları (servisler hazır).
-3. **KVKK** (P1-5): hesap silme (30 gün gecikmeli), veri dışa aktarma, aydınlatma metinleri.
-4. **Geri yükleme tatbikatı** (P2-4).
-5. **Sağlık ucu + log** (P2-5): `/healthz` (DB + son senkron + kuyruk).
-6. **Trendyol hız sınırı** (P2-3).
-7. **Yük testi** (19): 100 mağaza × 15.000 ürün senaryosu.
+2. **KVKK public metinleri** + kayıt onayı + pazarlama izni akışı (altyapı hazır).
+3. **Admin impersonation** (süreli, gerekçeli, kayıtlı) + oturum boşta zaman aşımı.
+4. **Audit hash zinciri** / DB trigger ile değiştirilemezlik.
+5. **Geri yükleme tatbikatı** (P2-4).
+6. **Sağlık ucu + log** (P2-5): `/healthz`.
+7. **Mağaza başına Trendyol hız sınırı** (P2-3).
+8. **Yük testi** (19): 100 mağaza × 15.000 ürün senaryosu.
 
 > ✅ Bu tura kadar tamamlananlar: CLI web erişimi, API auth/CSRF, brute-force, tarife sayfalama,
 > Excel sınırı, mağaza tekilliği, paket yetkileri, deneme suistimali, SSRF, abonelik çekirdeği,
@@ -192,9 +196,10 @@ Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 - [x] Paket limitleri backend'de uygulanıyor ve test edilmiş
 - [x] Tek mağaza kuralı hem iş kuralı hem DB'de (`integration_id UNIQUE`)
 - [x] Ödeme mimarisi + imzalı webhook + idempotency + iade/itiraz (mock ile uçtan uca)
+- [x] Super Admin paneli (12 modül, ayrı oturum, RBAC, zorunlu 2FA, denetim)
 - [ ] iyzico sandbox anahtarlarıyla gerçek ödeme doğrulaması
-- [ ] Admin paneli ve audit UI
-- [ ] KVKK metinleri + hesap silme + veri dışa aktarma
+- [ ] Admin impersonation + oturum zaman aşımı
+- [ ] KVKK public metinleri + kayıt onayı + pazarlama izni akışı
 - [ ] Yedekten geri yükleme tatbikatı yapıldı
 - [x] DKIM/SPF/DMARC doğrulandı (`dkim=pass`, `spf=pass`, `dmarc=pass`)
 - [ ] Gerçek cihazda mobil kontrol (iOS Safari + Android Chrome)

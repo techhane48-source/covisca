@@ -96,6 +96,7 @@ foreach ($users as $u) {
 
 // Kuyruğu hemen boşalt (cron aralığını beklemeden).
 $q = mail_process_queue($db, 100);
+cron_heartbeat($db, 'notify', (int)$q['failed'] > 0 ? 'error' : 'ok', $q);
 
 echo 'özet: kuyruğa=' . $queued . ' atlanan=' . $skipped . ' uygun_değil=' . $notReady
     . ' gönderilen=' . (int)$q['sent'] . ' yeniden=' . (int)$q['retry'] . ' hata=' . (int)$q['failed'] . "\n";

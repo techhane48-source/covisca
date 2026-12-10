@@ -29,6 +29,7 @@ if ($cmd === 'cron') {
     $sync = sub_sync_all($db);
     $stats = billing_cron($db);
     $retry = billing_retry_unmatched($db);
+    cron_heartbeat($db, 'billing', 'ok', $stats + ['retry' => $retry]);
     echo json_encode([
         'subs_checked' => $sync['checked'],
         'subs_changed' => $sync['changed'],

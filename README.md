@@ -198,6 +198,30 @@ IYZICO_BASE_URL=https://sandbox-api.iyzipay.com
 gerçek anahtarla doğrulanmadı; canlıya çıkmadan sandbox'ta uçtan uca test edilmelidir.
 Ayrıntı: `PAYMENT_AUDIT.md`.
 
+## Super Admin paneli
+
+Müşteri panelinden **tamamen bağımsız**: ayrı çerez (`covisca_admin`), ayrı `admin_users` tablosu,
+zorunlu TOTP 2FA, rol bazlı izin ve kritik işlemlerde yeniden doğrulama.
+
+- Giriş: `/admin/giris` (ilk girişte 2FA kurulumu zorunlu)
+- Modüller: dashboard · müşteriler · paketler · kampanyalar · finans · e-posta · entegrasyon ·
+  sistem · CRM · destek · personel · site
+- Bakım modu: müşteri paneli 503, admin paneli açık
+- Denetim: her işlem `admin_audit` tablosuna yazılır
+
+İlk yönetici:
+```bash
+php server/php/admin.php create admin@covisca.com "GucluParola-123" "Ad Soyad" super_admin
+php server/php/admin.php list
+```
+
+Cron (ek):
+```
+0 8 * * * php /home/KULLANICI/domains/ALANADI/server/php/billing.php cron
+```
+
+Ayrıntı ve eksik listesi: `ADMIN_PANEL_AUDIT.md`.
+
 ## Dizin yapısı
 
 ```

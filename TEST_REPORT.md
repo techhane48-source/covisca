@@ -11,14 +11,14 @@ kontroller **salt okuma**dır. Gerçek ödeme alınmadı, canlı mağazada yazma
 
 | Tür | Dosya / araç | Kapsam |
 |---|---|---|
-| Birim | 30 `*.test.php` (1139 kontrol) | motor, kargo, iade, rapor, e-posta, güvenlik, **abonelik**, **ödeme**, kampanya, tarife |
-| Entegrasyon | `order.test.php`, `sync.test.php`, `mail.test.php`, `auth_email.test.php`, `subscription.test.php`, `payment.test.php` | uçtan uca sipariş/senkron/mail/hesap/abonelik/ödeme |
+| Birim | 31 `*.test.php` (1242 kontrol) | motor, kargo, iade, rapor, e-posta, güvenlik, **abonelik**, **ödeme**, **admin**, kampanya, tarife |
+| Entegrasyon | `order.test.php`, `sync.test.php`, `mail.test.php`, `auth_email.test.php`, `subscription.test.php`, `payment.test.php`, `admin.test.php` | uçtan uca sipariş/senkron/mail/hesap/abonelik/ödeme/admin |
 | Bağımsız finans | `audit-financial.php` (geçici) | 3.027 kontrol, motor fonksiyonlarını kullanmaz |
 | Tenant izolasyonu | `audit-tenant.php` (geçici) | 19 kontrol |
-| HTTP duman | `audit-perf.php`, `audit-security-http.php`, `audit-sub-http.php`, **`audit-pay-http.php`** | 24 sayfa + 5 güvenlik + 19 abonelik + 16 ödeme senaryosu |
-| Eşzamanlılık | `audit-concurrency.php`, `audit-sub-concurrency.php`, **`audit-pay-concurrency.php`** | yazar / abonelik / ödeme |
+| HTTP duman | `audit-perf.php`, `audit-security-http.php`, `audit-sub-http.php`, `audit-pay-http.php`, **`audit-admin-http.php`**, **`audit-maintenance.php`** | 24 sayfa + güvenlik + abonelik + ödeme + 32 admin senaryosu + bakım modu |
+| Eşzamanlılık | `audit-concurrency.php`, `audit-sub-concurrency.php`, `audit-pay-concurrency.php` | yazar / abonelik / ödeme |
 | Gerçek SMTP | canlı gönderim + IMAP doğrulama | 6 şablon, DKIM/SPF/DMARC |
-| Regresyon | tüm suite, her düzeltmeden sonra | 30 dosya |
+| Regresyon | tüm suite, her düzeltmeden sonra | 31 dosya |
 
 > Geçici denetim betikleri `%TEMP%` altında tutuldu; depoya eklenmedi (tek seferlik denetim araçları).
 
@@ -73,11 +73,12 @@ php server/php/backup.php 14
 | **security (güncel)** | 26 | ✅ |
 | settings_recalc | 26 | ✅ |
 | **subscription (yeni)** | 73 | ✅ |
-| **payment (yeni)** | 98 | ✅ |
+| **payment** | 98 | ✅ |
+| **admin (yeni)** | 103 | ✅ |
 | sync | 22 | ✅ |
 | tariff | 59 | ✅ |
 | view | 14 | ✅ |
-| **Toplam** | **1139** | **0 hata** |
+| **Toplam** | **1242** | **0 hata** |
 
 ### 3.2 Bağımsız finansal doğrulama
 
@@ -258,6 +259,36 @@ ikinci süreç: duplicate=true
 
 > Gerçek kart çekilmedi, canlı ödeme alınmadı. iyzico adaptörü resmî dokümana göre yazıldı; sandbox anahtarı olmadığı için "doğrulandı" sayılmadı.
 
+### 3.18 Super Admin paneli (103 servis + 32 HTTP)
+
+| Grup | Sonuç |
+|---|---|
+| Ayrı oturum / müşteri izolasyonu | ✅ (admin oturumunda `user_id` yok) |
+| TOTP 2FA üretimi/doğrulaması (RFC 6238 vektörü) | ✅ |
+| 2FA zorunluluğu ve kurulum akışı | ✅ |
+| RBAC (super/teknik/müşteri/satış) | ✅ |
+| Kritik işlemde yeniden doğrulama (10 dk) | ✅ |
+| Denetim kaydı | ✅ |
+| Dashboard metrikleri (MRR/ARR/CAC/LTV/churn/dönüşüm) | ✅ gerçek veri |
+| Büyüme serileri (gün/hafta/ay/yıl) | ✅ |
+| CRM 5 segment | ✅ |
+| KVKK export + planlı silme + anonimleştirme | ✅ |
+| Paket fiyat/özellik/limit + mevcut fiyat koruma | ✅ |
+| Kupon + referans kodu | ✅ |
+| Gider/komisyon/iade/mutabakat | ✅ |
+| Destek talep/yanıt/atama/SLA | ✅ |
+| Site duyuru/yardım/sözleşme sürümü | ✅ |
+| Personel ekleme/rol/2FA reset | ✅ |
+| Bakım modu (müşteri 503, admin 200) | ✅ |
+
+### 3.19 Bakım modu kanıtı
+
+```
+bakım açık: müşteri paneli HTTP=503 · bakım ekranı=evet
+           admin giriş HTTP=200
+bakım kapalı: panel HTTP=200
+```
+
 ---
 
 ## 4. Düzeltme sonrası regresyon
@@ -286,8 +317,8 @@ Etkilenen akışlar ayrıca HTTP ile doğrulandı (tarife sayfası seçim/dışa
 
 ## 6. Sonuç
 
-- Kod tabanının mevcut işlevleri **regresyonsuz**: 1139 kontrol, 0 hata.
-- Finansal motor bağımsız hesaplayıcıyla doğrulandı; abonelik/ödeme kapıları hesaplamayı değiştirmiyor.
-- Abonelik ve ödeme akışı (mock sağlayıcı) uçtan uca test edildi; webhook imzası ve idempotency kanıtlandı.
-- Ticari lansman için **iyzico sandbox doğrulaması**, **admin paneli** ve **KVKK** eksik;
-  bu nedenle lansman onayı verilmedi (`LAUNCH_READINESS.md`, `PAYMENT_AUDIT.md`).
+- Kod tabanının mevcut işlevleri **regresyonsuz**: 1242 kontrol, 0 hata.
+- Finansal motor bağımsız hesaplayıcıyla doğrulandı; abonelik/ödeme/admin kapıları hesaplamayı değiştirmiyor.
+- Abonelik, ödeme (mock) ve Super Admin paneli uçtan uca test edildi.
+- Ticari lansman için **iyzico sandbox doğrulaması**, KVKK public metinleri ve admin impersonation eksik;
+  bu nedenle lansman onayı verilmedi (`LAUNCH_READINESS.md`, `PAYMENT_AUDIT.md`, `ADMIN_PANEL_AUDIT.md`).

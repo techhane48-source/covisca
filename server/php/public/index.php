@@ -141,8 +141,7 @@ function covisca_api_user_paid(PDO $db): int {
     return $uid;
 }
 
-/** Yer tutucu (henüz yazılmamış) modül tanımı. */
-function covisca_placeholder_for(string $route): ?array {
+/** Yer tutucu (henüz yazılmamış) modül tanımı. */function covisca_placeholder_for(string $route): ?array {
     $map = [
         '/panel/canli-performans' => ['Canlı Performans', 'Saatlik kâr/ciro grafiği, bugün sipariş alan ürünler ve iade oranı.'],
         '/panel/promosyon/plus-komisyon-tarifesi' => ['Plus Komisyon Tarifesi', 'Trendyol Plus fiyatlandırmasında kârlılık.'],
@@ -154,6 +153,13 @@ function covisca_placeholder_for(string $route): ?array {
 }
 
 /* ---- HTML rotaları ---- */
+
+/* Super Admin paneli (müşteri oturumundan bağımsız). */
+if ($route === '/admin' || str_starts_with($route, '/admin/')) {
+    require_once __DIR__ . '/../app/admin/router.php';
+    admin_route($db, $route, $method);
+    exit;
+}
 
 if ($route === '/') {
     header('Location: ' . (covisca_current_user() === null ? '/giris' : '/panel'));

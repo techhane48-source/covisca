@@ -1050,6 +1050,186 @@ function covisca_migrate(PDO $db): void {
         $db->exec('ALTER TABLE plans ADD COLUMN provider_plan_ref TEXT');
     }
 
+    // ---- Super Admin paneli ----
+    $db->exec("CREATE TABLE IF NOT EXISTS admin_users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        name TEXT NOT NULL DEFAULT '',
+        role TEXT NOT NULL DEFAULT 'customer_support',
+        is_active INTEGER NOT NULL DEFAULT 1,
+        twofa_secret_enc TEXT NOT NULL DEFAULT '',
+        twofa_enabled INTEGER NOT NULL DEFAULT 0,
+        twofa_confirmed_at TEXT,
+        last_login_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS admin_role_permissions (
+        role TEXT NOT NULL,
+        perm TEXT NOT NULL,
+        PRIMARY KEY (role, perm)
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS admin_audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        admin_id INTEGER NOT NULL DEFAULT 0,
+        admin_email TEXT NOT NULL DEFAULT '',
+        action TEXT NOT NULL,
+        entity TEXT NOT NULL DEFAULT '',
+        entity_id INTEGER NOT NULL DEFAULT 0,
+        before_json TEXT NOT NULL DEFAULT '{}',
+        after_json TEXT NOT NULL DEFAULT '{}',
+        ip TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_admin_audit_time ON admin_audit(created_at)');
+
+    $db->exec("CREATE TABLE IF NOT EXISTS support_tickets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        subject TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open',
+        priority TEXT NOT NULL DEFAULT 'normal',
+        assigned_admin_id INTEGER,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        first_response_at TEXT,
+        closed_at TEXT,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS support_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ticket_id INTEGER NOT NULL,
+        author_type TEXT NOT NULL DEFAULT 'user',
+        author_id INTEGER NOT NULL DEFAULT 0,
+        body TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        FOREIGN KEY (ticket_id) REFERENCES support_tickets(id) ON DELETE CASCADE
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS announcements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        audience TEXT NOT NULL DEFAULT 'all',
+        is_published INTEGER NOT NULL DEFAULT 0,
+        published_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS help_articles (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        slug TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'genel',
+        is_published INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS legal_versions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,
+        version TEXT NOT NULL,
+        body TEXT NOT NULL,
+        published_at TEXT NOT NULL DEFAULT (datetime('now')),
+        is_current INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (kind, version)
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS system_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        category TEXT NOT NULL,
+        vendor TEXT NOT NULL DEFAULT '',
+        amount REAL NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'TRY',
+        expense_date TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        created_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS provider_fees (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        payment_id INTEGER NOT NULL UNIQUE,
+        fee REAL NOT NULL DEFAULT 0,
+        currency TEXT NOT NULL DEFAULT 'TRY',
+        note TEXT NOT NULL DEFAULT '',
+        recorded_at TEXT NOT NULL DEFAULT (datetime('now')),
+        FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE CASCADE
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS cron_heartbeats (
+        name TEXT PRIMARY KEY,
+        last_run_at TEXT,
+        last_status TEXT NOT NULL DEFAULT '',
+        meta TEXT NOT NULL DEFAULT '{}'
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS deploy_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        version TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        deployed_at TEXT NOT NULL DEFAULT (datetime('now')),
+        deployed_by TEXT NOT NULL DEFAULT ''
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS account_deletions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        requested_by TEXT NOT NULL DEFAULT '',
+        reason TEXT NOT NULL DEFAULT '',
+        scheduled_at TEXT NOT NULL,
+        purged_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS referrals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        referrer_user_id INTEGER NOT NULL,
+        code TEXT NOT NULL UNIQUE,
+        referee_user_id INTEGER,
+        reward_amount REAL NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
+
+    // İptal nedeni (churn analizi).
+    $subCols2 = array_column($db->query('PRAGMA table_info(subscriptions)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    if (!in_array('cancel_reason', $subCols2, true)) {
+        $db->exec("ALTER TABLE subscriptions ADD COLUMN cancel_reason TEXT");
+    }
+
+    // Varsayılan sistem ayarları.
+    $defaults = [
+        'site_name' => 'covisca',
+        'support_email' => 'info@covisca.com',
+        'maintenance_mode' => '0',
+        'maintenance_message' => 'Kısa bir bakım çalışması yapıyoruz. Lütfen birkaç dakika sonra tekrar deneyin.',
+        'marketing_consent_default' => '0',
+        'app_version' => '1.0.0',
+    ];
+    $insSetting = $db->prepare('INSERT OR IGNORE INTO system_settings (key, value, updated_at) VALUES (?, ?, datetime(\'now\'))');
+    foreach ($defaults as $k => $v) $insSetting->execute([$k, $v]);
+
+    // Rol → izin tohumları (yalnız tablo boşsa).
+    if ((int)$db->query('SELECT COUNT(*) FROM admin_role_permissions')->fetchColumn() === 0) {
+        $perms = [
+            'super_admin' => ['*'],
+            'tech_support' => ['dashboard.view', 'integrations.view', 'integrations.sync', 'system.view', 'system.manage',
+                               'email.view', 'email.manage', 'support.view', 'support.manage', 'audit.view'],
+            'customer_support' => ['dashboard.view', 'customers.view', 'customers.manage', 'crm.view',
+                                   'support.view', 'support.manage', 'email.view'],
+            'sales' => ['dashboard.view', 'customers.view', 'plans.view', 'coupons.view', 'coupons.manage',
+                        'crm.view', 'finance.view', 'support.view'],
+        ];
+        $ins = $db->prepare('INSERT INTO admin_role_permissions (role, perm) VALUES (?, ?)');
+        foreach ($perms as $role => $list) foreach ($list as $p) $ins->execute([$role, $p]);
+    }
+
+    // Pazarlama izni (duyuru e-postaları yalnız izinli kullanıcılara).
+    $userCols2 = array_column($db->query('PRAGMA table_info(users)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    if (!in_array('marketing_consent', $userCols2, true)) {
+        $db->exec('ALTER TABLE users ADD COLUMN marketing_consent INTEGER NOT NULL DEFAULT 0');
+    }
+
     // Şema işaretleri (tek seferlik veri geçişleri).
     $db->exec("CREATE TABLE IF NOT EXISTS schema_meta (
         key TEXT PRIMARY KEY,
@@ -1122,4 +1302,17 @@ function covisca_migrate(PDO $db): void {
     $db->exec('CREATE INDEX IF NOT EXISTS idx_cargo_lines_user_parcel ON cargo_invoice_lines(user_id, marketplace, parcel_unique_id)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_campaign_file_rows_upload ON campaign_file_rows(upload_id)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_campaign_file_rows_barcode ON campaign_file_rows(user_id, barcode)');
+}
+
+/** Cron çalışma kaydı (admin sistem merkezi). */
+function cron_heartbeat(PDO $db, string $name, string $status = 'ok', array $meta = []): void {
+    try {
+        $db->prepare(
+            "INSERT INTO cron_heartbeats (name, last_run_at, last_status, meta) VALUES (?, ?, ?, ?)
+             ON CONFLICT(name) DO UPDATE SET last_run_at = excluded.last_run_at,
+               last_status = excluded.last_status, meta = excluded.meta"
+        )->execute([$name, gmdate('Y-m-d H:i:s'), $status, json_encode($meta, JSON_UNESCAPED_UNICODE)]);
+    } catch (Throwable $e) {
+        // şema henüz hazır değilse yok say
+    }
 }

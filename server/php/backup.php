@@ -45,5 +45,7 @@ foreach (glob($backupDir . '/app-*.sqlite') ?: [] as $file) {
     }
 }
 
+cron_heartbeat($db, 'backup', 'ok', ['file' => basename($target), 'size' => filesize($target), 'deleted' => $deleted]);
+
 printf("Yedek: %s (%.2f MB) · silinen eski yedek: %d · saklama: %d gün\n",
     $target, filesize($target) / 1048576, $deleted, $keepDays);

@@ -105,4 +105,6 @@ $subStats = sub_sync_all($db);
 $summary['subs_checked'] = (int)$subStats['checked'];
 $summary['subs_changed'] = (int)$subStats['changed'];
 
+cron_heartbeat($db, 'sync', (int)$summary['error'] > 0 ? 'error' : 'ok', $summary);
+
 echo json_encode($summary, JSON_UNESCAPED_UNICODE), "\n";
