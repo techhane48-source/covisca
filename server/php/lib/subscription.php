@@ -439,9 +439,6 @@ function sub_cancel(PDO $db, int $userId, int $subscriptionId): array {
     if (!$sub) return ['ok' => false, 'error' => 'Abonelik bulunamadı.'];
     if ((int)$sub['cancel_at_period_end'] === 1) return ['ok' => true];
 
-    $db->prepare('UPDATE subscriptions SET cancel_at_period_end = 1, updated_at = ? WHERE id = ?')
-        ->execute([sub_now(), $subscriptionId]);
-
     // Panelden iptal → iyzico aboneliğini de iptal et (sonraki tahsilat durur); sonuç sağlayıcıdan doğrulanır.
     $cancelMeta = [];
     if ((string)$sub['provider'] === 'iyzico' && (string)($sub['provider_subscription_ref'] ?? '') !== ''
@@ -452,23 +449,28 @@ function sub_cancel(PDO $db, int $userId, int $subscriptionId): array {
         } catch (Throwable $e) {
             $cancelMeta = ['provider_cancel' => ['ok' => false, 'error' => $e->getMessage()]];
         }
+        if (empty($cancelMeta['provider_cancel']['ok'])) {
+            // Sağlayıcı iptali başarısız: kullanıcıya başarı GÖSTERİLMEZ, cancel_at_period_end yazılmaz,
+            // müşteri düğmeye tekrar basarak yeniden deneyebilir. Kurucu bildirimi de gider.
+            if (function_exists('admin_notify_security')) {
+                foreach ($db->query('SELECT id FROM admin_users WHERE is_active = 1 LIMIT 10') as $a) {
+                    admin_notify_security($db, (int)$a['id'], 'subscription.provider_cancel_failed',
+                        'iyzico iptali başarısız: abonelik #' . $subscriptionId,
+                        'Sağlayıcı iptali gerçekleştirilemedi; sonraki tahsilat durmayabilir. İyzico panelinden elle iptal edin.');
+                }
+            }
+            return ['ok' => false, 'error' => 'Sağlayıcı iptali başarısız oldu. Lütfen birkaç dakika sonra tekrar deneyin; '
+                . 'sürerse bizimle iletişime geçin (destek).', 'provider_cancel' => $cancelMeta['provider_cancel']];
+        }
     }
 
+    $db->prepare('UPDATE subscriptions SET cancel_at_period_end = 1, updated_at = ? WHERE id = ?')
+        ->execute([sub_now(), $subscriptionId]);
     $db->prepare(
         'INSERT INTO subscription_events (subscription_id, from_status, to_status, reason, meta, created_at)
          VALUES (?, ?, ?, ?, ?, ?)'
     )->execute([$subscriptionId, (string)$sub['status'], (string)$sub['status'], 'dönem sonunda iptal',
         json_encode($cancelMeta, JSON_UNESCAPED_UNICODE), sub_now()]);
-
-    if (isset($cancelMeta['provider_cancel']) && empty($cancelMeta['provider_cancel']['ok'])
-        && function_exists('admin_notify_security')) {
-        foreach ($db->query('SELECT id FROM admin_users WHERE is_active = 1 LIMIT 10') as $a) {
-            admin_notify_security($db, (int)$a['id'], 'subscription.provider_cancel_failed',
-                'iyzico iptali başarısız: abonelik #' . $subscriptionId,
-                'Sağlayıcı iptali gerçekleştirilemedi; sonraki tahsilat durmayabilir. İyzico panelinden elle iptal edin.');
-        }
-    }
-
     return ['ok' => true] + $cancelMeta;
 }
 

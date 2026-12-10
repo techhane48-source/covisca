@@ -147,24 +147,26 @@ final class IyzicoPaymentProvider implements CoviscaPaymentProvider {
             return ['ok' => false, 'error' => 'Fiyat planı ürünü çözümlenemedi.', 'raw' => $body];
         }
         $interval = $period === 'yearly' ? 'YEARLY' : 'MONTHLY';
-        $list = $this->request('GET', '/v2/subscription/products/' . rawurlencode($productRef) . '/pricing-plans');
+        $list = $this->request('GET', '/v2/subscription/products/' . rawurlencode($productRef) . '/pricing-plans?page=0&count=100');
         $lbody = is_array($list['body']) ? $list['body'] : [];
-        foreach (($lbody['data'] ?? []) as $pl) {
+        foreach ((array)($lbody['data']['items'] ?? []) as $pl) {
             if ((string)($pl['paymentInterval'] ?? '') === $interval
                 && abs((float)($pl['price'] ?? 0) - $amount) < 0.005
-                && (string)($pl['currency'] ?? 'TRY') === 'TRY') {
+                && (string)($pl['currencyCode'] ?? 'TRY') === 'TRY') {
                 return ['ok' => true, 'reference' => (string)($pl['referenceCode'] ?? '')];
             }
         }
+        // Resmî şema zorunlu alanlar: name, price, currencyCode, paymentInterval, planPaymentType.
         $create = $this->request('POST', '/v2/subscription/products/' . rawurlencode($productRef) . '/pricing-plans', [
             'locale' => 'tr',
             'name' => 'covisca-discounted-' . number_format($amount, 2, '', ''),
-            'currency' => 'TRY',
             'price' => $amount,
+            'currencyCode' => 'TRY',
             'paymentInterval' => $interval,
             'paymentIntervalCount' => 1,
-            'trialPeriod' => 0,
+            'planPaymentType' => 'RECURRING',
             'recurrenceCount' => 0,
+            'trialPeriodDays' => 0,
         ]);
         $cbody = is_array($create['body']) ? $create['body'] : [];
         $ref = (string)($cbody['data']['referenceCode'] ?? '');
@@ -180,7 +182,7 @@ final class IyzicoPaymentProvider implements CoviscaPaymentProvider {
      */
     public function cancelSubscription(string $subscriptionRef): array {
         if (!$this->isConfigured()) return ['ok' => false, 'error' => 'iyzico yapılandırılmadı.'];
-        $r = $this->request('POST', '/v2/subscription/cancel/' . rawurlencode($subscriptionRef), ['locale' => 'tr']);
+        $r = $this->request('POST', '/v2/subscription/subscriptions/' . rawurlencode($subscriptionRef) . '/cancel', ['locale' => 'tr']);
         $body = is_array($r['body']) ? $r['body'] : [];
         $ok = ($r['http'] >= 200 && $r['http'] < 300) || ($body['status'] ?? '') === 'success';
         return ['ok' => $ok, 'http' => $r['http'], 'raw' => $body];

@@ -82,7 +82,7 @@ IYZICO_MERCHANT_ID=<sandbox>
 | 17 | Admin ödeme kayıtları | `/admin/musteri` + `/admin/finans` | ödeme/fatura/olay görünür |
 | 18 | Mutabakat | `/admin/finans` → mutabakat + `billing_reconcile` | 0 uyumsuzluk (ekstre karşılaştırma API'si bağlanınca genişler) |
 | 19 | **Sağlayıcı formundaki tutar = Covisca tutarı** | Checkout OB ekranındaki kesin tutar ↔ iyzico sandbox formundaki plan fiyatı birebir; ödeme sonrası `payments.amount` = OB tutarı | Eşleşmezse: plan ref/fiyat düzeltilir; `billing_apply_payment` tutar uyuşmazlığını zaten reddeder |
-| 20 | **Panelden iptal → sonraki tahsilat durur** | Abonelik ekranından iptal → iyzico panelinde abonelik durumu 'cancelled' → sonraki çekim GELMEZ; kanıt: panel ekran görüntüsü + `subscription.cancel_at_period_end=1` | Bu prova DOĞRULANMADAN otomatik yenileme kapalı kalır (admin `/admin/kurucu` → not girilir) |
+| 20 | **Panelden iptal → sonraki tahsilat durur** | Abonelik ekranından iptal → iyzico panelinde abonelik durumu **CANCELED** (Abonelik Detayı: `/v2/subscription/subscriptions/{ref}`) → sonraki çekim GELMEZ; kanıt: panel ekran görüntüsü + `cancel_at_period_end=1` + iyzico detayı. İptal adresi resmî: `POST /v2/subscription/subscriptions/{ref}/cancel` — sağlayıcı iptali başarısızsa müşteriye başarı gösterilmez, tekrar deneme düğmesi kalır, kurucuya bildirim gider |
 
 **Kanıt:** her senaryo için ekran görüntüsü + `payment_events` kaydı; `PAYMENT_AUDIT.md`'e gerçek bölümü işlenir.
 **Sınırlar:** mock testleri gerçek sandbox testi SAYILMAZ; iyzico iadesi panel/özel servisten yürür (adaptör manuel döner — bilinçli tasarım).
@@ -130,3 +130,13 @@ yer tutucu abonelik + referans eşleme düzeltildi (`checkoutform` doğrulaması
 (§3 senaryo 19 + 20) gerçek `sandbox-api.iyzipay.com` üzerinde koşulur → ekran görüntüsü + `payment_events`
 kanıtı → `/admin/kurucu` → doğrulama notu → bayrak. Sonrasında canlı ödeme hâlâ kapalıdır;
 `GO_LIVE_CHECKLIST.md` tamamlanmadan açılmaz.
+
+
+---
+
+## 7. Resmî doküman uyumu (10 Aralık 2026 — docs.iyzico.com API reference)
+
+- **İptal:** `POST /v2/subscription/subscriptions/{subscriptionReferenceCode}/cancel` (Abonelik İşlemleri → Abonelik İptali). Eski `POST /v2/subscription/cancel/{ref}` adresi **resmî değildir**; sahte sandbox artık bu yanlış adresi 404 ile REDDER.
+- **Fiyat planı oluşturma:** `POST /v2/subscription/products/{productReferenceCode}/pricing-plans` — zorunlu alanlar: `name, price, currencyCode (TRY/USD/EUR), paymentInterval (DAILY/WEEKLY/MONTHLY/YEARLY), planPaymentType (RECURRING)`. Listeleme yanıtı `data.items[]`. Eksik/yanlış alan sahte sandbox'ta 400 ile reddedilir.
+- **İptal sonrası abonelik durumu:** Abonelik Detayı (`GET /v2/subscription/subscriptions/{ref}`) → `subscriptionStatus: CANCELED`.
+- İzole prova bu sıkılaştırılmış sahte sunucu üzerinde **20/20 ✔** (kuponlu tutar = form tutarı; iptal → tahsilat durur).

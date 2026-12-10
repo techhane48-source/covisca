@@ -75,9 +75,15 @@ file_put_contents(\$stateFile, json_encode(\$state, JSON_PRETTY_PRINT));
 
 if (\$uri === '/reset') { \$state = ['plans' => [], 'forms' => [], 'subscriptions' => []]; \$save(); \$j(['ok' => true]); }
 
-/* Plan oluşturma (indirimli fiyat) */
+/* Plan oluşturma (indirimli fiyat) — resmî adres + zorunlu alan denetimi */
 if (preg_match('#^/v2/subscription/products/([^/]+)/pricing-plans\$#', \$uri, \$m) && \$method === 'POST') {
     \$prod = \$m[1];
+    foreach (['name','price','currencyCode','paymentInterval','planPaymentType'] as \$req) {
+        if (!isset(\$in[\$req]) || \$in[\$req] === '' || \$in[\$req] === 0 && \$req === 'price' && false) { http_response_code(400); \$j(['status' => 'failure', 'errorMessage' => 'zorunlu alan eksik: ' . \$req]); }
+    }
+    if (!in_array(\$in['currencyCode'], ['TRY','USD','EUR'], true) || !in_array(\$in['paymentInterval'], ['DAILY','WEEKLY','MONTHLY','YEARLY'], true) || \$in['planPaymentType'] !== 'RECURRING') {
+        http_response_code(400); \$j(['status' => 'failure', 'errorMessage' => 'geçersiz alan']);
+    }
     \$ref = 'pl-' . bin2hex(random_bytes(4));
     \$state['plans'][\$ref] = [
         'referenceCode' => \$ref, 'productReferenceCode' => \$prod,
@@ -85,7 +91,8 @@ if (preg_match('#^/v2/subscription/products/([^/]+)/pricing-plans\$#', \$uri, \$
         'currency' => 'TRY',
     ];
     \$save();
-    \$j(['status' => 'success', 'data' => \$state['plans'][\$ref]]);
+    \$p2 = \$state['plans'][\$ref]; \$p2['currencyCode'] = 'TRY'; \$p2['planPaymentType'] = 'RECURRING';
+    \$j(['status' => 'success', 'data' => \$p2]);
 }
 
 /* Plan detayı */
@@ -98,8 +105,8 @@ if (preg_match('#^/v2/subscription/pricing-plans/([^/]+)\$#', \$uri, \$m) && \$m
 /* Ürün plan listesi */
 if (preg_match('#^/v2/subscription/products/([^/]+)/pricing-plans\$#', \$uri, \$m) && \$method === 'GET') {
     \$prod = \$m[1];
-    \$j(['status' => 'success', 'data' => array_values(array_filter(\$state['plans'],
-        fn(\$p) => \$p['productReferenceCode'] === \$prod))]);
+    \$j(['status' => 'success', 'data' => ['items' => array_values(array_filter(\$state['plans'],
+        fn(\$p) => \$p['productReferenceCode'] === \$prod)), 'totalCount' => 1]]);
 }
 
 /* Checkout form initialize */
@@ -152,8 +159,13 @@ if (preg_match('#^/v2/subscription/checkoutform/([^/]+)\$#', \$uri, \$m) && \$me
     ]]);
 }
 
-/* İptal */
-if (preg_match('#^/v2/subscription/cancel/([^/]+)\$#', \$uri, \$m) && \$method === 'POST') {
+/* İptal — YALNIZ resmî adres: POST /v2/subscription/subscriptions/{ref}/cancel */
+if (preg_match('#^/v2/subscription/cancel/([^/]+)\$#', \$uri, \$m)) {
+    /* Yanlış adres → sahte sunucu REDDEDER (canlıda da 404 olur) */
+    http_response_code(404);
+    \$j(['status' => 'failure', 'errorMessage' => 'yanlış iptal adresi']);
+}
+if (preg_match('#^/v2/subscription/subscriptions/([^/]+)/cancel\$#', \$uri, \$m) && \$method === 'POST') {
     \$ref = \$m[1];
     if (!isset(\$state['subscriptions'][\$ref])) { http_response_code(404); \$j(['status' => 'failure']); }
     \$state['subscriptions'][\$ref]['cancelled'] = true;

@@ -386,3 +386,17 @@ panelden iptal → iyzico iptali → **sonraki tahsilat durdu**; imzasız webhoo
 geçtikten sonra admin notuyla işaretlenecek. **Canlı ödeme kapalı** — canlı adres + doğrulama
 şartı korundu. Yakalanan kusur giderildi: iyzico ilk ödeme webhook'u referans eşlemesi
 (`billing_link_callback` + form token doğrulaması).
+
+
+---
+
+## 17. Resmî doküman uyumu sıkılaştırması (10 Aralık 2026)
+
+- İptal adresi resmî dokümana göre düzeltildi: `POST /v2/subscription/subscriptions/{ref}/cancel`;
+  sahte sandbox yanlış adresi 404 ile reddediyor.
+- Fiyat planı alanları resmî şemaya göre: `name, price, currencyCode, paymentInterval, planPaymentType(RECURRING)`;
+  eksik alan sahte sandbox'ta 400.
+- `sub_cancel`: sağlayıcı iptali başarısızsa **kullanıcıya başarı gösterilmez** (`ok:false`), `cancel_at_period_end`
+  yazılmaz, tekrar deneme düğmesi kalır; kurucu bildirimi gider.
+- İzole prova sıkılaştırılmış sahte sunucuda yeniden koşuldu: **20/20 ✔**. `iyzico_sandbox_verified` bayrağı
+  ve canlı ödeme hâlâ kapalı — gerçek sandbox'ta tutar/yenileme/iptal doğrulamaları (B2a/B2b) tamamlanmadan açılmaz.

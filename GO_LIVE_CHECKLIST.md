@@ -25,7 +25,8 @@ yayını) bu listeden bağımsızdır — ikisi karıştırılmaz.
 |---|---|---|
 | B1 | Sandbox hesabı + abonelik eklentisi + plan referansları | ⏳ harici (IYZICO_SANDBOX_GUIDE.md §1) |
 | B2 | Sandbox uçtan uca prova (18 senaryo) | ⏳ harici (§3) |
-| B2a | **Panelden iptal → iyzico sonraki tahsilat durur** (sandbox provası) — otomatik yenileme bu doğrulanmadan kapalı kalır | ⏳ harici |
+| B2a | **Panelden iptal → iyzico sonraki tahsilat durur** (sandbox provası, resmî `subscriptions/{ref}/cancel` adresiyle) — otomatik yenileme bu doğrulanmadan kapalı kalır; iptal sonrası abonelik detayı **CANCELED** doğrulanır | ⏳ harici |
+| B2b | Sandbox'ta kuponlu tutar = iyzico form tutarı + **yenileme fiyatı** kontrolü (Abonelik Detayı `price`) | ⏳ harici |
 | B3 | Üye iş yeri başvurusu + belge yükleme | ⏳ harici (IYZICO_APPLICATION_CHECKLIST.md §5-7) |
 | B4 | Production anahtarları + production plan referansları | ⏳ onay sonrası |
 | B5 | Production webhook URL (`/webhook/odeme`) iyzico paneline | ⏳ |
