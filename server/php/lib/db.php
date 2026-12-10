@@ -353,6 +353,7 @@ function covisca_migrate(PDO $db): void {
         'promo_type' => 'TEXT',
         'promo_condition' => 'REAL',
         'promo_reward' => 'REAL',
+        'source_path' => 'TEXT',
     ] as $col => $type) {
         if (!in_array($col, $promoCols, true)) $db->exec("ALTER TABLE promo_uploads ADD COLUMN {$col} {$type}");
     }

@@ -240,7 +240,7 @@ function tariff_upload_errors(PDO $db, int $uploadId): array {
 }
 
 /** Kullanıcının aktif tarifesi (en yeni). */
-function tariff_active(PDO $db, int $userId, string $marketplace, string $fileType = 'commission'): ?array {    $st = $db->prepare('SELECT id, period_start, period_end, file_name, row_count, error_count, created_at
+function tariff_active(PDO $db, int $userId, string $marketplace, string $fileType = 'commission'): ?array {    $st = $db->prepare('SELECT id, period_start, period_end, file_name, row_count, error_count, created_at, source_path
                         FROM promo_uploads WHERE user_id = ? AND marketplace = ? AND file_type = ? AND is_active = 1
                         ORDER BY id DESC LIMIT 1');
     $st->execute([$userId, $marketplace, $fileType]);

@@ -145,6 +145,40 @@ check('xlsx metin barkod korunur', (string)$back[1][0], '000123');
 check('xlsx sayı', calc_format((float)$back[1][1]), '12,50');
 @unlink($xp);
 
+/* --- 7) Orijinal şablonu bozmadan hücre yamalama (Trendyol komisyon yüklemesi şartı) --- */
+$srcZip = sys_get_temp_dir() . '/covisca-tpl-' . bin2hex(random_bytes(4)) . '.xlsx';
+$dstZip = sys_get_temp_dir() . '/covisca-tpl-out-' . bin2hex(random_bytes(4)) . '.xlsx';
+$z = new ZipArchive();
+$z->open($srcZip, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+$sheet = '<?xml version="1.0" encoding="UTF-8"?><worksheet><sheetData>'
+    . '<row r="1"><c r="A1" s="5" t="inlineStr"><is><t>eski</t></is></c>'
+    . '<c r="B1" s="7" t="n"><v>10</v></c>'
+    . '<c r="Z1" s="7"></c></row></sheetData></worksheet>';
+$z->addFromString('xl/worksheets/sheet1.xml', $sheet);
+$z->addFromString('xl/drawings/drawing1.xml', '<drawing/>');
+$z->addFromString('marker.txt', 'korunmali');
+$z->close();
+
+$patched = xlsx_patch_cells($srcZip, $dstZip, [
+    'A1' => ['value' => 'yeni', 'type' => 'inlineStr'],
+    'B1' => ['value' => 20, 'type' => 'n'],
+    'Z1' => ['value' => 694, 'type' => 'n'],
+]);
+check('yama başarılı', $patched ? '1' : '0', '1');
+$oz = new ZipArchive();
+$oz->open($dstZip);
+$oxml = (string)$oz->getFromName('xl/worksheets/sheet1.xml');
+check('stil korunur (s=5)', str_contains($oxml, 'r="A1" s="5"') ? '1' : '0', '1');
+check('stil korunur (s=7)', str_contains($oxml, 'r="B1" s="7"') ? '1' : '0', '1');
+check('metin güncellendi', str_contains($oxml, '<t xml:space="preserve">yeni</t>') ? '1' : '0', '1');
+check('sayı güncellendi', str_contains($oxml, '<c r="B1" s="7" t="n"><v>20</v></c>') ? '1' : '0', '1');
+check('boş hücre dolduruldu', str_contains($oxml, '<c r="Z1" s="7" t="n"><v>694</v></c>') ? '1' : '0', '1');
+check('drawing korunur', $oz->getFromName('xl/drawings/drawing1.xml') !== false ? '1' : '0', '1');
+check('diğer dosya korunur', (string)$oz->getFromName('marker.txt'), 'korunmali');
+$oz->close();
+@unlink($srcZip);
+@unlink($dstZip);
+
 @unlink($file);
 if ($failed > 0) {
     fwrite(STDERR, "{$failed} kontrol BAŞARISIZ.\n");

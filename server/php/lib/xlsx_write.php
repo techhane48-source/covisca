@@ -85,3 +85,53 @@ function xlsx_write(string $path, array $rows, string $sheetName = 'Sheet1'): bo
     }
     return $zip->close();
 }
+
+/**
+ * Orijinal XLSX şablonundaki belirli hücreleri değiştirir; stiller, formüller ve diğer
+ * sayfalar korunur. Trendyol komisyon/plus/etiket/flash yüklemesi şablonun kendisini ister.
+ * @param array<string, array{value:string|float|int, type?:string}> $updates ref => value
+ */
+function xlsx_patch_cells(string $srcPath, string $dstPath, array $updates): bool {
+    if (!is_file($srcPath)) return false;
+    $zip = new ZipArchive();
+    if ($zip->open($srcPath) !== true) return false;
+    $sheetName = 'xl/worksheets/sheet1.xml';
+    $xml = $zip->getFromName($sheetName);
+    if ($xml === false) { $zip->close(); return false; }
+
+    foreach ($updates as $ref => $u) {
+        $ref = preg_replace('/[^A-Z0-9]/', '', strtoupper((string)$ref)) ?? '';
+        if ($ref === '') continue;
+        $value = $u['value'] ?? '';
+        $type = $u['type'] ?? (is_numeric($value) ? 'n' : 'inlineStr');
+        $pattern = '#<c r="' . preg_quote($ref, '#') . '"(?:\s[^>]*)?(?:/>|>.*?</c>)#s';
+        if (!preg_match($pattern, $xml, $m)) continue; // hücre yoksa dokunma
+        $tag = $m[0];
+        $style = '';
+        if (preg_match('/\ss="(\d+)"/', $tag, $sm)) $style = ' s="' . $sm[1] . '"';
+        if ($value === '' || $value === null) {
+            $new = '<c r="' . $ref . '"' . $style . '/>';
+        } elseif ($type === 'n') {
+            $new = '<c r="' . $ref . '"' . $style . ' t="n"><v>' . (is_numeric($value) ? (string)$value : '0') . '</v></c>';
+        } else {
+            $new = '<c r="' . $ref . '"' . $style . ' t="inlineStr"><is><t xml:space="preserve">' . xlsx_x((string)$value) . '</t></is></c>';
+        }
+        $pos = strpos($xml, $m[0]);
+        if ($pos !== false) $xml = substr_replace($xml, $new, $pos, strlen($m[0]));
+    }
+    $zip->close();
+
+    $in = new ZipArchive();
+    if ($in->open($srcPath) !== true) return false;
+    $out = new ZipArchive();
+    if ($out->open($dstPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) { $in->close(); return false; }
+    for ($i = 0; $i < $in->numFiles; $i++) {
+        $name = (string)$in->getNameIndex($i);
+        if ($name === '' || str_ends_with($name, '/')) continue;
+        $data = $in->getFromIndex($i);
+        if ($name === $sheetName) $data = $xml;
+        $out->addFromString($name, (string)$data);
+    }
+    $in->close();
+    return $out->close();
+}

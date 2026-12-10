@@ -109,6 +109,16 @@ function app_promo_tariff_page(PDO $db): void {
                 if (empty($res['ok'])) {
                     flash_set('bad', (string)($res['error'] ?? 'Dosya okunamadı.'));
                 } else {
+                    // Orijinal XLSX'i sakla: Trendyol'a geri yüklerken şablon/stil korunacak.
+                    if ($ext !== 'csv' && !empty($res['upload_id'])) {
+                        $upDir = covisca_data_dir() . '/uploads';
+                        if (!is_dir($upDir)) @mkdir($upDir, 0700, true);
+                        $srcPath = $upDir . '/tariff-' . (int)$res['upload_id'] . '.xlsx';
+                        if (@copy((string)$file['tmp_name'], $srcPath)) {
+                            $db->prepare('UPDATE promo_uploads SET source_path = ? WHERE id = ?')
+                                ->execute([$srcPath, (int)$res['upload_id']]);
+                        }
+                    }
                     tariff_store_errors($db, (int)$res['upload_id'], $parsed['errors'] ?? []);
                     $p = $parsed['period'] ?? null;
                     $msg = $res['rows'] . ' ürün tarifeye eklendi';
@@ -209,12 +219,34 @@ function app_promo_tariff_page(PDO $db): void {
             if (!is_dir($exportsDir)) @mkdir($exportsDir, 0700, true);
             $name = 'covisca-komisyon-' . $uid . '-' . date('YmdHis') . '.xlsx';
             $path = $exportsDir . '/' . $name;
-            if (!xlsx_write($path, $rows, 'Komisyon Tarifesi')) {
+
+            $source = (string)($active['source_path'] ?? '');
+            $patched = false;
+            if ($source !== '' && is_file($source)) {
+                $templateRows = xlsx_read_rows($source, 0);
+                $sel = [];
+                $q = $db->prepare('SELECT barcode, selected_band, selected_price FROM promo_items WHERE upload_id = ? AND selected_band IS NOT NULL');
+                $q->execute([$uploadId]);
+                foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $sr) $sel[(string)$sr['barcode']] = $sr;
+                $updates = [];
+                for ($i = 1, $n = count($templateRows); $i < $n; $i++) {
+                    $bc = (string)($templateRows[$i][1] ?? '');
+                    if ($bc === '') continue;
+                    $s = $sel[$bc] ?? null;
+                    if ($s === null) continue; // seçilmeyen satırlara DOKUNMA (trendyol şablonu aynen korunur)
+                    $excelRow = $i + 1;
+                    $updates['Z' . $excelRow] = ['value' => (float)$s['selected_price'], 'type' => 'n'];
+                    $updates['AB' . $excelRow] = ['value' => ((int)$s['selected_band'] === 0 ? 'Manuel Fiyat' : '7 Günlük Fiyat'), 'type' => 'inlineStr'];
+                }
+                if ($updates) $patched = xlsx_patch_cells($source, $path, $updates);
+            }
+            if (!$patched) $patched = xlsx_write($path, $rows, 'Komisyon Tarifesi');
+            if (!$patched) {
                 flash_set('bad', 'Excel dosyası oluşturulamadı.');
             } else {
                 covisca_session_start();
                 $_SESSION['promo_export'] = $name;
-                flash_set('ok', 'Excel oluşturuldu. Seçtiğin ürünlerde "YENİ TSF" bandın fiyatı, seçmediklerinde mevcut fiyat yazıldı (Trendyol\'da değişmez). Dosyayı Trendyol paneline yükleyebilirsin.');
+                flash_set('ok', 'Excel oluşturuldu. Trendyol şablonu birebir korunarak yalnızca seçtiğin ürünlerin "YENİ TSF" ve "Tarife Seçimi" hücreleri değiştirildi. Dosyayı Trendyol paneline yükleyebilirsin.');
             }
             header('Location: ' . $backTo());
             exit;
