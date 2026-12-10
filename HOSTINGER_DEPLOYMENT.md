@@ -157,3 +157,38 @@ hPanel'de yalnız 3 elle adım kalır (§4). Gerçek tahsilat kapalı yayınlan�
 
 **Yayın sonrası test planı (bekliyor):** kayıt e-postası → Trendyol mağaza bağlantısı (test hesabı) →
 ilk senkron → net kâr raporu; HTTPS/fiyat/iletişim/yasal sayfa kontrolleri. Test sonucu yayın bitince raporlanır.
+
+
+---
+
+## 12. YAYIN TAMAMLANDI — 23eb01a, covisca.com (11 Aralık 2026)
+
+FTP ile yüklendi (installer + zip; installer ve zip silindi). Yayın adresi: **https://covisca.com**
+
+### Canlı smoke sonuçları (dışarıdan, bu makineden)
+
+| Kontrol | Sonuç |
+|---|---|
+| HTTPS + SSL doğrulaması | ✅ 200, ssl_verify geçti |
+| HTTP → HTTPS yönlendirme | ✅ 301 (sayfa bazında da: `/fiyat` → `https://.../fiyat`) |
+| `/healthz` | ✅ 200 — db:ok, migrations:ok (provider "not_configured" = **gerçek tahsilat KAPALI** ✓; smtp parolası bekliyor; cron nabzı stale — hPanel cron işleri elle eklenecek) |
+| `/fiyat` | ✅ 200 — DB'den Başlangıç 499,90 ₺ + Profesyonel 999,90 ₺ |
+| `/hukuki/privacy` (+ kvkk, distance_sales) | ✅ 200 — uygulanan metin + TASLAK banner |
+| `/iletisim` | ✅ 200 — Ümit Aslan, Pendik adresi, 0544 914 76 47 |
+| `/hakkimizda`, `/yardim`, `/giris` | ✅ 200 |
+| Ödeme marka şeridi | ✅ `/assets/pay/iyzico-card-band.svg` 200 (toggle ile görünür) |
+| `/admin/giris` | ✅ 200 |
+| Kayıt kapısı (PRE_LAUNCH) | ✅ davetsiz e-posta red → "davet/beta ile sınırlı" (tasarım gereği) |
+| Test hesabı girişi | ✅ test@covisca.com → `/panel` 200 → Kurulum Sihirbazı 200 |
+| Mağaza bağlantı ucu | ✅ kapı doğru: "Bu özellik için aktif abonelik gerekli" (abonelik yokken) |
+
+### Gerçek tahsilat durumu
+`PAYMENT_PROVIDER=mock` + `PAYMENT_MOCK_ENABLED=0` → **gerçek tahsilat KAPALI**. iyzico anahtarları boş;
+sandbox provaları (§8) tamamlanmadan açılmaz.
+
+### Kalan elle adımlar
+1. **SMTP parolası:** `.env` → `SMTP_PASSWORD` (info@covisca.com e-posta şifresi) — kayıt/doğrulama e-postası teslimi bunu bekliyor.
+2. **hPanel Cron:** HOSTINGER_DEPLOYMENT.md §5 (senkron, kuyruk, yedek, health-notify; `/healthz` cron nabzı sonra 'ok' olur).
+3. **Domain yönlendirme teyidi:** hPanel'de document root `~/domains/covisca.com/public_html` olarak doğrulandı (otomatik çalışıyor).
+4. **Trendyol API test bilgileri:** mağaza bağlantısı + ilk senkron + net kâr akışının gerçektestirilmesi için satıcı API anahtarları.
+5. Kurucu admin: `info@covisca.com` — ilk girişte 2FA kurulumu (installer çıktısındaki parola).
