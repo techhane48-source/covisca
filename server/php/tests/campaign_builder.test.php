@@ -67,6 +67,16 @@ check('seçilen BC2 fiyatı', (string)$out[2][4], '1500');
 check('seçilen BC2 kâr', (string)$out[2][6], '219.47');
 @unlink($tmp);
 
+// Sadece seçilenler: seçilmeyen satır dosyaya hiç yazılmaz.
+$tmp2 = sys_get_temp_dir() . '/covisca-campaign-test-2.xlsx';
+campaign_export_xlsx($tmp2, 'Test', $parsed['headers'], $parsed['top'], (int)$parsed['price_col'],
+    $dbRows, ['BC1' => true], ['BC1' => 650]);
+$out2 = xlsx_read_rows($tmp2, 5);
+check('sadece seçilen: başlık + 1 satır', (string)count($out2), '2');
+check('sadece seçilen: doğru barkod', (string)$out2[1][0], 'BC1');
+check('sadece seçilen: fiyat', (string)$out2[1][4], '650');
+@unlink($tmp2);
+
 // DB içe aktarma + kâr hesabı (sepet indirimi eşik altında → indirim yok)
 $mem = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 covisca_migrate($mem);

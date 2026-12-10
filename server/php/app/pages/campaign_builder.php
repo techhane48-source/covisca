@@ -180,7 +180,7 @@ function app_campaign_builder_page(PDO $db): void {
           Kampanya: <strong><?= view_e($promoLabel) ?></strong>
           <?php if ($promoCond > 0): ?> · min sepet <strong><?= view_money($promoCond) ?></strong><?php endif; ?>
           <?php if ($promoRew > 0): ?> · indirim <strong><?= $promoType === 'percentage_cart_discount' || $promoType === 'percentage_item_discount' ? view_pct($promoRew) : view_money($promoRew) ?></strong><?php endif; ?>
-          · kâr, kampanya indirimi uygulanmış fiyata göre hesaplanır.
+          · kâr, kampanya indirimi uygulanmış fiyata göre hesaplanır. İndirilen dosyaya <strong>yalnız seçtiğin ürünler</strong> yazılır.
         </p>
       <?php endif; ?>
 

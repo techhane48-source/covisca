@@ -275,7 +275,7 @@ function campaign_rows(PDO $db, int $uploadId): array {
  * @param array<string,bool> $selected barcode => true
  * @param array<string,float> $prices barcode => satıcı fiyatı
  */
-function campaign_export_xlsx(string $path, string $campaignName, array $headers, array $top, int $priceCol, array $rows, array $selected, array $prices): bool {
+function campaign_export_xlsx(string $path, string $campaignName, array $headers, array $top, int $priceCol, array $rows, array $selected, array $prices, bool $onlySelected = true): bool {
     $headers = array_values($headers);
     $headers[] = 'Kar Tutarı';
     $headers[] = 'Kar/Satış Fiyatı (%)';
@@ -297,11 +297,12 @@ function campaign_export_xlsx(string $path, string $campaignName, array $headers
     $out[] = $headers;
 
     foreach ($rows as $r) {
+        $bc = (string)$r['barcode'];
+        $isSelected = isset($selected[$bc]);
+        if ($onlySelected && !$isSelected) continue;
         $raw = json_decode((string)($r['raw_json'] ?? '[]'), true);
         if (!is_array($raw)) $raw = [];
         $raw = array_pad(array_slice(array_values($raw), 0, $n - 2), $n - 2, '');
-        $bc = (string)$r['barcode'];
-        $isSelected = isset($selected[$bc]);
         $sell = null;
         if ($isSelected) {
             $sell = $prices[$bc] ?? ($r['seller_price'] !== null ? (float)$r['seller_price'] : (float)$r['max_price']);
