@@ -38,13 +38,13 @@ docs.iyzico.com/urunler/abonelik. Bu liste iyzico'nun yayımladığı **güncel 
 
 | Bilgi | Sistem ayarı | Durum |
 |---|---|---|
-| Ticari unvan | `company_title` | ❌ **sizden bekleniyor** |
-| Merkez adresi (ticaret sicili) | `company_address` | ❌ |
-| Vergi dairesi / vergi no | `company_tax_office`, `company_tax_no` | ❌ |
-| MERSİS / ticari sicil no | `company_registry_no` | ❌ |
-| Telefon | `company_phone` | ❌ |
-| Destek e-posta | `support_email` | 🔶 admin panelde ayarlanabilir; varsayılan `info@covisca.com` |
-| KEP (varsa) | `company_kep` | ❌ (varsa girin; yoksa KEP yok şeklinde belirtin) |
+| Ticari unvan | `company_title` | ✅ Ümit Aslan (seed) |
+| Merkez adresi | `company_address` | ✅ Pendik adresi (seed) |
+| Vergi dairesi / vergi no | `company_tax_office`, `company_tax_no` | 🔶 daire=Pendik ✅ · VKN ⏳ teyit bekliyor |
+| MERSİS / ticari sicil no | `company_registry_no` | ⏳ teyit bekliyor (işletme statüsüne göre) |
+| Telefon | `company_phone` | ✅ 0544 914 76 47 (doğrulandı) |
+| Destek e-posta | `support_email` | ✅ info@covisca.com (işletme sahibi doğruladı) |
+| KEP (varsa) | `company_kep` | ⏳ teyit bekliyor (varsa girin) |
 | Web sitesi alan adı | — | ✅ covisca.com |
 
 Bu değerler admin `/admin/kurucu` → Şirket bilgileri kartından girilir; `/iletisim` + footer otomatik gösterir.
@@ -56,7 +56,7 @@ Bu değerler admin `/admin/kurucu` → Şirket bilgileri kartından girilir; `/i
 | Ödeme sayfasında SSL/HTTPS | ⏳ | Hostinger'da SSL kurulumu + HTTPS yönlendirmesi → `HOSTINGER_DEPLOYMENT.md` |
 | Web sitesi erişilebilir (canlı domain) | ⏳ | Deployment planı onayınızdan sonra yüklenir |
 | Ürün/hizmet lisansları | ✅ | Yazılım SaaS; özel lisans gerektirmeyen faaliyet (gıda vb. değil) |
-| iyzico + Visa + Mastercard logoları | 🔶 | Logolar yalnız **gerçek ödeme aktifken** render edilir; logo paketini siz sağlayınca `server/php/public/assets/pay/` altına konur (dosya adları: `iyzico.svg|png`, `visa.svg|png`, `mastercard.svg|png`) — onaysız hizmet onaylı gösterilmez |
+| iyzico + Visa + Mastercard logoları | ✅ | Resmî paket uygulandı: `assets/pay/iyzico-card-band.svg` (iyzico+Visa+Mastercard+Troy) footer+checkout; admin toggle ile görünür yapılır | Logolar yalnız **gerçek ödeme aktifken** render edilir; logo paketini siz sağlayınca `server/php/public/assets/pay/` altına konur (dosya adları: `iyzico.svg|png`, `visa.svg|png`, `mastercard.svg|png`) — onaysız hizmet onaylı gösterilmez |
 
 ## 5. Başvuru belgeleri (⊙ — sizin yüklemeniz gerekir, iyzico paneli üzerinden)
 
@@ -94,3 +94,19 @@ Bu değerler admin `/admin/kurucu` → Şirket bilgileri kartından girilir; `/i
 - Logo paketi (siz sağlayınca otomatik render)
 - Canlı deployment + SSL (HOSTINGER_DEPLOYMENT.md, onayınıza bağlı)
 - Hukuki metinler: inceleme için yayınlanabilir (taslak bayrağıyla); uzman onayı lansman öncesi
+
+
+---
+
+## 9. 10 Aralık uygulama güncellemesi (d34a35f)
+
+- 8 hukuki metin + Hakkımızda/İletişim metinleri işletme tarafından sağlanan dosyadan uygulandı
+  (migration seed; uzman onaylı sürüme dokunulmaz; tümü hâlâ **TASLAK** — avukat onayı lansman şartı).
+- Resmî iyzico logo paketi: footer band + checkout düğmesi asset'lere eklendi; görünürlük admin toggle
+  (`show_payment_logos`) veya gerçek ödeme aktifliği ile kontrol edilir; incelenme notu ile.
+- **Ön Bilgilendirme Formu** checkout ekranına bağlandı: paket/özellikler, mağaza, dönem, vergiler dahil
+  toplam, indirim, ödeme yöntemi, dönem başlangıç/bitiş, yenileme/iptal, cayma/iade — **tümü gerçek
+  sipariş verisinden**; "okudum" onayı zorunlu ve `consents` tablosuna kaydedilir; son düğme
+  "Ödeme yap ve aboneliği başlat".
+- Admin `/admin/site` sözleşme formundaki çift Metin alanı tek alana indirildi.
+- Test: `launch.test.php` 79 kontrol; tam suite **37 dosya / 1.720 kontrol / 0 hata**.

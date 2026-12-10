@@ -47,8 +47,11 @@ Sistem ayarları: `company_title, company_address, company_tax_office, company_t
 company_registry_no, company_phone, company_kep` — admin `/admin/kurucu` → Şirket bilgileri kartından girilir;
 `/iletisim`, `/hakkimizda` ve public footer otomatik gösterir.
 
-- ❌ **Değerler sizden bekleniyor (uydurulmadı).** Eksik alanlar `/admin/kurucu` kartında ve
-  "açık lansman engelleri" listesinde görünür.
+- 🔶 **10 Aralık güncellemesi:** Doğrulanan değerler seed'e işlendi — unvan **Ümit Aslan**, adres
+  Kavakpınar Mah. Burak Sok. No:24 İç Kapı 3 Pendik/İstanbul, vergi dairesi Pendik, iş telefonu
+  0544 914 76 47, info@covisca.com. **VKN, sicil/MERSİS, KEP ve işletme statüsü TEYİT BEKLİYOR**
+  (alanlar `/admin/kurucu` kartında korunur; teyit edilince girilir). Kimlik numarası/belge taraması
+  siteye veya repoya eklenmez — iyzico paneli üzerinden iletilir.
 
 ## 5. Ödeme logoları (onaysız gösterim yok)
 
