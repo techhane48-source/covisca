@@ -120,7 +120,9 @@ function real_payment_enabled(PDO $db): bool {
 
 function auto_renewal_enabled(PDO $db): bool {
     if (launch_mode($db) !== 'PRODUCTION') return false;
-    return (string)exp_setting($db, 'auto_renewal', '1') === '1';
+    // "Panelden iptal → iyzico'daki sonraki tahsilat durur" provası sandbox'ta doğrulanmadan AÇILMAZ.
+    if (exp_setting($db, 'iyzico_sandbox_verified') !== '1') return false;
+    return exp_setting($db, 'auto_renewal') === '1';
 }
 
 /* ---- Şirket bilgileri (iyzico İletişim gereksinimi) ---- */

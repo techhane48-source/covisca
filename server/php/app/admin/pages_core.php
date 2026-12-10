@@ -700,6 +700,25 @@ function admin_founder_page(PDO $db): void {
                         ['mode' => $before], ['mode' => $mode, 'confirm_typed' => (string)($_POST['confirm'] ?? '') !== '']);
                     $msg = !empty($r['ok']) ? 'Yayın modu güncellendi: ' . admin_e($mode) : (string)($r['error'] ?? '');
                 }
+            } elseif ($action === 'sandbox_verify') {
+                $note = trim((string)($_POST['note'] ?? ''));
+                if ($note === '') { $msg = 'Doğrulama notu (iyzico panel tarihi/prova detayı) zorunlu.'; }
+                else {
+                    sys_setting_set($db, 'iyzico_sandbox_verified', '1');
+                    sys_setting_set($db, 'iyzico_sandbox_verified_note', $note);
+                    sys_setting_set($db, 'iyzico_sandbox_verified_at', gmdate('Y-m-d H:i:s'));
+                    admin_audit($db, 'founder.sandbox_verify', 'setting', 0, [], ['note' => $note]);
+                    $msg = 'Sandbox iptal→tahsilat durdurma provası doğrulandı olarak işaretlendi. Otomatik yenileme artık açılabilir.';
+                }
+            } elseif ($action === 'auto_renewal') {
+                $on = !empty($_POST['enabled']) ? '1' : '0';
+                if ($on === '1' && (string)sys_setting($db, 'iyzico_sandbox_verified') !== '1') {
+                    $msg = 'Otomatik yenileme açılamaz: önce sandbox iptal→tahsilat durdurma provası doğrulanmalı.';
+                } else {
+                    sys_setting_set($db, 'auto_renewal', $on);
+                    admin_audit($db, 'founder.auto_renewal', 'setting', 0, [], ['enabled' => $on]);
+                    $msg = $on ? 'Otomatik yenileme açıldı (PRODUCTION + doğrulama koşulları sağlandı).' : 'Otomatik yenileme kapatıldı.';
+                }
             } elseif ($action === 'payment_logos') {
                 $on = !empty($_POST['enabled']) ? '1' : '0';
                 sys_setting_set($db, 'show_payment_logos', $on);
@@ -760,7 +779,8 @@ function admin_founder_page(PDO $db): void {
         <div class="kpi"><div class="l">Yayın modu</div><div class="v"><?= admin_e((string)$launch['mode']) ?></div><div class="f"><?= $launch['mode'] === 'PRODUCTION' ? 'herkese açık + gerçek ödeme' : 'kontrollü kabul' ?></div></div>
         <div class="kpi"><div class="l">Üyelik</div><div class="v"><?= $launch['registration'] === 'open' ? 'açık' : 'davetli' ?></div><div class="f">beta davet: <?= (int)$launch['beta_invites'] ?></div></div>
         <div class="kpi"><div class="l">Gerçek ödeme</div><div class="v"><?= $launch['real_payment'] === 'enabled' ? 'AÇIK' : 'KAPALI' ?></div><div class="f">sağlayıcı: <?= admin_e((string)$launch['provider']) ?><?= $launch['iyzico_sandbox_url'] ? ' (sandbox URL)' : '' ?></div></div>
-        <div class="kpi"><div class="l">Otomatik yenileme</div><div class="v"><?= $launch['auto_renewal'] === 'enabled' ? 'açık' : 'kapalı' ?></div><div class="f">iyzico panel plan ayarı ile uyumlu olmalı</div></div>
+        <div class="kpi"><div class="l">Otomatik yenileme</div><div class="v"><?= $launch['auto_renewal'] === 'enabled' ? 'açık' : 'kapalı' ?></div><div class="f">kapalı: sandbox iptal→tahsilat provası doğrulanmadı</div></div>
+        <div class="kpi"><div class="l">Sandbox doğrulama</div><div class="v"><?= sys_setting($db, 'iyzico_sandbox_verified') === '1' ? 'yapıldı' : 'bekliyor' ?></div><div class="f"><?= admin_e((string)sys_setting($db, 'iyzico_sandbox_verified_note')) ?></div></div>
         <div class="kpi"><div class="l">Webhook (24s)</div><div class="v"><?= (int)$launch['webhook_events_24h'] ?></div><div class="f">son: <?= admin_e($launch['webhook_last_received'] !== '' ? $launch['webhook_last_received'] : '—') ?></div></div>
         <div class="kpi"><div class="l">Son başarılı ödeme</div><div class="v"><?= $launch['last_paid_payment'] ? admin_money((float)$launch['last_paid_payment']['amount']) : '—' ?></div><div class="f"><?= $launch['last_paid_payment'] ? admin_e((string)$launch['last_paid_payment']['email']) . ' · ' . admin_e((string)$launch['last_paid_payment']['paid_at']) : 'kayıt yok' ?></div></div>
         <div class="kpi"><div class="l">Son başarısız ödeme</div><div class="v"><?= $launch['last_failed_payment'] ? admin_e((string)$launch['last_failed_payment']['paid_at'] ?? (string)$launch['last_failed_payment']['created_at']) : '—' ?></div><div class="f"><?= $launch['last_failed_payment'] ? admin_e((string)$launch['last_failed_payment']['email']) : 'kayıt yok' ?></div></div>
@@ -782,6 +802,20 @@ function admin_founder_page(PDO $db): void {
           <span class="adm-badge <?= $v === 'reviewed' ? 'ok' : ($v === 'draft' ? 'muted' : 'bad') ?>"><?= admin_e((string)$k) ?>: <?= $v === 'reviewed' ? 'onaylı' : ($v === 'draft' ? 'TASLAK' : 'yok') ?></span>
         <?php endforeach; ?>
       </p>
+      <h3 style="margin-top:10px">Sandbox doğrulama + otomatik yenileme</h3>
+      <p class="hint">İptal (Abonelik ekranı/panel) → iyzico'daki SONRAKİ tahsilatın durduğunu sandbox'ta
+        doğrulayın (IYZICO_SANDBOX_GUIDE.md senaryo 8/iptal). Doğrulama notunu girin; ancak bundan sonra
+        otomatik yenileme açılabilir.</p>
+      <form method="post" action="/admin/kurucu" class="row">
+        <?= admin_csrf_field() ?><input type="hidden" name="action" value="sandbox_verify">
+        <div style="grid-column:1/-1"><label>Doğrulama notu (tarih + prova detayı)</label><input name="note" required></div>
+        <div><button class="btn sm" type="submit">Doğrulandı olarak işaretle</button></div>
+      </form>
+      <form method="post" action="/admin/kurucu" class="row" style="margin-top:8px">
+        <?= admin_csrf_field() ?><input type="hidden" name="action" value="auto_renewal">
+        <label style="font-weight:400"><input type="checkbox" name="enabled" value="1" style="width:auto" <?= sys_setting($db, 'auto_renewal') === '1' ? 'checked' : '' ?>> otomatik yenileme açık</label>
+        <div><button class="btn sm" type="submit">Uygula</button></div>
+      </form>
       <h3 style="margin-top:10px">Ödeme marka şeridi (iyzico incelemesi)</h3>
       <form method="post" action="/admin/kurucu" style="display:flex;gap:10px;align-items:center">
         <?= admin_csrf_field() ?><input type="hidden" name="action" value="payment_logos">

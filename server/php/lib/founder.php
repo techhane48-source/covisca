@@ -385,8 +385,13 @@ function founder_launch_status(PDO $db): array {
             'iyzico_keys' => $provider === 'mock' ? 'iyzico anahtarları bekleniyor' : null,
             'smtp_delivery' => $smtp === 'configured' ? null : 'SMTP teslim kanıtı bekleniyor',
             'legal_review' => in_array('draft', $legal, true) ? 'hukuki metinlerde uzman onayı bekliyor' : null,
+            'auto_renewal_verify' => exp_setting($db, 'iyzico_sandbox_verified') === '1'
+                ? null
+                : 'otomatik yenileme için sandbox iptal→tahsilat provası bekliyor',
             'hostinger_verify' => 'üretim ortam doğrulaması (cron/limit/RPO-RTO) bekleniyor',
         ],
+        'sandbox_verified' => exp_setting($db, 'iyzico_sandbox_verified') === '1',
+        'sandbox_verified_note' => exp_setting($db, 'iyzico_sandbox_verified_note'),
     ];
 }
 

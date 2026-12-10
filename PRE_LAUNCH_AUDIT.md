@@ -86,3 +86,19 @@ company_registry_no, company_phone, company_kep` — admin `/admin/kurucu` → �
 3. iyzico inceleme hesabı oluştur (bir kez; şifreyi ekran dışında paylaşmayın — bu rapora yazmayın).
 4. iyzico başvuru formunda site adresini bildirin; "gerçek ödeme henüz etkin değildir" beyanı
    (`IYZICO_APPLICATION_CHECKLIST.md` §7-6) — beyan doğrudur: ödeme kapıları kapalıdır.
+
+
+---
+
+## 9. Kupon/onay akışı + kabul kaydı (güncelleme)
+
+| Senaryo | Durum | Kanıt |
+|---|---|---|
+| S1: Kupon **onaydan önce** uygulanır; müşteri vergiler dahil **kesin tutarı** görür (374,92 ₺ örneği) | ✅ | `launch.test.php` S1 |
+| S2: Tutar değişirse (kupon/fiyat) eski onay geçersiz — **yeniden onay zorunlu** (sunucu tutar bağlama) | ✅ | `app_checkout_verify_amount` + checkout "Tutar değişti" akışı |
+| S3: Her ödeme oturumuna: görülen **Ön Bilgilendirme içeriği** (okunabilir metin) + kabul edilen **tüm sözleşme sürümleri** (8 tür) + kupon/tutar kaydedilir | ✅ | `payment_checkouts.pre_billing_json` / `consent_versions_json` |
+| Otomatik yenileme: sandbox "iptal → sonraki tahsilat durur" provası **doğrulanana kadar KAPALI** | ✅ kapı | `auto_renewal_enabled` üçlü koşul (PRODUCTION + doğrulama + toggle) |
+| Panelden iptal → iyzico sonraki tahsilatı durdurma **sandbox provası** | ⏳ **harici bağımlılık** (sandbox anahtarları) |
+
+Checkout artık iki adımlıdır: 1) kupon+profil → kesin tutar önizlemesi; 2) onay → checkout.
+Son düğme: "Ödeme yap ve aboneliği başlat — ₺kesin-tutar".

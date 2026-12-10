@@ -1238,6 +1238,14 @@ function covisca_migrate(PDO $db): void {
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )");
     $db->exec('CREATE INDEX IF NOT EXISTS idx_consents_user ON consents(user_id, kind)');
+    /* Ödeme oturumuna kabul kaydı: görülen Ön Bilgilendirme içeriği + kabul edilen sözleşme sürümleri. */
+    $ckCols = array_column($db->query('PRAGMA table_info(payment_checkouts)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    if (!in_array('pre_billing_json', $ckCols, true)) {
+        $db->exec('ALTER TABLE payment_checkouts ADD COLUMN pre_billing_json TEXT');
+    }
+    if (!in_array('consent_versions_json', $ckCols, true)) {
+        $db->exec('ALTER TABLE payment_checkouts ADD COLUMN consent_versions_json TEXT');
+    }
     $db->exec("CREATE TABLE IF NOT EXISTS beta_invites (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         email TEXT NOT NULL UNIQUE,
@@ -1383,6 +1391,11 @@ LEGALTXT],
 
     /* Yayın modu varsayılanı: PRE_LAUNCH (iyzico incelemesi / kontrollü kabul). */
     $db->prepare("INSERT OR IGNORE INTO system_settings (key, value, updated_at) VALUES ('launch_mode', 'PRE_LAUNCH', ?)")
+        ->execute([gmdate('Y-m-d H:i:s')]);
+    /* Otomatik yenileme: sandbox'ta "panelden iptal → sonraki tahsilat durur" provası DOĞRULANMADAN kapalı kalır. */
+    $db->prepare("INSERT OR IGNORE INTO system_settings (key, value, updated_at) VALUES ('auto_renewal', '0', ?)")
+        ->execute([gmdate('Y-m-d H:i:s')]);
+    $db->prepare("INSERT OR IGNORE INTO system_settings (key, value, updated_at) VALUES ('iyzico_sandbox_verified', '0', ?)")
         ->execute([gmdate('Y-m-d H:i:s')]);
     $db->exec("CREATE TABLE IF NOT EXISTS expenses (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
