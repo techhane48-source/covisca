@@ -133,3 +133,27 @@ php ops.php health              # cron nabızları 'stale' başlar; cron kurulun
 - [ ] Senkron: en az bir mağaza başarılı; `sync.php` heartbeat ok
 - [ ] Yedek: `backup.php` heartbeat ok; disk büyümesi normal
 - [ ] `/admin/sistem` hata kayıtları boş
+
+
+---
+
+## 11. Yayına alma durumu — 23eb01a (11 Aralık 2026)
+
+**Dışarıdan canlı test (bu makineden):**
+- `https://covisca.com` → **200**, SSL doğrulaması geçerli (ssl_verify=0) ✅
+- `http://covisca.com` → **301** → HTTPS yönlendirmesi çalışıyor ✅
+- `/healthz, /fiyat, /hukuki/privacy, /iletisim, /giris` → **hepsi 404** — uygulama sunucuda DEĞİL; ana sayfa
+  Hostinger yer tutucu içeriği (~20 KB, "This Page Does Not Exist" şablonu).
+
+**Dağıtım engeli (tam adım):** **Sunucu erişimi yok** —
+1. SSH kapalı: `ssh covisca.com` → port 22 connection timed out (hPanel'de SSH erişimi açılmalı).
+2. SSH kullanıcı adı/anahtar yetkilendirmesi yok (`opencode_ed25519` anahtarı sunucuya eklenmedi).
+3. hPanel erişimi yok (domain → alt dizine yönlendirme, PHP 8.4 + eklentiler, cron, .env sırları elle girilecek).
+
+**Kapatmak için gerekli (tek seferlik):** hPanel → SSH erişimini aç + SSH kullanıcı/ana bilgisayar bilgisini
+ver + `~/.ssh/authorized_keys`'e `opencode_ed25519.pub` ekle (veya FTP bilgisi ver). Ardından
+`HOSTINGER_DEPLOY_SCRIPT.ps1` ($env:COVISCA_SSH ile) yedek → yükleme → kurulum adımlarını otomatik yürütür;
+hPanel'de yalnız 3 elle adım kalır (§4). Gerçek tahsilat kapalı yayınlanır (`PAYMENT_MOCK_ENABLED=0`).
+
+**Yayın sonrası test planı (bekliyor):** kayıt e-postası → Trendyol mağaza bağlantısı (test hesabı) →
+ilk senkron → net kâr raporu; HTTPS/fiyat/iletişim/yasal sayfa kontrolleri. Test sonucu yayın bitince raporlanır.
