@@ -23,6 +23,8 @@ function app_nav(): array {
             ['İndirimler', '/panel/promosyon/indirimler'],
             ['Kampanyalar', '/panel/promosyon/kampanyalar'],
             ['Kampanya Oluştur', '/panel/promosyon/kampanya-olustur'],
+            ['Avantajlı Teklifler', '/panel/promosyon/avantajli-teklifler'],
+            ['Sepet Kampanyaları', '/panel/promosyon/sepet-kampanyalari'],
         ],
         'Raporlar' => [
             ['Sipariş Kârlılık Analizi', '/panel/rapor/siparis-karlilik'],

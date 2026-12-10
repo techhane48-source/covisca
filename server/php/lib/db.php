@@ -174,6 +174,23 @@ function covisca_migrate(PDO $db): void {
         )
         SQL,
         <<<SQL
+        CREATE TABLE IF NOT EXISTS campaign_file_rows (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            upload_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            row_no INTEGER NOT NULL,
+            product_id TEXT NOT NULL DEFAULT '',
+            barcode TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL DEFAULT '',
+            brand TEXT NOT NULL DEFAULT '',
+            model_code TEXT NOT NULL DEFAULT '',
+            price REAL,
+            base_price REAL,
+            join_value TEXT NOT NULL DEFAULT '',
+            FOREIGN KEY (upload_id) REFERENCES promo_uploads(id) ON DELETE CASCADE
+        )
+        SQL,
+        <<<SQL
         CREATE TABLE IF NOT EXISTS settlement_lines (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL,
@@ -646,4 +663,6 @@ function covisca_migrate(PDO $db): void {
     $db->exec('CREATE INDEX IF NOT EXISTS idx_settlement_user_date ON settlement_lines(user_id, marketplace, transaction_date)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_cargo_lines_user_order ON cargo_invoice_lines(user_id, marketplace, order_number)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_cargo_lines_user_parcel ON cargo_invoice_lines(user_id, marketplace, parcel_unique_id)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_campaign_file_rows_upload ON campaign_file_rows(upload_id)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_campaign_file_rows_barcode ON campaign_file_rows(user_id, barcode)');
 }

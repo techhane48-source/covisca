@@ -143,6 +143,7 @@ if ($route === '/panel' || str_starts_with($route, '/panel/')) {
     require_once __DIR__ . '/../app/pages/campaigns.php';
     require_once __DIR__ . '/../app/pages/campaign_builder.php';
     require_once __DIR__ . '/../app/pages/discounts.php';
+    require_once __DIR__ . '/../app/pages/campaign_files.php';
     require_once __DIR__ . '/../app/pages/ads_live.php';
     require_once __DIR__ . '/../app/pages/alerts_entitlement.php';
     require_once __DIR__ . '/../app/pages/pricing_margin.php';
@@ -261,6 +262,14 @@ if ($route === '/panel' || str_starts_with($route, '/panel/')) {
     }
     if ($route === '/panel/promosyon/indirimler') {
         app_discounts_page($db);
+        exit;
+    }
+    if ($route === '/panel/promosyon/avantajli-teklifler') {
+        app_campaign_files_page($db, 'offers');
+        exit;
+    }
+    if ($route === '/panel/promosyon/sepet-kampanyalari') {
+        app_campaign_files_page($db, 'basket');
         exit;
     }
     if ($route === '/panel/rapor/kampanya-karlilik') {
