@@ -40,6 +40,16 @@ function app_plus_page(PDO $db): void {
                     : xlsx_read_rows((string)$file['tmp_name'], 0);
                 $parsed = plus_parse_rows($rows);
                 $res = plus_import($db, $uid, $parsed, $name);
+                if (!empty($res['ok']) && $ext !== 'csv' && !empty($res['upload_id'])) {
+                    // Orijinal Trendyol şablonunu sakla (dışa aktarımda yalnız seçili hücreler yamalanacak).
+                    $upDir = covisca_data_dir() . '/uploads';
+                    if (!is_dir($upDir)) @mkdir($upDir, 0700, true);
+                    $srcPath = $upDir . '/plus-' . (int)$res['upload_id'] . '.xlsx';
+                    if (@copy((string)$file['tmp_name'], $srcPath)) {
+                        $db->prepare('UPDATE promo_uploads SET source_path = ? WHERE id = ?')
+                            ->execute([$srcPath, (int)$res['upload_id']]);
+                    }
+                }
                 flash_set(!empty($res['ok']) ? 'ok' : 'bad', !empty($res['ok'])
                     ? $res['rows'] . ' plus ürün yüklendi'
                     : (string)($res['error'] ?? 'Dosya okunamadı.'));
@@ -133,12 +143,33 @@ function app_plus_page(PDO $db): void {
             }
             if (!is_dir($exportsDir)) @mkdir($exportsDir, 0700, true);
             $name = 'covisca-plus-' . $uid . '-' . date('YmdHis') . '.xlsx';
-            if (!xlsx_write($exportsDir . '/' . $name, $rows, 'Plus')) {
+            $path = $exportsDir . '/' . $name;
+
+            $act = tariff_active($db, $uid, 'trendyol', 'plus');
+            $source = (string)($act['source_path'] ?? '');
+            $patched = false;
+            if ($source !== '' && is_file($source)) {
+                $templateRows = xlsx_read_rows($source, 0);
+                $sel = [];
+                $st = $db->prepare('SELECT barcode, selected_price FROM promo_plus WHERE upload_id = ? AND selected_price IS NOT NULL');
+                $st->execute([(int)$act['id']]);
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $sr) $sel[(string)$sr['barcode']] = (float)$sr['selected_price'];
+                $updates = [];
+                for ($i = 1, $n = count($templateRows); $i < $n; $i++) {
+                    $bc = (string)($templateRows[$i][2] ?? '');
+                    if ($bc === '' || !isset($sel[$bc])) continue; // dokunma
+                    $updates['T' . ($i + 1)] = ['value' => $sel[$bc], 'type' => 'n'];
+                }
+                if ($updates) $patched = xlsx_patch_cells($source, $path, $updates);
+                else $patched = xlsx_patch_cells($source, $path, []);
+            }
+            if (!$patched) $patched = xlsx_write($path, $rows, 'Plus');
+            if (!$patched) {
                 flash_set('bad', 'Excel oluşturulamadı.');
             } else {
                 covisca_session_start();
                 $_SESSION['plus_export'] = $name;
-                flash_set('ok', 'Excel oluşturuldu. Dosyayı Trendyol paneline yükleyebilirsin.');
+                flash_set('ok', 'Excel oluşturuldu (Trendyol şablonu korunarak yalnız seçili fiyatlar işlendi). Dosyayı Trendyol paneline yükleyebilirsin.');
             }
             header('Location: ' . $base);
             exit;

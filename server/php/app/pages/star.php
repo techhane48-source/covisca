@@ -36,6 +36,15 @@ function app_star_page(PDO $db): void {
             } else {
                 $parsed = star_parse_rows(xlsx_read_rows((string)$file['tmp_name'], 0));
                 $res = star_import($db, $uid, $parsed, (string)($file['name'] ?? 'star'));
+                if (!empty($res['ok']) && !empty($res['upload_id'])) {
+                    $upDir = covisca_data_dir() . '/uploads';
+                    if (!is_dir($upDir)) @mkdir($upDir, 0700, true);
+                    $srcPath = $upDir . '/star-' . (int)$res['upload_id'] . '.xlsx';
+                    if (@copy((string)$file['tmp_name'], $srcPath)) {
+                        $db->prepare('UPDATE promo_uploads SET source_path = ? WHERE id = ?')
+                            ->execute([$srcPath, (int)$res['upload_id']]);
+                    }
+                }
                 flash_set(!empty($res['ok']) ? 'ok' : 'bad', !empty($res['ok'])
                     ? $res['rows'] . ' ürün yüklendi'
                     : (string)($res['error'] ?? 'Dosya okunamadı.'));
@@ -131,12 +140,33 @@ function app_star_page(PDO $db): void {
             }
             if (!is_dir($exportsDir)) @mkdir($exportsDir, 0700, true);
             $name = 'covisca-etiket-' . $uid . '-' . date('YmdHis') . '.xlsx';
-            if (!xlsx_write($exportsDir . '/' . $name, $rows, 'Etiket')) {
+            $path = $exportsDir . '/' . $name;
+
+            $act = tariff_active($db, $uid, 'trendyol', 'star');
+            $source = (string)($act['source_path'] ?? '');
+            $patched = false;
+            if ($source !== '' && is_file($source)) {
+                $templateRows = xlsx_read_rows($source, 0);
+                $sel = [];
+                $st = $db->prepare('SELECT barcode, selected_price FROM promo_star WHERE upload_id = ? AND selected_price IS NOT NULL');
+                $st->execute([(int)$act['id']]);
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $sr) $sel[(string)$sr['barcode']] = (float)$sr['selected_price'];
+                $updates = [];
+                for ($i = 1, $n = count($templateRows); $i < $n; $i++) {
+                    $bc = (string)($templateRows[$i][1] ?? '');
+                    if ($bc === '' || !isset($sel[$bc])) continue;
+                    $updates['S' . ($i + 1)] = ['value' => $sel[$bc], 'type' => 'n'];
+                }
+                if ($updates) $patched = xlsx_patch_cells($source, $path, $updates);
+                else $patched = xlsx_patch_cells($source, $path, []);
+            }
+            if (!$patched) $patched = xlsx_write($path, $rows, 'Etiket');
+            if (!$patched) {
                 flash_set('bad', 'Excel oluşturulamadı.');
             } else {
                 covisca_session_start();
                 $_SESSION['star_export'] = $name;
-                flash_set('ok', 'Excel oluşturuldu. Dosyayı Trendyol paneline yükleyebilirsin.');
+                flash_set('ok', 'Excel oluşturuldu (Trendyol şablonu korunarak yalnız seçili fiyatlar işlendi). Dosyayı Trendyol paneline yükleyebilirsin.');
             }
             header('Location: ' . $base);
             exit;

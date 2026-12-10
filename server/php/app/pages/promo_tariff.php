@@ -239,6 +239,7 @@ function app_promo_tariff_page(PDO $db): void {
                     $updates['AB' . $excelRow] = ['value' => ((int)$s['selected_band'] === 0 ? 'Manuel Fiyat' : '7 Günlük Fiyat'), 'type' => 'inlineStr'];
                 }
                 if ($updates) $patched = xlsx_patch_cells($source, $path, $updates);
+                else $patched = xlsx_patch_cells($source, $path, []);
             }
             if (!$patched) $patched = xlsx_write($path, $rows, 'Komisyon Tarifesi');
             if (!$patched) {
