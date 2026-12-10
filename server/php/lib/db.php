@@ -730,6 +730,23 @@ function covisca_migrate(PDO $db): void {
     $db->exec('CREATE INDEX IF NOT EXISTS idx_mail_outbox_due ON mail_outbox(status, next_at)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_mail_outbox_user ON mail_outbox(user_id, status)');
 
+    // Giriş/kayıt denemesi sınırlama (brute-force koruması).
+    $db->exec("CREATE TABLE IF NOT EXISTS auth_throttle (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,
+        ident TEXT NOT NULL DEFAULT '',
+        ip TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_throttle_lookup ON auth_throttle(kind, ident, ip, created_at)');
+
+    // Kullanıcı + pazaryeri başına TEK entegrasyon (eşzamanlı kayıtta mükerrer engeli).
+    try {
+        $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_integrations_user_market ON integrations(user_id, marketplace)');
+    } catch (Throwable $e) {
+        // Mevcut mükerrer kayıt varsa index kurulamaz; veri temizlenince kurulur.
+    }
+
     // Şema işaretleri (tek seferlik veri geçişleri).
     $db->exec("CREATE TABLE IF NOT EXISTS schema_meta (
         key TEXT PRIMARY KEY,

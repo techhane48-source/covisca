@@ -1,0 +1,199 @@
+# covisca — Test Raporu
+
+**Tarih:** 10 Aralık 2026
+**Ortam:** Windows 11 · PHP 8.4 CLI · SQLite 3 (WAL) · yerel geliştirme sunucusu `http://localhost:8010`
+**İzolasyon:** Tüm birim/entegrasyon testleri `sqlite::memory:` üzerinde çalışır. Canlı DB'ye dokunan
+kontroller **salt okuma**dır. Gerçek ödeme alınmadı, canlı mağazada yazma işlemi yapılmadı.
+
+---
+
+## 1. Test envanteri
+
+| Tür | Dosya / araç | Kapsam |
+|---|---|---|
+| Birim | 28 `*.test.php` (958 kontrol) | motor, kargo, iade, rapor, e-posta, güvenlik, kampanya, tarife |
+| Entegrasyon | `order.test.php`, `sync.test.php`, `mail.test.php`, `auth_email.test.php` | uçtan uca sipariş/senkron/mail/hesap akışı |
+| Bağımsız finans | `audit-financial.php` (geçici) | 3.027 kontrol, motor fonksiyonlarını kullanmaz |
+| Tenant izolasyonu | `audit-tenant.php` (geçici) | 19 kontrol |
+| HTTP duman | `audit-perf.php`, `audit-security-http.php` | 24 sayfa + 5 güvenlik senaryosu |
+| Eşzamanlılık | `audit-concurrency.php` | 4 paralel yazar × 150 kayıt |
+| Gerçek SMTP | canlı gönderim + IMAP doğrulama | 6 şablon, DKIM/SPF/DMARC |
+| Regresyon | tüm suite, her düzeltmeden sonra | 28 dosya |
+
+> Geçici denetim betikleri `%TEMP%` altında tutuldu; depoya eklenmedi (tek seferlik denetim araçları).
+
+---
+
+## 2. Çalıştırma
+
+```powershell
+# tüm testler
+Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php $_.FullName }
+
+# geliştirme sunucusu
+php -S localhost:8010 -t server/php/public server/php/public/index.php
+
+# kuyruk / rapor / yedek (CLI)
+php server/php/mail_queue.php
+php server/php/notify.php --force
+php server/php/backup.php 14
+```
+
+---
+
+## 3. Sonuçlar
+
+### 3.1 Birim + entegrasyon (28 dosya)
+
+| Dosya | Kontrol | Sonuç |
+|---|---|---|
+| api | 10 | ✅ |
+| auth_email | 56 | ✅ |
+| campaign_builder | 28 | ✅ |
+| campaign_excel | 32 | ✅ |
+| cargo | 55 | ✅ |
+| cost_missing | 11 | ✅ |
+| csv | 16 | ✅ |
+| engine | 49 | ✅ |
+| entitlement | 35 | ✅ |
+| extra_expense | 19 | ✅ |
+| finance | 23 | ✅ |
+| flash | 5 | ✅ |
+| foundation | 46 | ✅ |
+| import_settings | 23 | ✅ |
+| mail | 206 | ✅ |
+| map | 48 | ✅ |
+| margin_update | 11 | ✅ |
+| order | 53 | ✅ |
+| plus | 6 | ✅ |
+| pricing | 11 | ✅ |
+| products | 46 | ✅ |
+| product_fields | 16 | ✅ |
+| reports | 16 | ✅ |
+| **security (yeni)** | 16 | ✅ |
+| settings_recalc | 26 | ✅ |
+| sync | 22 | ✅ |
+| tariff | 59 | ✅ |
+| view | 14 | ✅ |
+| **Toplam** | **958** | **0 hata** |
+
+### 3.2 Bağımsız finansal doğrulama
+
+```
+Bağımsız finansal kontrol: 3027 geçti, 1 kaldı
+Fark: calc_round2(-1.005) vs calc_order_round2(-1.005) → 1 kuruş (gösterim)
+```
+960 satır kombinasyonu (fiyat × maliyet × oran × KDV) + sipariş düzeyi + mikro ihracat + HB +
+solver ters kontrolü. Ayrıntı: `FINANCIAL_ACCURACY.md`.
+
+### 3.3 Kayıtlı sipariş tutarlılığı (canlı DB, salt okuma)
+
+```
+Sipariş: 8260 (maliyeti tam)
+Kâr kimliği tutmayan: 0 (maks fark 0.0049)
+Tek satırlı siparişte satış/maliyet uyuşmazlığı: 0 / 0
+Negatif net KDV: 0 · Negatif stopaj: 0 · Marj tutarsız: 0
+```
+
+Veritabanı bütünlüğü: `integrity_check=ok`, `foreign_keys=1`, `journal_mode=wal`, 0 FK ihlali,
+0 yetim satır, 0 mükerrer sipariş/ürün.
+
+### 3.4 Multi-tenant izolasyonu (19 kontrol)
+
+- Ürün listesi, rapor toplamları, maliyet/desi güncelleme, entegrasyon kimliği, ayarlar
+- Aynı barkod ve aynı sipariş numarası iki kiracıda → birbirine sızmıyor
+- Sonuç: **19/19 geçti**
+
+### 3.5 HTTP duman testi (24 sayfa)
+
+Tüm panel sayfaları ve raporlar HTTP 200. En yavaş sayfa (düzeltme sonrası):
+
+| Sayfa | Süre | Boyut |
+|---|---|---|
+| Ürün Komisyon Tarifesi | 159 ms | 0,20 MB |
+| Hakediş & Desi | 220 ms | 8,2 KB |
+| Kâr Marjı Listesi | 202 ms | 53,9 KB |
+| Sipariş Kârlılık | 138 ms | 339 KB |
+| Ürün Kârlılık | 144 ms | 352 KB |
+| Diğer 19 sayfa | 65–290 ms | < 230 KB |
+
+### 3.6 Güvenlik HTTP testleri (5 senaryo)
+
+```
+API girişsiz reddedilir            OK (Giriş gerekli)
+API CSRF olmadan yazamaz           OK (CSRF doğrulaması başarısız)
+API oturumu görüyor                OK
+11 yanlış girişten sonra kilit     OK
+Tarife sayfası < 2 MB              OK (0,2 MB / 185 ms)
+```
+
+CLI betik web erişimi (doc root `server/php`):
+```
+/apply-costs.php → 403   /sync.php → 403   /backup.php → 403
+/notify.php → 403        /resync-user.php → 403
+```
+
+### 3.7 Eşzamanlılık (izole geçici DB)
+
+```
+4 paralel yazar × 150 kayıt
+Süre: 829 ms · yazılan: 600/600 · mükerrer: 0 · integrity: ok · hata: 0
+```
+WAL + `busy_timeout=5000` yeterli. (Not: 100 mağaza ölçeği test edilmedi.)
+
+### 3.8 E-posta / SMTP
+
+| Test | Sonuç |
+|---|---|
+| `01-dogrulama` gerçek gönderim | ✅ kabul (250) |
+| `02-hos-geldin` | ✅ kuyruk → gönderildi |
+| `03-sifre-sifirlama` | ✅ (bağlantı açmak şifreyi değiştirmiyor) |
+| `04-yeni-giris` | ✅ |
+| `10-gunluk-kar-raporu` | ✅ gerçek veri: 28 sipariş · 58.147,46 ₺ · %24,71 |
+| `11-trendyol-baglanti` | ✅ (24 saat cooldown) |
+| DKIM/SPF/DMARC | ✅ `dkim=pass s=hostingermail-a`, `spf=pass`, `dmarc=pass` |
+| 13 şablon render | ✅ 206 kontrol |
+| Mükerrer gönderim | ✅ dedupe engelledi |
+
+### 3.9 Kayıt / doğrulama / şifre akışı (HTTP)
+
+```
+kayıt → /dogrula · doğrulanmadan /panel → /dogrula
+kod → /panel · hoş geldin kuyruğa → gönderildi
+şifre sıfırlama: eski şifre reddedildi, yeni çalıştı, token tek kullanım
+```
+
+---
+
+## 4. Düzeltme sonrası regresyon
+
+Her düzeltmeden sonra **28 test dosyası** yeniden çalıştırıldı: **0 hata**.
+Etkilenen akışlar ayrıca HTTP ile doğrulandı (tarife sayfası seçim/dışa aktarma, giriş, API, kampanya).
+
+---
+
+## 5. Test edilmeyen / kısmi alanlar (başarılı sayılmadı)
+
+| Alan | Neden |
+|---|---|
+| Abonelik, ödeme, fatura, 7 gün deneme | Altyapı yok — test edilecek kod yok |
+| Paket limitleri / tek mağaza iş kuralı | Kod yok |
+| Admin paneli / audit log | Kod yok |
+| KVKK hesap silme / veri dışa aktarma | Kod yok |
+| Gerçek mobil cihaz (iOS/Android) | Yalnız CSS/media query ve masaüstü tarayıcı |
+| 100+ mağaza yük testi | Mevcut veri 3 mağaza / 16.731 sipariş |
+| Trendyol 429/kesinti simülasyonu | Canlı API'ye yük bindirilmedi |
+| Yedekten geri yükleme | Prosedür yok, tatbikat yapılmadı |
+| Hostinger üretim ortamı | Deploy edilmedi |
+| Harici pentest / WAF | Kapsam dışı |
+| Ödeme webhook idempotency | Sağlayıcı yok |
+
+---
+
+## 6. Sonuç
+
+- Kod tabanının mevcut işlevleri **regresyonsuz**: 958 kontrol, 0 hata.
+- Finansal motor bağımsız hesaplayıcıyla doğrulandı.
+- Bu turda 2 kritik + 4 yüksek teknik açık kapatıldı ve her biri testle kanıtlandı.
+- Ticari lansman için gereken **abonelik/ödeme/KVKK/admin** alanları test edilemedi çünkü kod yok;
+  bu nedenle lansman onayı verilmedi (`LAUNCH_READINESS.md`).

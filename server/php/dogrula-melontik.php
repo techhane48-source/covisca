@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit("Bu betik yalnızca komut satırından çalıştırılabilir.\n"); }
 /*
  * covisca — 30 günlük melontik karşılaştırması (sipariş bazında, kanıt aracı).
  * Kullanım: php dogrula-melontik.php <Bearer token> [userId=3] [baslangic=2026-11-10] [bitis=2026-12-09]

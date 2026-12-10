@@ -358,6 +358,12 @@ function app_promo_tariff_page(PDO $db): void {
     $pages = max(1, (int)ceil($totalGroups / $per));
     $pageGroups = array_slice($groups, ($page - 1) * $per, $per);
 
+    // Varyantlar varsayılan olarak KAPALI gelir; "Varyantları Düzenle" ile tek grup açılır.
+    // Neden: bir grupta 150+ varyant olabiliyor; hepsini 4 bant formuyla basmak sayfayı 13 MB'a çıkarıyordu.
+    $expandPid = preg_match('/^[a-f0-9]{32}$/', (string)($_GET['varyant'] ?? '')) ? (string)$_GET['varyant'] : '';
+    $vpageReq = max(1, (int)($_GET['vsayfa'] ?? 1));
+    $vper = 100;
+
     $variantsByKey = [];
     foreach ($allItems as $it) {
         $variantsByKey[(string)$it['title'] . '|' . (string)$it['model_code']][] = $it;
@@ -372,11 +378,12 @@ function app_promo_tariff_page(PDO $db): void {
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) $products[(string)$p['barcode']] = $p;
     }
 
-    // Varyant satırlarında da kâr gösterileceği için varyantların ürün maliyeti/desisi gerekir
+    // Varyant satırlarında da kâr gösterileceği için yalnız AÇILAN grubun varyant ürünleri yüklenir.
     $variantProducts = [];
-    if ($pageGroups) {
+    if ($expandPid !== '' && $pageGroups) {
         $vb = [];
         foreach ($pageGroups as $g) {
+            if ($g['pid'] !== $expandPid) continue;
             foreach ($variantsByKey[$g['key']] ?? [] as $it) $vb[] = (string)$it['barcode'];
         }
         foreach (array_chunk(array_values(array_unique($vb)), 400) as $chunk) {
@@ -655,8 +662,12 @@ function app_promo_tariff_page(PDO $db): void {
                   data-b4-margin="<?= $bands[4] !== null ? view_e((string)$bands[4]['margin']) : '' ?>">
                 <td class="c-var">
                   <input type="checkbox" class="mrow-check" form="bulk-form" name="barcodes[]" value="<?= view_e((string)$rep['barcode']) ?>" hidden>
-                  <button class="mpill" type="button" data-variants="<?= view_e($g['pid']) ?>">⌄ <?= (int)$g['variants'] ?></button>
-                  <div class="mpill-label">Varyantları Düzenle</div>
+                  <a class="mpill" href="<?= view_e(view_url($base, ['sayfa' => (string)$page, 'varyant' => $g['pid'], 'vsayfa' => 1] + $baseQuery) . '#p-' . $g['pid']) ?>">⌄ <?= (int)$g['variants'] ?></a>
+                  <?php if ($expandPid === $g['pid']): ?>
+                    <a class="mpill-label" style="text-decoration:none" href="<?= view_e(view_url($base, ['sayfa' => (string)$page] + $baseQuery) . '#p-' . $g['pid']) ?>">Kapat</a>
+                  <?php else: ?>
+                    <div class="mpill-label">Varyantları Düzenle</div>
+                  <?php endif; ?>
                 </td>
                 <td class="c-prod">
                   <div class="mprod-img"><?= view_e(mb_substr($g['brand'] !== '' ? $g['brand'] : $g['title'], 0, 1)) ?></div>
@@ -722,11 +733,21 @@ function app_promo_tariff_page(PDO $db): void {
                 </td>
               </tr>
 
-              <?php foreach ($variantsByKey[$g['key']] ?? [] as $it):
+              <?php
+              $variants = $variantsByKey[$g['key']] ?? [];
+              $vtotal = count($variants);
+              $vpages = max(1, (int)ceil($vtotal / $vper));
+              $vp = min($vpageReq, $vpages);
+              if ($expandPid === $g['pid']) {
+                  $variants = array_slice($variants, ($vp - 1) * $vper, $vper);
+              } else {
+                  $variants = [];
+              }
+              foreach ($variants as $it):
                   $vprod = $variantProducts[(string)$it['barcode']] ?? null;
                   $vSel = $it['selected_band'] !== null ? (int)$it['selected_band'] : null;
               ?>
-                <tr class="mvar-item mvar-of-<?= view_e($g['pid']) ?>" hidden>
+                <tr class="mvar-item mvar-of-<?= view_e($g['pid']) ?>">
                   <td class="c-var"></td>
                   <td class="c-prod">
                     <div class="mvar-barcode"><?= view_e((string)$it['barcode']) ?></div>
@@ -775,6 +796,20 @@ function app_promo_tariff_page(PDO $db): void {
                   </td>
                 </tr>
               <?php endforeach; ?>
+              <?php if ($expandPid === $g['pid'] && $vpages > 1): ?>
+                <tr>
+                  <td colspan="9" style="padding:10px;text-align:center;background:var(--surface-2, #f7f8fa)">
+                    <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;align-items:center">
+                      <span class="small muted"><?= $vtotal ?> varyant · sayfa <?= $vp ?>/<?= $vpages ?></span>
+                      <?php for ($vi = 1; $vi <= min($vpages, 10); $vi++): ?>
+                        <a class="tab<?= $vi === $vp ? ' is-active' : '' ?>"
+                           href="<?= view_e(view_url($base, ['sayfa' => (string)$page, 'varyant' => $g['pid'], 'vsayfa' => $vi] + $baseQuery) . '#p-' . $g['pid']) ?>"><?= $vi ?></a>
+                      <?php endfor; ?>
+                      <?php if ($vpages > 10): ?><span class="small muted">… <?= $vpages ?></span><?php endif; ?>
+                    </div>
+                  </td>
+                </tr>
+              <?php endif; ?>
             <?php endforeach; ?>
           </tbody>
         </table>

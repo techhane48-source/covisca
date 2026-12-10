@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit("Bu betik yalnızca komut satırından çalıştırılabilir.\n"); }
 /*
  * covisca — eski koltuk örtüsü varyantlarını (katalogdan kaldırılmış ama siparişlerde var)
  * maliyetleriyle sisteme ekler: hepsi koltuk örtüsü = 335 ₺ (komisyon 21%, KDV 10%).

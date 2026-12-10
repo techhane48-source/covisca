@@ -9,6 +9,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/verify.php';
 require_once __DIR__ . '/../../lib/mail_events.php';
+require_once __DIR__ . '/../../lib/throttle.php';
 
 function app_login_page(PDO $db): void {
     $mode = (($_GET['kayit'] ?? '') === '1') ? 'register' : 'login';
@@ -33,46 +34,59 @@ function app_login_page(PDO $db): void {
         if (!csrf_valid($_POST['_csrf'] ?? null)) {
             $error = 'Oturum doğrulaması başarısız. Sayfayı yenileyip tekrar deneyin.';
         } elseif ($mode === 'register') {
-            $r = handle_register($db, ['email' => $email, 'password' => $password, 'name' => $name]);
-            if (empty($r['ok'])) {
-                $error = (string)($r['error'] ?? 'Kayıt yapılamadı.');
+            $thr = register_throttle_check($db, verify_client_ip());
+            if (empty($thr['ok'])) {
+                $error = (string)($thr['error'] ?? 'Çok fazla kayıt denemesi.');
             } else {
-                $uid = (int)$r['id'];
-                covisca_login_user($uid, mb_strtolower($email), user_session_epoch($db, $uid));
-
-                // Doğrulama kodu: işlem kesinleştikten sonra doğrudan gönderilir.
-                $sent = mail_event_verification($db, $uid, verify_client_ip());
-                if (empty($sent['ok'])) {
-                    flash_set('warn', 'Hesabınız oluşturuldu ancak doğrulama e-postası gönderilemedi: '
-                        . (string)($sent['error'] ?? 'bilinmeyen hata') . ' · Yeni kod isteyebilirsiniz.');
+                $r = handle_register($db, ['email' => $email, 'password' => $password, 'name' => $name]);
+                if (empty($r['ok'])) {
+                    $error = (string)($r['error'] ?? 'Kayıt yapılamadı.');
                 } else {
-                    flash_set('ok', 'Doğrulama kodu e-posta adresinize gönderildi. Kod 5 dakika geçerlidir.');
-                }
-                header('Location: /dogrula');
-                exit;
-            }
-        } else {
-            $r = handle_login($db, ['email' => $email, 'password' => $password]);
-            if (empty($r['ok'])) {
-                $error = (string)($r['error'] ?? 'Giriş yapılamadı.');
-            } else {
-                $uid = (int)$r['id'];
-                covisca_login_user($uid, (string)($r['email'] ?? $email), user_session_epoch($db, $uid));
+                    register_throttle_record($db, verify_client_ip());
+                    $uid = (int)$r['id'];
+                    covisca_login_user($uid, mb_strtolower($email), user_session_epoch($db, $uid));
 
-                // Gerçek yeni cihaz bildirimi (ilk cihaz hariç, günde 1).
-                $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
-                $ip = verify_client_ip();
-                $dev = device_register($db, $uid, $ua, $ip);
-                if (!empty($dev['notify'])) {
-                    mail_event_new_device($db, $uid, (string)$dev['label'], $ip);
-                }
-
-                if (!user_is_verified($db, $uid)) {
+                    // Doğrulama kodu: işlem kesinleştikten sonra doğrudan gönderilir.
+                    $sent = mail_event_verification($db, $uid, verify_client_ip());
+                    if (empty($sent['ok'])) {
+                        flash_set('warn', 'Hesabınız oluşturuldu ancak doğrulama e-postası gönderilemedi: '
+                            . (string)($sent['error'] ?? 'bilinmeyen hata') . ' · Yeni kod isteyebilirsiniz.');
+                    } else {
+                        flash_set('ok', 'Doğrulama kodu e-posta adresinize gönderildi. Kod 5 dakika geçerlidir.');
+                    }
                     header('Location: /dogrula');
                     exit;
                 }
-                header('Location: /panel');
-                exit;
+            }
+        } else {
+            $ip = verify_client_ip();
+            $thr = login_throttle_check($db, $email, $ip);
+            if (empty($thr['ok'])) {
+                $error = (string)($thr['error'] ?? 'Çok fazla başarısız deneme.');
+            } else {
+                $r = handle_login($db, ['email' => $email, 'password' => $password]);
+                if (empty($r['ok'])) {
+                    login_throttle_fail($db, $email, $ip);
+                    $error = (string)($r['error'] ?? 'Giriş yapılamadı.');
+                } else {
+                    login_throttle_clear($db, $email, $ip);
+                    $uid = (int)$r['id'];
+                    covisca_login_user($uid, (string)($r['email'] ?? $email), user_session_epoch($db, $uid));
+
+                    // Gerçek yeni cihaz bildirimi (ilk cihaz hariç, günde 1).
+                    $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+                    $dev = device_register($db, $uid, $ua, $ip);
+                    if (!empty($dev['notify'])) {
+                        mail_event_new_device($db, $uid, (string)$dev['label'], $ip);
+                    }
+
+                    if (!user_is_verified($db, $uid)) {
+                        header('Location: /dogrula');
+                        exit;
+                    }
+                    header('Location: /panel');
+                    exit;
+                }
             }
         }
     }

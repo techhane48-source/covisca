@@ -27,6 +27,7 @@ require_once __DIR__ . '/../lib/env.php';
 require_once __DIR__ . '/../lib/mail.php';
 require_once __DIR__ . '/../lib/verify.php';
 require_once __DIR__ . '/../lib/mail_events.php';
+require_once __DIR__ . '/../lib/throttle.php';
 
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
@@ -93,6 +94,35 @@ function covisca_json_input(): array {
     $decoded = json_decode((string)$raw, true);
     if (is_array($decoded)) return $decoded;
     return $_POST;
+}
+
+/**
+ * API için oturum kontrolü: giriş + epoch + e-posta doğrulaması.
+ * Sayfa katmanındaki app_require_user() ile aynı kuralları uygular.
+ */
+function covisca_api_user(PDO $db): int {
+    $uid = covisca_current_user();
+    if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+
+    if (!isset($_SESSION['epoch'])) {
+        covisca_session_set_epoch(user_session_epoch($db, $uid));
+    } elseif (!auth_session_ok($db, $uid)) {
+        covisca_logout();
+        covisca_respond_json(['ok' => false, 'error' => 'Oturum sona erdi, yeniden giriş yapın']);
+    }
+
+    if (!user_is_verified($db, $uid)) {
+        covisca_respond_json(['ok' => false, 'error' => 'E-posta adresi doğrulanmadı']);
+    }
+    return (int)$uid;
+}
+
+/** API'de durum değiştiren istekler için CSRF (X-CSRF-Token başlığı veya _csrf alanı). */
+function covisca_api_csrf(): void {
+    $token = (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['_csrf'] ?? ''));
+    if (!csrf_valid($token)) {
+        covisca_respond_json(['ok' => false, 'error' => 'CSRF doğrulaması başarısız']);
+    }
 }
 
 /** Yer tutucu (henüz yazılmamış) modül tanımı. */
@@ -315,14 +345,31 @@ try {
     switch ($route) {
         case '/api/register':
             if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
+            $ip = verify_client_ip();
+            $thr = register_throttle_check($db, $ip);
+            if (empty($thr['ok'])) covisca_respond_json(['ok' => false, 'error' => (string)$thr['error']]);
             $r = handle_register($db, covisca_json_input());
-            if ($r['ok']) covisca_login_user((int)$r['id']);
+            if ($r['ok']) {
+                register_throttle_record($db, $ip);
+                covisca_login_user((int)$r['id'], null, user_session_epoch($db, (int)$r['id']));
+                mail_event_verification($db, (int)$r['id'], $ip);
+            }
             covisca_respond_json($r);
 
         case '/api/login':
             if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $r = handle_login($db, covisca_json_input());
-            if ($r['ok']) covisca_login_user((int)$r['id'], (string)($r['email'] ?? ''));
+            $input = covisca_json_input();
+            $ip = verify_client_ip();
+            $email = (string)($input['email'] ?? '');
+            $thr = login_throttle_check($db, $email, $ip);
+            if (empty($thr['ok'])) covisca_respond_json(['ok' => false, 'error' => (string)$thr['error']]);
+            $r = handle_login($db, $input);
+            if ($r['ok']) {
+                login_throttle_clear($db, $email, $ip);
+                covisca_login_user((int)$r['id'], (string)($r['email'] ?? $email), user_session_epoch($db, (int)$r['id']));
+            } else {
+                login_throttle_fail($db, $email, $ip);
+            }
             covisca_respond_json($r);
 
         case '/api/logout':
@@ -335,50 +382,46 @@ try {
 
         case '/api/integration':
             if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_current_user();
-            if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+            $uid = covisca_api_user($db);
+            covisca_api_csrf();
             covisca_respond_json(handle_integration_save($db, $uid, covisca_json_input()));
 
         case '/api/products/cost':
             if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_current_user();
-            if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+            $uid = covisca_api_user($db);
+            covisca_api_csrf();
             covisca_respond_json(handle_product_set_cost($db, $uid, covisca_json_input()));
 
         case '/api/products/desi':
             if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_current_user();
-            if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+            $uid = covisca_api_user($db);
+            covisca_api_csrf();
             covisca_respond_json(handle_product_set_desi($db, $uid, covisca_json_input()));
 
         case '/api/products/desi/bulk':
             if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_current_user();
-            if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+            $uid = covisca_api_user($db);
+            covisca_api_csrf();
             covisca_respond_json(handle_product_set_desis_bulk($db, $uid, covisca_json_input()));
 
         case '/api/products':
             if ($method !== 'GET') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_current_user();
-            if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+            $uid = covisca_api_user($db);
             covisca_respond_json(handle_products_list($db, $uid, covisca_json_input()));
 
         case '/api/dashboard':
             if ($method !== 'GET') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_current_user();
-            if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+            $uid = covisca_api_user($db);
             covisca_respond_json(handle_dashboard($db, $uid, covisca_json_input()));
 
         case '/api/orders/summary':
             if ($method !== 'GET') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_current_user();
-            if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+            $uid = covisca_api_user($db);
             covisca_respond_json(handle_orders_summary($db, $uid, covisca_json_input()));
 
         case '/api/orders':
             if ($method !== 'GET') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_current_user();
-            if ($uid === null) covisca_respond_json(['ok' => false, 'error' => 'Giriş gerekli']);
+            $uid = covisca_api_user($db);
             covisca_respond_json(handle_orders_list($db, $uid, covisca_json_input()));
 
         default:

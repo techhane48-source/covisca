@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit("Bu betik yalnızca komut satırından çalıştırılabilir.\n"); }
 /*
  * covisca — kullanıcının verdiği maliyetleri uygular (tek seferlik).
  *   Koltuk Örtüsü → 335  |  Yastık Alezi → 45 × paket adedi  |  Lastikli çarşaf → 25

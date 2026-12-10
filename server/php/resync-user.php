@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit("Bu betik yalnızca komut satırından çalıştırılabilir.\n"); }
 /*
  * Geçici: tek kullanıcı için tam senkron (kargo tahmini + fatura mutabakatı yenilensin).
  * Kullanım: php resync-user.php <userId> [pencere=14]

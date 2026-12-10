@@ -55,9 +55,11 @@ Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php
 
 ## Yayına alma (Hostinger / paylaşımlı hosting)
 
-1. **Belge kökü (document root) = `server/php`** olacak şekilde yükle.
-   - `server/php/public/index.php` giriş noktasıdır; `.htaccess` yönlendirmeyi yapar.
-   - `server/php/.htaccess` → `lib/ app/ tests/ data/` dizinlerini dışarıdan kapatır.
+1. **Belge kökü (document root) = `server/php/public`** olacak şekilde yükle.
+   - `public/index.php` giriş noktasıdır; `public/.htaccess` yönlendirmeyi yapar.
+   - Böylece `server/.env`, `server/data` ve `server/php/lib|app|tests` **belge kökünün dışında** kalır.
+   - `server/php/.htaccess` ikinci savunma hattıdır (`lib|app|tests|data|vendor` + CLI betikleri reddeder).
+   - `server/php` kökündeki tüm `*.php` betikleri **yalnız CLI** içindir; web'den çağrılırsa 403 döner.
 2. **Ortam dosyası**: `server/.env.example` → `server/.env` olarak kopyala, doldur.
    - `server/.env` belge kökünün **bir üstünde** durur, web'den erişilemez ve Git'e girmez.
    - SMTP şifresi yalnız burada tutulur; panelde düz metin gösterilmez.

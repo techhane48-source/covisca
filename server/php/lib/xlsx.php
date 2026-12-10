@@ -6,9 +6,26 @@ declare(strict_types=1);
  * @return array<int, array<int, string>>
  */
 function xlsx_read_rows(string $path, int $maxRows = 0): array {
+    // Güvenlik: çok büyük / zip bomb dosyaları belleği tüketmesin.
+    $size = is_file($path) ? (int)filesize($path) : 0;
+    if ($size > 20 * 1024 * 1024) {
+        throw new RuntimeException('Dosya çok büyük (en fazla 20 MB).');
+    }
+    if ($maxRows <= 0) $maxRows = 50000;
+
     $zip = new ZipArchive();
     if ($zip->open($path) !== true) {
         throw new RuntimeException('xlsx acilamadi: ' . $path);
+    }
+    // Açılmış içerik toplamı da sınırlanır (sıkıştırılmış dev dosya saldırısı).
+    $uncompressed = 0;
+    for ($i = 0; $i < $zip->numFiles; $i++) {
+        $stat = $zip->statIndex($i);
+        $uncompressed += (int)($stat['size'] ?? 0);
+        if ($uncompressed > 120 * 1024 * 1024) {
+            $zip->close();
+            throw new RuntimeException('Dosya açıldığında çok büyüyor (en fazla 120 MB).');
+        }
     }
 
     // Paylaşılan metinler

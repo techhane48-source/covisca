@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit("Bu betik yalnızca komut satırından çalıştırılabilir.\n"); }
 /*
  * covisca — mağazalar arası maliyet eşleştirme.
  * Aynı ürün adı + aynı beden (Boyut/Ebat) olan ve diğer mağazada TEK bir maliyeti olan ürünlerin

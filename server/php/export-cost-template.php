@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit("Bu betik yalnızca komut satırından çalıştırılabilir.\n"); }
 /*
  * covisca — Maliyet şablonunu dışa aktar (CSV, Excel uyumlu UTF-8 BOM'lu).
  * Kullanım: php export-cost-template.php > maliyet_sablonu.csv

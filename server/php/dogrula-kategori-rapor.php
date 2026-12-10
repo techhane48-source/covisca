@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit("Bu betik yalnızca komut satırından çalıştırılabilir.\n"); }
 /*
  * covisca — Kategori Kârlılık doğrulaması (melontik category-profitability ile).
  * Kullanım: php dogrula-kategori-rapor.php "<Bearer>" [userId=3] [baslangic] [bitis]

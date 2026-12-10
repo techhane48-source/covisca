@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit("Bu betik yalnızca komut satırından çalıştırılabilir.\n"); }
 /*
  * Kategori kırılımı: melontik profit_calculated / bizim cost_missing.
  * Kullanım: php dogrula-kategori.php "<Bearer>" [userId=3]

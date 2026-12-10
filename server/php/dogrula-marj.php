@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit("Bu betik yalnızca komut satırından çalıştırılabilir.\n"); }
 /*
  * covisca — Kâr Marjı Listesi doğrulaması (melontik product/profit-margins ile).
  * Kullanım: php dogrula-marj.php "<Bearer>" [userId=3]

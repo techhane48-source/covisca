@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit("Bu betik yalnızca komut satırından çalıştırılabilir.\n"); }
 /*
  * covisca — Özet + kâr listesi (CLI, tasarımsız).
  * Kullanım: php report.php [userId]   (userId verilmezse bağlı ilk mağaza kullanılır)

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit("Bu betik yalnızca komut satırından çalıştırılabilir.\n"); }
 /*
  * covisca — dönem raporu (gerçek net kâr). Kullanım:
  *   php report-period.php <id|email> <baslangic Y-m-d> <bitis Y-m-d>   (bitis dahil)

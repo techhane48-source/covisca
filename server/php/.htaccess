@@ -9,3 +9,8 @@
 <FilesMatch "\.(sqlite|sqlite3|enc-key|env|log|bak|phar)$">
   Require all denied
 </FilesMatch>
+
+# CLI betikleri web'den ASLA çalıştırılamaz (kod içinde de PHP_SAPI kontrolü var).
+<FilesMatch "^(apply-|backfill-|compare-|copy-|dogrula-|export-|import-|live-test|resync-user|cost\.php|feed\.php|mail_queue\.php|notify\.php|report|sync\.php)">
+  Require all denied
+</FilesMatch>
