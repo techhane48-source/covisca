@@ -700,6 +700,11 @@ function admin_founder_page(PDO $db): void {
                         ['mode' => $before], ['mode' => $mode, 'confirm_typed' => (string)($_POST['confirm'] ?? '') !== '']);
                     $msg = !empty($r['ok']) ? 'Yayın modu güncellendi: ' . admin_e($mode) : (string)($r['error'] ?? '');
                 }
+            } elseif ($action === 'payment_logos') {
+                $on = !empty($_POST['enabled']) ? '1' : '0';
+                sys_setting_set($db, 'show_payment_logos', $on);
+                admin_audit($db, 'founder.payment_logos', 'setting', 0, [], ['enabled' => $on]);
+                $msg = $on ? 'Ödeme marka şeridi görünür yapıldı (iyzico incelemesi için).' : 'Ödeme marka şeridi gizlendi.';
             } elseif ($action === 'company_info') {
                 company_info_set($db, $_POST);
                 admin_audit($db, 'founder.company_info', 'setting', 0, [], ['keys' => implode(',', array_keys($_POST))]);
@@ -777,6 +782,17 @@ function admin_founder_page(PDO $db): void {
           <span class="adm-badge <?= $v === 'reviewed' ? 'ok' : ($v === 'draft' ? 'muted' : 'bad') ?>"><?= admin_e((string)$k) ?>: <?= $v === 'reviewed' ? 'onaylı' : ($v === 'draft' ? 'TASLAK' : 'yok') ?></span>
         <?php endforeach; ?>
       </p>
+      <h3 style="margin-top:10px">Ödeme marka şeridi (iyzico incelemesi)</h3>
+      <form method="post" action="/admin/kurucu" style="display:flex;gap:10px;align-items:center">
+        <?= admin_csrf_field() ?><input type="hidden" name="action" value="payment_logos">
+        <input type="hidden" name="enabled" value="<?= sys_setting($db, 'show_payment_logos') === '1' ? '0' : '1' ?>">
+        <button class="btn <?= sys_setting($db, 'show_payment_logos') === '1' ? 'ghost' : '' ?>" type="submit">
+          <?= sys_setting($db, 'show_payment_logos') === '1' ? 'Gizle' : 'Göster' ?>
+        </button>
+        <span class="small muted">Durum: <?= sys_setting($db, 'show_payment_logos') === '1' ? 'görünür (public footer + checkout)' : 'gizli' ?></span>
+      </form>
+      <p class="hint">Resmî iyzico bandı (iyzico ile öde + Visa/Mastercard/Troy) footer ve ödeme akışında gösterilir;
+        gerçek ödeme açılana kadar yanında "başvuru incelemesi sürüyor" açıklaması yer alır.</p>
       <h3 style="margin-top:10px">Açık lansman engelleri</h3>
       <ul class="small">
         <?php foreach ($launch['open_blockers'] as $bk): if ($bk === null) continue; ?><li><?= admin_e((string)$bk) ?></li><?php endforeach; ?>

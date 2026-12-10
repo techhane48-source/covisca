@@ -53,26 +53,46 @@ function app_public_shell(string $title, string $active, callable $content, ?PDO
 }
 
 /**
- * Ödeme marka logoları. Yalnız GERÇEK ödeme aktifken (PRODUCTION + iyzico yapılandırılmış)
- * ve logo dosyaları varsa render edilir — onaysız ödeme hizmeti asla "onaylı" gösterilmez.
- * Logo dosyaları: public/assets/pay/{iyzico,visa,mastercard}.{svg|png} (resmî logo paketinden, orijinal oran/renk).
+ * Ödeme marka şeridi. iyzico'nun resmî "footer band" görseli (iyzico ile öde + Visa, Mastercard, Troy)
+ * varsa öncelikli o kullanılır; yoksa ayrı marka dosyaları render edilir. Oran/renk bozulmaz (orijinal dosya).
+ *
+ * Görünürlük koşulu (onaysız gösterim yok):
+ *   - Gerçek ödeme aktifse (PRODUCTION + iyzico) → göster.
+ *   - Ya da admin "show_payment_logos" ayarı açıkken (iyzico başvuru incelemesi hazırlığı; PRE_LAUNCH).
+ *   - Bandın altında gerçek ödeme henüz açılmamışsa açıklama satırı eklenir ("hizmet altyapısı iyzico...").
  */
 function payment_logos_html(PDO $db): string {
-    if (!real_payment_enabled($db)) return '';
+    $show = real_payment_enabled($db) || exp_setting($db, 'show_payment_logos') === '1';
+    if (!$show) return '';
     $dir = __DIR__ . '/../../public/assets/pay';
     if (!is_dir($dir)) return '';
+    $base = '/assets/pay';
+    // 1) Resmî band (iyzico + kart markaları tek görsel)
+    foreach (['iyzico-card-band.svg', 'iyzico-card-band@2x.png'] as $f) {
+        if (is_file($dir . '/' . $f)) {
+            $out = '<div class="small muted" style="margin-top:10px;display:flex;align-items:center;flex-wrap:wrap">'
+                . '<img src="' . $base . '/' . $f . '" alt="iyzico ile öde — Visa, Mastercard, Troy" '
+                . 'style="height:26px;width:auto;max-width:260px;vertical-align:middle;margin-right:10px">';
+            if (!real_payment_enabled($db)) {
+                $out .= '<span>Ödeme altyapısı iyzico üzerinden sağlanacaktır (başvuru incelemesi sürüyor).</span>';
+            }
+            return $out . '</div>';
+        }
+    }
+    // 2) Yedek: ayrı marka dosyaları
     $out = [];
     foreach (['iyzico', 'visa', 'mastercard', 'troy'] as $brand) {
         foreach (['svg', 'png', 'webp'] as $ext) {
             $f = $dir . '/' . $brand . '.' . $ext;
             if (is_file($f)) {
-                $out[] = '<img src="/assets/pay/' . $brand . '.' . $ext . '" alt="' . htmlspecialchars($brand, ENT_QUOTES, 'UTF-8')
+                $out[] = '<img src="' . $base . '/' . $brand . '.' . $ext . '" alt="' . htmlspecialchars($brand, ENT_QUOTES, 'UTF-8')
                     . '" style="height:22px;width:auto;vertical-align:middle;margin:0 8px 0 0">';
                 break;
             }
         }
     }
-    return $out ? ('<div class="small muted" style="margin-top:10px;display:flex;align-items:center">Güvenli ödeme: ' . implode('', $out) . '</div>') : '';
+    if (!$out) return '';
+    return '<div class="small muted" style="margin-top:10px;display:flex;align-items:center">Ödeme: ' . implode('', $out) . '</div>';
 }
 
 /** / — public ana sayfa (PRE_LAUNCH'ta açık; iyzico incelemesi için giriş vitrini). */
@@ -125,12 +145,12 @@ function app_about_page(PDO $db): void {
         <?= view_e((string)$ci['company_address']) ?><br>
         Vergi Dairesi/No: <?= view_e((string)$ci['company_tax_office']) ?> / <?= view_e((string)$ci['company_tax_no']) ?><br>
         MERSİS/Sicil: <?= view_e((string)$ci['company_registry_no']) ?><br>
-        Telefon: <?= view_e((string)$ci['company_phone']) ?> · E-posta: <?= view_e((string)sys_setting($db, 'support_email')) ?>
+        Telefon: <?= view_e((string)$ci['company_phone']) ?> · E-posta: <?= view_e((string)exp_setting($db, 'support_email')) ?>
         <?php if (trim((string)$ci['company_kep']) !== ''): ?><br>KEP: <?= view_e((string)$ci['company_kep']) ?><?php endif; ?>
       </p>
     <?php else: ?>
       <p class="small muted">Şirket bilgileri yayınlanmak üzere hazırlanıyor. Sorularınız için:
-        <?= view_e((string)sys_setting($db, 'support_email')) ?></p>
+        <?= view_e((string)exp_setting($db, 'support_email')) ?></p>
     <?php endif; ?>
     <p class="small" style="margin-top:14px">Destek ve iş modeli: <a href="/iletisim">İletişim</a> ·
        Fiyatlar: <a href="/fiyat">Fiyatlandırma</a></p>
@@ -141,7 +161,7 @@ function app_about_page(PDO $db): void {
 /** /iletisim — iyzico başvuru gereksinimi (unvan, adres, telefon, e-posta, sicil). */
 function app_contact_page(PDO $db): void {
     $ci = company_info($db);
-    $support = (string)sys_setting($db, 'support_email');
+    $support = (string)exp_setting($db, 'support_email');
     app_public_shell('İletişim', 'iletisim', static function () use ($ci, $support, $db) { ?>
   <div class="card">
     <h1 style="margin:0 0 10px;font-size:26px">İletişim</h1>
@@ -158,7 +178,9 @@ function app_contact_page(PDO $db): void {
     <?php else: ?>
       <p class="small muted">İletişim bilgileri hazırlanıyor. Sorularınız için: <?= view_e($support) ?></p>
     <?php endif; ?>
-    <p class="small" style="margin-top:14px">Destek talepleri için oturum açtıktan sonra
+    <p class="small" style="margin-top:14px;line-height:1.8">Abonelik, ödeme, erişim, iptal ve iade talepleriniz için
+      kayıtlı e-posta adresinizden bize ulaşabilirsiniz. Başvurunuzda talebinizi ve varsa işlem referansını belirtin.</p>
+    <p class="small" style="margin-top:10px">Destek talepleri için oturum açtıktan sonra
       <a href="/panel/destek">Destek</a> ekranını kullanabilirsiniz.</p>
   </div>
 <?php }, $db);

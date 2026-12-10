@@ -1247,51 +1247,89 @@ function covisca_migrate(PDO $db): void {
 
     /* Hukuki metinler: uzman onayı bekleyen TASLAK sürümler (reviewed=0). */
     $legalSeeds = [
-        'privacy' => ['2026-12-draft',
-            "TASLAK — hukuki uzman onayı bekliyor. Yayınlamadan önce avukat onayı zorunludur.\n\n"
-            . "covisca, kişisel verilerinizi 6698 sayılı KVKK kapsamında işler. Veri sorumlusu: covisca. "
-            . "İşlenen veriler: kimlik, iletişim, fatura, işlem ve kullanım verileri. Amaçlar: hesap yönetimi, "
-            . "abonelik/faturalandırma, destek, yasal yükümlülükler. Rıza ile işlenenler (ör. pazarlama) "
-            . "dilediğiniz zaman Hesabım ekranından kapatılabilir. Haklarınız: erişim, düzeltme, silme, "
-            . "aktarım, itiraz. Başvuru: Hesabım > Verilerim veya destek e-postamız."],
-        'kvkk' => ['2026-12-draft',
-            "TASLAK — hukuki uzman onayı bekliyor.\n\n6698 sayılı Kişisel Verilerin Korunması Kanunu "
-            . "kapsamında aydınlatma metni taslağı. Veri kategorileri, işleme amaçları, aktarımlar, "
-            . "saklama süreleri ve ilgili kişi hakları bu metinde uzman onayı sonrası kesinleşecektir."],
-        'terms' => ['2026-12-draft',
-            "TASLAK — hukuki uzman onayı bekliyor.\n\nKullanım koşulları taslağı: hizmet kapsamı, hesap "
-            . "sorumlulukları, makul kullanım, hizmet düzeyi, sorumluluğun sınırlandırılması ve "
-            . "feshi koşulları uzman onayı sonrası kesinleşecektir."],
-        'subscription' => ['2026-12-draft',
-            "TASLAK — hukuki uzman onayı bekliyor.\n\nAbonelik sözleşmesi taslağı: paket kapsamı, dönem, "
-            . "fiyatlandırma ve fiyat dondurma, yenileme, iptal (dönem sonuna kadar erişim), iade koşulları "
-            . "uzman onayı sonrası kesinleşecektir."],
-        'refund' => ['2026-12-draft',
-            "TASLAK — hukuki uzman onayı bekliyor.\n\nİptal ve iade politikası taslağı: iptal eden müşteri "
-            . "dönem sonuna kadar erişir; tam iade erişimi kapatır, kısmi iade erişimi etkilemez. "
-            . "Koşullar uzman onayı sonrası kesinleşecektir."],
-        'cookie' => ['2026-12-draft',
-            "TASLAK — hukuki uzman onayı bekliyor.\n\nÇerez politikası taslağı: oturum çerezi (zorunlu), "
-            . "güvenlik çerezleri, çerez türleri ve yönetimi. Reklam/izleme çerezi kullanılmaz; pazarlama "
-            . "izni ayrıdır. Kesin metin uzman onayı sonrası yayınlanır."],
-        'distance_sales' => ['2026-12-draft',
-            "TASLAK — hukuki uzman onayı bekliyor.\n\nMesafeli satış sözleşmesi taslağı (dijital abonelik "
-            . "hizmeti): taraflar, hizmet tanımı, fiyat/ödeme, teslim (dijital erişim), cayma hakkı, "
-            . "abonelik iptali, uyuşmazlık çözümü. Şirket bilgileri ve kesin hükümler uzman onayı sonrası "
-            . "tamamlanır. Ön bilgilendirme formu bu sözleşmeyle birlikte sunulur."],
-        'digital_delivery' => ['2026-12-draft',
-            "TASLAK — hukuki uzman onayı bekliyor.\n\nDijital hizmet teslimat koşulları taslağı: hizmet "
-            . "abonelik aktif olduğunda anında dijital erişimle teslim edilir; fiziksel teslim yoktur. "
-            . "Erişim süreleri, dönem sonu erişimi, teknik gereksinimler ve hizmet düzeyi uzman onayı "
-            . "sonrası kesinleşir."],
+        'privacy' => ['2026-12-draft', <<<'LEGALTXT'
+Covisca hizmetini Ümit Aslan işletir. Hesap oluşturduğunuzda ve hizmeti kullandığınızda hesabınızın kurulması, bağlı mağazanızın raporlarının hazırlanması, abonelik işlemleri, destek ve güvenlik için gerekli bilgiler işlenir.
+
+Bağladığınız mağazanın sipariş, satış, iade, gider ve ürün bilgileri raporlama için kullanılır. Yalnızca yönetmeye ve bağlamaya yetkili olduğunuz mağazaları ekleyin. Destek başvurularına konu ile ilgisiz müşteri bilgilerini veya mağaza bağlantı anahtarlarını eklemeyin.
+
+Kartlı ödeme işlemleri ödeme sağlayıcısının formunda gerçekleştirilir. Covisca, ödeme durumunu, işlem referansını ve aboneliğin dönem bilgilerini yönetir. Destek taleplerinde kart numarası, kart güvenlik kodu veya hesabınızın şifresini paylaşmayın.
+
+Hesap ve kişisel veri işlemlerine ilişkin taleplerinizi info@covisca.com adresine iletebilirsiniz. Kişisel verilerin işlenme amaçları, hukuki sebepleri ve başvuru hakları covisca.com/hukuki/kvkk adresinde açıklanır.
+LEGALTXT],
+        'kvkk' => ['2026-12-draft', <<<'LEGALTXT'
+Veri sorumlusu Ümit Aslan'dır. Başvuru adresi Kavakpınar Mahallesi, Burak Sokak, No: 24, İç Kapı No: 3, Pendik/İstanbul'dur. İletişim adresi info@covisca.com'dur.
+
+Kişisel veriler kayıt ve hesap formları, destek yazışmaları, işlem ve güvenlik kayıtları, yetkilendirilen mağaza entegrasyonu ve ödeme sağlayıcısının işlem bildirimleri üzerinden elektronik ortamda toplanır.
+
+Hesap ve iletişim bilgileri, abonelik ve işlem kayıtları ile hizmet için gerekli entegrasyon verileri, hesabın açılması, hizmetin sunulması ve taleplerin yanıtlanması için işlenir. Kişisel verileri sözleşmenin tarafına ait olan bu işlemlerde Kanun'un 5/2-c maddesindeki sözleşmenin kurulması veya ifası için gerekli olma şartına dayanılır. Bir işletmeyi temsilen iletişim kuran kişilerin iş iletişim bilgileri, hizmet ilişkisinin yürütülmesi için 5/2-f kapsamında ve temel hak ve özgürlüklerine zarar vermemek kaydıyla işlenir.
+
+Fatura ve işlem verileri, mali kayıtların tutulması ve yetkili mercilere yapılması gereken bildirimler için 5/2-ç kapsamında işlenir. IP, oturum ve işlem günlükleri, erişim güvenliği, yetkisiz kullanımın önlenmesi ve sistem hatalarının incelenmesi için 5/2-f kapsamında işlenir. Bir hakkın kurulması, kullanılması veya korunması için gereken kayıtlar 5/2-e kapsamında işlenir. Ayrı pazarlama izni verdiğinizde iletişim bilgileriniz tanıtım iletileri amacıyla 5/1 uyarınca açık rızanıza dayanılarak işlenir. Pazarlama tercihinizi hesabınızdan değiştirebilir veya ilgili iletinin ret kanalını kullanabilirsiniz.
+
+Ödeme işleminin kurulması ve sonuçlandırılması için gerekli müşteri, iletişim, fatura ve işlem bilgileri ödeme sağlayıcısı iyzico'ya iletilir. Barındırma ve e-posta hizmet sağlayıcıları, hizmetin sunulması ve işlem bildirimlerinin iletilmesi için gerekli verileri alabilir. Mali kayıtların yürütülmesi için gerekli bilgiler hizmet alınan mali müşavire ve hukuken zorunlu hallerde yetkili kamu kurumlarına aktarılabilir.
+
+Veriler, işleme amacı ve geçerli yasal süreler boyunca tutulur. İşleme şartı sona erdiğinde ve başka saklama yükümlülüğü bulunmadığında silinir, yok edilir veya anonimleştirilir.
+
+Kanun'un 11. maddesi uyarınca kişisel verilerinizin işlenip işlenmediğini öğrenebilir, işlenmişse bilgi alabilir, işleme amacını ve amaca uygun kullanımı öğrenebilir, yurt içi veya yurt dışındaki alıcıları öğrenebilirsiniz. Eksik veya yanlış verilerin düzeltilmesini, Kanun'daki şartlar oluştuğunda silinmesini veya yok edilmesini ve bu işlemlerin aktarılan üçüncü kişilere bildirilmesini talep edebilirsiniz. Yalnızca otomatik analiz sonucunda aleyhinize çıkan sonuca itiraz edebilir, hukuka aykırı işleme nedeniyle doğan zararınızın giderilmesini isteyebilirsiniz.
+
+Kimliğinizi doğrulayan bilgileri ve talebinizi işyeri adresine yazılı olarak veya mevzuata uygun elektronik yöntemle iletebilirsiniz. Daha önce bize bildirdiğiniz ve sistemimizde kayıtlı olan e-posta adresinizden info@covisca.com adresine de başvurabilirsiniz.
+LEGALTXT],
+        'cookie' => ['2026-12-draft', <<<'LEGALTXT'
+Covisca, oturumu başlatmak ve sürdürmek, oturum güvenliğini sağlamak ve form işlemlerini korumak için birinci taraf oturum çerezi kullanır. Bu çerez, tarayıcı ile sunucudaki oturumu eşleştiren bir tanımlayıcı taşır. Çıkış yaptığınızda oturum sonlandırılır. Tarayıcının oturum geri yükleme ayarları çerezin tarayıcıdaki saklanmasını etkileyebilir.
+
+Hesap ve giriş işlevi için zorunlu oturum çerezi, hizmetin sunulması amacıyla kullanılır. Tarayıcınızdan çerezleri silebilir veya engelleyebilirsiniz. Oturum çerezi engellenirse giriş ve hesap işlemleri çalışmayabilir. Ödeme sağlayıcısının kendi hizmetindeki çerezler için ilgili sağlayıcının politikası geçerlidir.
+LEGALTXT],
+        'terms' => ['2026-12-draft', <<<'LEGALTXT'
+Covisca, bağlı e-ticaret mağazasının verilerini izlemek ve operasyonel kârlılık hesapları hazırlamak üzere sunulur. Raporlar pazaryeri verileri, seçilen tarih aralığı ve kullanıcının girdiği maliyetler esas alınarak hazırlanır. Muhasebe ve vergi beyanı hazırlarken resmi belgelerinizi ve mali kayıtlarınızı esas alın.
+
+Hesap ve mağaza bağlantıları için doğru bilgi sağlayın. Kendi mağazanızı veya yönetme yetkiniz bulunan mağazaları bağlayın. Hesap giriş bilgileriniz ile API anahtarlarınızı güvenli tutun ve yetkisiz erişimden şüphelendiğinizde bize bildirin.
+
+Hizmetin çalışmasını engelleyen işlemler, yetkisiz erişim ve diğer kullanıcıların verilerine erişim girişimleri yasaktır. Güvenlik ihlali veya hukuki gereklilik halinde erişim, gerekli kapsam ve süreyle sınırlandırılabilir. Bildirim yapılması mümkünse kullanıcıya gerekçe ve destek kanalı iletilir. Kullanıcının kanundan doğan hakları saklıdır.
+LEGALTXT],
+        'subscription' => ['2026-12-draft', <<<'LEGALTXT'
+Abonelik, ilgili mağaza için seçilen paketin özelliklerine ödeme ekranında gösterilen süre boyunca erişim sağlar. Her abonelik tek mağazaya bağlıdır. Paket, ödeme dönemi, vergiler dahil toplam bedel, indirimler ve varsa yenileme şartları sipariş onayından önce gösterilir.
+
+Uygun mağazalarda yedi günlük ücretsiz deneme, panelden başlatılabilir. Deneme için kart bilgisi alınmaz ve sürenin sonunda kendiliğinden ücret tahsil edilmez. Ücretli hizmete geçmek için bir paket seçip ödeme işlemini ayrıca onaylamanız gerekir. Denemede erişilebilen özellikler panelde gösterilir.
+
+Ücretli erişim ödeme doğrulandıktan sonra etkinleşir. Otomatik yenileme varsa yenileme dönemi, bedeli veya bedelin belirlenme biçimi ve iptal seçeneği önceden açıklanır. Belirli süreli tüketici aboneliği için uygun yenileme onayı olmadan süre uzatılmaz.
+
+Abonelik ekranından veya yazılı olarak destek adresinden iptal talep edebilirsiniz. Yenilemenin kapatılması halinde erişim, kural olarak ödenmiş dönemin sonuna kadar sürer. Erken fesih, cayma ve iade konusunda emredici hükümler saklıdır. İptal ve iade ayrıntıları covisca.com/hukuki/refund adresindedir.
+LEGALTXT],
+        'distance_sales' => ['2026-12-draft', <<<'LEGALTXT'
+1. Taraflar. Hizmet sağlayıcı Ümit Aslan'dır. İş yeri adresi Kavakpınar Mahallesi, Burak Sokak, No: 24, İç Kapı No: 3, Pendik/İstanbul'dur. İletişim bilgileri covisca.com/iletisim adresindedir. Müşteri, sipariş özetinde bilgileri yer alan gerçek veya tüzel kişidir.
+
+2. Konu. Sözleşme, Covisca üzerinden seçilen yazılım paketine bir mağaza için uzaktan erişim sağlanmasını düzenler. Siparişe özel paket adı, özellikleri, dönem, toplam bedel, ödeme biçimi ve yenileme bilgileri Ön Bilgilendirme Formu ve sipariş özetinde gösterilir. Bu belgeler sözleşmenin parçasıdır.
+
+3. Kuruluş ve ifa. Müşteri, ön bilgilendirme ve sözleşmeyi inceleyip ödeme yükümlülüğü doğuran siparişi onayladığında sözleşme kurulur. Ödeme doğrulandıktan sonra paket ilgili hesap ve mağaza için etkinleşir. Covisca fiziksel gönderim yapmaz. Müşteriye sözleşme ve sipariş bilgilerini saklayabileceği bir kopya sunulur.
+
+4. Cayma, iptal ve iade. Tüketici işlemlerinde müşteri, uygulanabilir bir yasal istisna bulunmadığında sözleşmenin kurulduğu günden itibaren 14 gün içinde gerekçe göstermeden cayabilir. Cayma bildirimi info@covisca.com adresine veya sağlayıcının işyeri adresine yazılı olarak iletilebilir. Geçerli caymada, tahsil edilen bedel bildirimin ulaşmasından itibaren 14 gün içinde, masraf yüklenmeden ve ödeme aracına uygun biçimde iade edilir. Hizmetin cayma süresi dolmadan başlamasına ilişkin yasal istisnanın uygulanacağı durum ve sonuçları, ödeme öncesi uygun biçimde açıklanır ve gerekli onay alınır. Ticari veya mesleki amaçlı alımlarda sözleşmesel iptal ve iade koşulları ile uygulanabilir genel hükümler esas alınır.
+
+5. Uyuşmazlık. Şikâyet ve ödeme itirazları destek adresine iletilebilir. Tüketici, görev ve parasal sınır kurallarına göre yetkili tüketici hakem heyetine veya gerektiğinde dava şartı arabuluculuk sonrası tüketici mahkemesine başvurabilir. Diğer uyuşmazlıklarda genel görev ve yetki kuralları uygulanır.
+LEGALTXT],
+        'digital_delivery' => ['2026-12-draft', <<<'LEGALTXT'
+Ödeme işlemi doğrulandıktan sonra seçtiğiniz paket, siparişte belirtilen mağaza için Covisca hesabınızda etkinleştirilir. Hizmet internet bağlantısı ve güncel bir tarayıcıyla kullanılır. Mağaza raporlarının çalışması için geçerli mağaza bağlantısı ve gerekli erişim yetkileri gerekir.
+
+Ödeme başarılı olduğu halde paketiniz açılmadıysa kayıtlı e-posta adresinizi ve ödeme referansınızı info@covisca.com adresine gönderin. Erişim sorunu incelenir. Paketin süresi ve durumu Abonelik ekranından takip edilebilir.
+LEGALTXT],
+        'refund' => ['2026-12-draft', <<<'LEGALTXT'
+Ücretli aboneliğin yenilemesini Abonelik ekranından veya info@covisca.com adresine yazarak durdurabilirsiniz. Yenilemenin durdurulması, kural olarak ödenmiş dönemin sonunda geçerli olur. Kanundan doğan erken fesih, cayma veya iade hakları saklıdır.
+
+Yasal cayma hakkınız varsa sözleşmenin kurulduğu günden itibaren 14 gün içinde gerekçesiz cayma bildiriminde bulunabilirsiniz. Başvuruda adınızı, kayıtlı e-posta adresinizi ve varsa sipariş referansınızı belirtin. Örnek bildirim: “Covisca aboneliğim için cayma hakkımı kullanıyorum. Sipariş referansım […]. Ad soyad […]. Bildirim tarihi […].”
+
+Erişim sağlanmadığında, mükerrer ya da hatalı tahsilat olduğunda veya ücretin iadesini gerektiren başka bir durum bulunduğunda destek kanalına başvurabilirsiniz. Haklı iade talebi ödeme aracına uygun şekilde işleme alınır. Geçerli tüketici caymasında iade, bildirimin alınmasından itibaren 14 gün içinde masrafsız yapılır. Tam iadesi tamamlanan abonelikte ilgili paket erişimi sona erer. Kısmi iade tek başına erişimi sonlandırmaz.
+LEGALTXT],
     ];
+
     foreach ($legalSeeds as $kind => [$version, $body]) {
-        $st = $db->prepare('SELECT id FROM legal_versions WHERE kind = ? LIMIT 1');
-        $st->execute([$kind]);
-        if ($st->fetchColumn() === false) {
+        $st = $db->prepare('SELECT id, body, reviewed FROM legal_versions WHERE kind = ? AND version = ? LIMIT 1');
+        $st->execute([$kind, $version]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) {
             $db->prepare('INSERT INTO legal_versions (kind, version, body, published_at, is_current, reviewed)
                           VALUES (?, ?, ?, ?, 1, 0)')
                 ->execute([$kind, $version, $body, gmdate('Y-m-d H:i:s')]);
+        } elseif ((int)$row['reviewed'] === 0 && (string)$row['body'] !== $body) {
+            // Uzman onaylı metne dokunulmaz; taslak sürüm en güncel taslakla yenilenir.
+            $db->prepare('UPDATE legal_versions SET body = ? WHERE id = ?')->execute([$body, (int)$row['id']]);
         }
     }
 
@@ -1327,6 +1365,22 @@ function covisca_migrate(PDO $db): void {
         value TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )");
+    /* Şirket bilgileri (iyzico İletişim gereksinimi). KEP/statü/sicil TEYİT BEKLİYOR: boş bırakılır. */
+    $companySeed = [
+        'company_title' => 'Ümit Aslan',
+        'company_address' => 'Kavakpınar Mahallesi, Burak Sokak, No: 24, İç Kapı No: 3, Pendik/İstanbul',
+        'company_tax_office' => 'Pendik',
+        'company_phone' => '0544 914 76 47',
+        'support_email' => 'info@covisca.com',
+    ];
+    foreach ($companySeed as $k => $v) {
+        $cur = (string)$db->query("SELECT value FROM system_settings WHERE key = " . $db->quote($k))->fetchColumn();
+        if (trim($cur) === '') {
+            $db->prepare("INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)")
+                ->execute([$k, $v, gmdate('Y-m-d H:i:s')]);
+        }
+    }
+
     /* Yayın modu varsayılanı: PRE_LAUNCH (iyzico incelemesi / kontrollü kabul). */
     $db->prepare("INSERT OR IGNORE INTO system_settings (key, value, updated_at) VALUES ('launch_mode', 'PRE_LAUNCH', ?)")
         ->execute([gmdate('Y-m-d H:i:s')]);

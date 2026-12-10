@@ -822,7 +822,6 @@ function admin_site_page(PDO $db): void {
           <div class="f"><label>Sürüm</label><input name="version" placeholder="2026-12" required></div>
           <div class="f"><label>Metin</label><textarea name="body" rows="3" required></textarea></div>
           <label style="font-weight:400"><input type="checkbox" name="reviewed" value="1" style="width:auto"> hukuki uzman onaylandı (taslak değil)</label>
-          <div class="f"><label>Metin</label><textarea name="body" rows="3" required></textarea></div>
           <button class="btn sm" type="submit">Kaydet</button>
         </form>
         <?php foreach ($legals as $l): ?>

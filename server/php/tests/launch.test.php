@@ -23,6 +23,7 @@ require_once __DIR__ . '/../lib/admin.php';
 require_once __DIR__ . '/../lib/experience.php';
 require_once __DIR__ . '/../lib/founder.php';
 require_once __DIR__ . '/../app/pages/public_info.php';
+require_once __DIR__ . '/../app/pages/checkout.php';
 
 putenv('SMTP_HOST=');
 putenv('PAYMENT_PROVIDER=mock');
@@ -128,7 +129,7 @@ $contact = (string)ob_get_clean();
 ok('iletişim: destek e-postası', str_contains($contact, (string)sys_setting($db, 'support_email')));
 
 /* ---- 7) Şirket bilgileri: eksik listesi ve doldurma ---- */
-ok('şirket bilgileri eksik listesi', count(company_missing($db)) === count(COVISCA_COMPANY_KEYS));
+ok('şirket tohumu sonrası eksik: VKN+sicil+KEP', count(company_missing($db)) === 3);
 company_info_set($db, [
     'company_title' => 'Örnek Ticaret A.Ş.', 'company_address' => 'Maslak, İstanbul',
     'company_tax_office' => 'Maslak', 'company_tax_no' => '1234567890',
@@ -146,20 +147,18 @@ app_home_page($db);
 $h3 = (string)ob_get_clean();
 ok('footer şirket satırı', str_contains($h3, 'Örnek Ticaret A.Ş.'));
 
-/* ---- 8) Ödeme logoları: yalnız gerçek ödeme aktifken ---- */
-check('PRE_LAUNCH: logolar yok', (string)payment_logos_html($db), '');
+/* ---- 8) Ödeme marka şeridi: resmî iyzico bandı + admin toggle ---- */
+exp_setting_set($db, 'show_payment_logos', '0');
+launch_mode_set($db, 'PRE_LAUNCH');
+check('PRE_LAUNCH + toggle kapalı: şerit yok', (string)payment_logos_html($db), '');
+exp_setting_set($db, 'show_payment_logos', '1');
+$band = payment_logos_html($db);
+ok('PRE_LAUNCH + toggle: resmî band render', str_contains($band, 'iyzico-card-band') && str_contains($band, 'iyzico ile öde'));
+ok('incelenme notu eklenir (onay iddiası yok)', str_contains($band, 'başvuru incelemesi sürüyor'));
 launch_mode_set($db, 'PRODUCTION');
 putenv('PAYMENT_PROVIDER=iyzico'); $_ENV['PAYMENT_PROVIDER'] = 'iyzico';
-// logo dosyaları yoksa boş; varsa render
-$payDir = __DIR__ . '/../public/assets/pay';
-$created = false;
-if (!is_dir($payDir)) { @mkdir($payDir, 0777, true); $created = true; }
-file_put_contents($payDir . '/iyzico.svg', '<svg>iyzico</svg>');
-file_put_contents($payDir . '/visa.svg', '<svg>visa</svg>');
-$logo = payment_logos_html($db);
-ok('PRODUCTION + dosya: logolar render', str_contains($logo, 'iyzico.svg') && str_contains($logo, 'visa.svg'));
-unlink($payDir . '/iyzico.svg'); unlink($payDir . '/visa.svg');
-if ($created) @rmdir($payDir);
+$band2 = payment_logos_html($db);
+ok('PRODUCTION gerçek ödeme: notsuz şerit', str_contains($band2, 'iyzico-card-band') && !str_contains($band2, 'başvuru incelemesi sürüyor'));
 
 /* ---- 9) İnceleme hesabı: izolasyon ---- */
 $rv = reviewer_provision($db, 'owner@covisca.com');
@@ -195,6 +194,56 @@ ok('status sahte değer yok (gerçek sorgular)', str_contains($page, 'founder_la
 /* ---- 11) Sandbox ↔ production ayrımı: base URL geçişi ---- */
 putenv('IYZICO_BASE_URL=https://api.iyzipay.com'); $_ENV['IYZICO_BASE_URL'] = 'https://api.iyzipay.com';
 ok('production URL tespiti', stripos((string)getenv('IYZICO_BASE_URL'), 'sandbox') === false);
+
+/* ---- 12) iyzico metinleri + Ön Bilgilendirme (siparişe özel) + admin tek Metin alanı ---- */
+// Bölüm 7'de girilen örnek şirket değerlerini temizle → migration tohumu gerçek değerleri geri yazar
+$db->prepare("DELETE FROM system_settings WHERE key LIKE 'company_%'")->execute();
+covisca_migrate($db);
+
+$ds = legal_current($db, 'distance_sales');
+ok('mesafeli satış metni: taraflar', str_contains((string)$ds['body'], 'Ümit Aslan'));
+ok('mesafeli satış metni: 14 gün cayma', str_contains((string)$ds['body'], '14 gün'));
+ok('mesafeli satış TASLAK (uzman onayı bekliyor)', legal_is_draft($ds));
+$kv = legal_current($db, 'kvkk');
+ok('kvkk: 5/2-c dayanağı', str_contains((string)$kv['body'], '5/2-c'));
+$pr = legal_current($db, 'privacy');
+ok('gizlilik: iyzico aktarımı', str_contains((string)$pr['body'], 'iyzico') || str_contains((string)$pr['body'], 'ödeme sağlayıcısının formunda'));
+$ci = company_info($db);
+check('şirket unvanı seed', (string)$ci['company_title'], 'Ümit Aslan');
+check('VKN teyit bekliyor (boş)', (string)$ci['company_tax_no'], '');
+check('sicil teyit bekliyor (boş)', (string)$ci['company_registry_no'], '');
+check('KEP teyit bekliyor (boş)', (string)$ci['company_kep'], '');
+$phone = (string)$ci['company_phone'];
+check('iş telefonu', (string)$phone, '0544 914 76 47');
+
+$planF = sub_plan($db, 'starter');
+$storesF = [integration_save($db, $u1, 'trendyol', '400100', 'k', 's', 'Yenileme Mağaza')];
+$quoteF = billing_quote($db, $u1, $planF, 'monthly');
+launch_mode_set($db, 'PRE_LAUNCH');
+$pb = app_pre_billing_html($db, $planF, (int)$storesF[0]['id'], 'monthly', $quoteF);
+ok('ön bilgilendirme: paket adı', str_contains($pb, (string)$planF['name']));
+ok('ön bilgilendirme: mağaza', str_contains($pb, 'Yenileme Mağaza'));
+ok('ön bilgilendirme: vergiler dahil toplam', str_contains($pb, 'vergiler dahil toplam: ' . number_format((float)$quoteF['amount'], 2, ',', '.') . ' ₺'));
+ok('ön bilgilendirme: dönem başlangıç/bitiş', str_contains($pb, 'Dönem: '));
+ok('ön bilgilendirme: yenileme durumu (kapalı modda)', str_contains($pb, 'Otomatik yenileme şu anda kapalı'));
+ok('ön bilgilendirme: cayma linki', str_contains($pb, '/hukuki/refund'));
+ok('ön bilgilendirme: sözleşme linki', str_contains($pb, '/hukuki/distance_sales'));
+ok('ön bilgilendirme: onay checkbox', str_contains($pb, 'name="pre_billing_consent"'));
+ok('ön bilgilendirme: okudum metni', str_contains($pb, 'okudum'));
+ok('ön bilgilendirme: kayıt bilgisi teyit bekliyor', str_contains($pb, 'teyit bekliyor'));
+ok('ön bilgilendirme: sağlayıcı Ümit Aslan', str_contains($pb, 'Ümit Aslan'));
+// onay kaydı sözleşmesi (kaynak)
+$srcCk = (string)file_get_contents(__DIR__ . '/../app/pages/checkout.php');
+ok('checkout: onay kutusu zorunlu (POST doğrulama)', str_contains($srcCk, "pre_billing_consent'] ?? '') !== '1'"));
+ok('checkout: distance_sales rızası kaydı', str_contains($srcCk, "consents_record(" . chr(36) . "db, " . chr(36) . "uid, 'distance_sales', 'checkout'"));
+ok('checkout: son düğme etiketi', str_contains($srcCk, 'Ödeme yap ve aboneliği başlat'));
+// admin sözleşme formunda tek Metin alanı
+$srcSite = (string)file_get_contents(__DIR__ . '/../app/admin/pages_ops.php');
+preg_match_all('/<label>Metin<\/label>/', $srcSite, $mm2);
+check('admin sözleşme formunda tek Metin alanı', (string)count($mm2[0]), '1');
+// onay kaydı işlevsel: checkout kaynağı consents_record çağırıyor (fonksiyon davranışı experience.test'te)
+launch_mode_set($db, 'PRE_LAUNCH');
+putenv('PAYMENT_PROVIDER=mock'); $_ENV['PAYMENT_PROVIDER'] = 'mock';
 
 echo $failed === 0
     ? "✔ Lansman modu testi geçti: {$passed} kontrol.\n"
