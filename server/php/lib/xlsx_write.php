@@ -135,3 +135,67 @@ function xlsx_patch_cells(string $srcPath, string $dstPath, array $updates): boo
     $in->close();
     return $out->close();
 }
+
+/**
+ * Trendyol Plus yükleyicisi `inlineStr` hücreleri okumuyor (boş sayıyor).
+ * Bu yüzden metin hücrelerini shared string'e çevirir; $numericCols'ta verilen
+ * sütunlardaki sayısal kimlikleri de numeric tipe alır. Stiller/korunur.
+ * @param array<int,string> $numericCols örn. ['B']
+ */
+function xlsx_shared_normalize(string $srcPath, string $dstPath, array $numericCols = []): bool {
+    if (!is_file($srcPath)) return false;
+    $zip = new ZipArchive();
+    if ($zip->open($srcPath) !== true) return false;
+    $sheetName = 'xl/worksheets/sheet1.xml';
+    $xml = $zip->getFromName($sheetName);
+    $ssXml = $zip->getFromName('xl/sharedStrings.xml');
+    if ($xml === false || $ssXml === false) { $zip->close(); return false; }
+
+    $existing = [];
+    if (preg_match_all('/<si\b.*?<\/si>/s', (string)$ssXml, $mm)) $existing = $mm[0];
+    $idx = count($existing);
+    $newSis = [];
+    $numericCols = array_map('strtoupper', $numericCols);
+
+    $out = preg_replace_callback(
+        '/<c\b([^>]*)>(<is>(.*?)<\/is>)<\/c>/s',
+        function ($m) use (&$idx, &$newSis, $numericCols) {
+            $attrs = $m[1];
+            if (!preg_match('/\bt="inlineStr"/', $attrs)) return $m[0];
+            $inner = $m[3];
+            $ref = preg_match('/\br="([A-Z]+)\d+"/', $attrs, $rm) ? $rm[1] : '';
+            $rowNum = preg_match('/\br="[A-Z]+(\d+)"/', $attrs, $rm2) ? (int)$rm2[1] : 0;
+            $attrsClean = (string)preg_replace('/\s+t="inlineStr"/', '', $attrs);
+            if ($ref !== '' && $rowNum >= 2 && in_array($ref, $numericCols, true)) {
+                $val = '';
+                if (preg_match('/<t\b[^>]*>(.*?)<\/t>/s', $inner, $tm)) {
+                    $val = html_entity_decode($tm[1], ENT_QUOTES | ENT_XML1, 'UTF-8');
+                }
+                $num = is_numeric(trim($val)) ? trim($val) : '0';
+                return '<c' . $attrsClean . ' t="n"><v>' . $num . '</v></c>';
+            }
+            $newSis[] = '<si>' . $inner . '</si>';
+            return '<c' . $attrsClean . ' t="s"><v>' . ($idx++) . '</v></c>';
+        },
+        $xml
+    );
+    if ($out === null) { $zip->close(); return false; }
+
+    $all = array_merge($existing, $newSis);
+    $sst = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        . '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="' . count($all) . '" uniqueCount="' . count($all) . '">'
+        . implode('', $all) . '</sst>';
+
+    $outZip = new ZipArchive();
+    if ($outZip->open($dstPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) { $zip->close(); return false; }
+    for ($i = 0; $i < $zip->numFiles; $i++) {
+        $name = (string)$zip->getNameIndex($i);
+        if ($name === '' || str_ends_with($name, '/')) continue;
+        $data = $zip->getFromIndex($i);
+        if ($name === $sheetName) $data = $out;
+        if ($name === 'xl/sharedStrings.xml') $data = $sst;
+        $outZip->addFromString($name, (string)$data);
+    }
+    $zip->close();
+    return $outZip->close();
+}

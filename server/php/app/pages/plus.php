@@ -64,8 +64,7 @@ function app_plus_page(PDO $db): void {
             $row = $st->fetch(PDO::FETCH_ASSOC);
             if ($row) {
                 if ($action === 'select') {
-                    $price = $row['plus_shown_price'] !== null ? (float)$row['plus_shown_price']
-                        : ($row['plus_cap'] !== null ? (float)$row['plus_cap'] : null);
+                    $price = plus_candidate_price($row);
                     $db->prepare("UPDATE promo_plus SET selected_price = ?, selected_source = 'plus' WHERE id = ?")
                         ->execute([$price, $fid]);
                 } else {
@@ -111,8 +110,7 @@ function app_plus_page(PDO $db): void {
                 $prodSt->execute([$uid, (string)$it['barcode']]);
                 $prod = $prodSt->fetch(PDO::FETCH_ASSOC) ?: null;
                 $rate = $it['plus_commission'] !== null ? (float)$it['plus_commission'] : (float)($prod['commission_rate'] ?? 21.0);
-                $price = $it['plus_shown_price'] !== null ? (float)$it['plus_shown_price']
-                    : ($it['plus_cap'] !== null ? (float)$it['plus_cap'] : null);
+                $price = plus_candidate_price($it);
                 $lv = ($prod !== null && $price !== null) ? promo_profit_at($price, $rate, $prod, $settings, $rates) : null;
                 if ($lv === null) continue;
                 $ok = match ($basis) {
@@ -160,8 +158,13 @@ function app_plus_page(PDO $db): void {
                     if ($bc === '' || !isset($sel[$bc])) continue; // dokunma
                     $updates['T' . ($i + 1)] = ['value' => $sel[$bc], 'type' => 'n'];
                 }
-                if ($updates) $patched = xlsx_patch_cells($source, $path, $updates);
-                else $patched = xlsx_patch_cells($source, $path, []);
+                // Trendyol Plus yükleyicisi inlineStr okumuyor: metinleri shared string'e,
+                // "Ürün Id"yi (B) sayısal tipe çevir, sonra seçili T hücrelerini yaz.
+                $tmp = $path . '.norm.xlsx';
+                if (xlsx_shared_normalize($source, $tmp, ['B'])) {
+                    $patched = xlsx_patch_cells($tmp, $path, $updates);
+                    @unlink($tmp);
+                }
             }
             if (!$patched) $patched = xlsx_write($path, $rows, 'Plus');
             if (!$patched) {
@@ -271,7 +274,7 @@ function app_plus_page(PDO $db): void {
                 $st->execute([$uid, (string)$it['barcode']]);
                 $prod = $st->fetch(PDO::FETCH_ASSOC) ?: null;
                 $rate = $it['plus_commission'] !== null ? (float)$it['plus_commission'] : (float)($prod['commission_rate'] ?? 21.0);
-                $price = $it['plus_shown_price'] !== null ? (float)$it['plus_shown_price'] : ($it['plus_cap'] !== null ? (float)$it['plus_cap'] : null);
+                $price = plus_candidate_price($it);
                 $lv = ($prod !== null && $price !== null) ? promo_profit_at($price, $rate, $prod, $settings, $rates) : null;
                 $isSel = $it['selected_price'] !== null;
             ?>

@@ -71,9 +71,20 @@ function plus_parse_rows(array $rows): array {
     return ['items' => $items, 'errors' => $errors];
 }
 
+/**
+ * Plus ekranında seçilebilecek fiyat: Trendyol kuralı gereği "Plus Fiyat Seçimi"
+ * "Plus Fiyat Üst Limiti"nden büyük olamaz. Mevcut Plus fiyatı limitin üstündeyse
+ * en yüksek geçerli fiyat = üst limit kullanılır.
+ */
+function plus_candidate_price(array $row): ?float {
+    $shown = isset($row['plus_shown_price']) && $row['plus_shown_price'] !== null ? (float)$row['plus_shown_price'] : null;
+    $cap = isset($row['plus_cap']) && $row['plus_cap'] !== null ? (float)$row['plus_cap'] : null;
+    if ($shown !== null && $cap !== null) return min($shown, $cap);
+    return $shown ?? $cap;
+}
+
 /** @return array{ok:bool, upload_id?:int, rows?:int, error?:string} */
-function plus_import(PDO $db, int $userId, array $parsed, string $fileName = ''): array {
-    $items = $parsed['items'] ?? [];
+function plus_import(PDO $db, int $userId, array $parsed, string $fileName = ''): array {    $items = $parsed['items'] ?? [];
     if (!$items) return ['ok' => false, 'error' => 'Geçerli satır yok.'];
     $db->beginTransaction();
     try {

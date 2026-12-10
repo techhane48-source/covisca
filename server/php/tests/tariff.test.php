@@ -179,6 +179,38 @@ $oz->close();
 @unlink($srcZip);
 @unlink($dstZip);
 
+/* --- 8) Plus için shared-string normalizasyonu (inlineStr okunmuyor; Ürün Id sayısal) --- */
+$s8src = sys_get_temp_dir() . '/covisca-s8-' . bin2hex(random_bytes(4)) . '.xlsx';
+$s8dst = sys_get_temp_dir() . '/covisca-s8o-' . bin2hex(random_bytes(4)) . '.xlsx';
+$z8 = new ZipArchive();
+$z8->open($s8src, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+$z8->addFromString('xl/worksheets/sheet1.xml',
+    '<?xml version="1.0" encoding="UTF-8"?><worksheet><sheetData>'
+    . '<row r="1"><c r="B1" s="2" t="inlineStr"><is><t>Ürün Id</t></is></c></row>'
+    . '<row r="2"><c r="B2" s="3" t="inlineStr"><is><t>123</t></is></c>'
+    . '<c r="C2" s="4" t="inlineStr"><is><t>abc</t></is></c></row></sheetData></worksheet>');
+$z8->addFromString('xl/sharedStrings.xml',
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    . '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="0" uniqueCount="0"></sst>');
+$z8->addFromString('marker.txt', 'korunmali');
+$z8->close();
+
+$norm = xlsx_shared_normalize($s8src, $s8dst, ['B']);
+check('normalize başarılı', $norm ? '1' : '0', '1');
+$oz8 = new ZipArchive();
+$oz8->open($s8dst);
+$oxml8 = (string)$oz8->getFromName('xl/worksheets/sheet1.xml');
+$osst8 = (string)$oz8->getFromName('xl/sharedStrings.xml');
+check('satır1 başlık shared (sayıya çevrilmez)', str_contains($oxml8, '<c r="B1" s="2" t="s">') ? '1' : '0', '1');
+check('başlık metni korunur', str_contains($osst8, 'Ürün Id') ? '1' : '0', '1');
+check('veri satırı Ürün Id sayısal', str_contains($oxml8, '<c r="B2" s="3" t="n"><v>123</v></c>') ? '1' : '0', '1');
+check('metin shared string', str_contains($oxml8, '<c r="C2" s="4" t="s">') ? '1' : '0', '1');
+check('inlineStr kalmadı', preg_match('/t="inlineStr"/', $oxml8) ? '0' : '1', '1');
+check('normalize marker korunur', (string)$oz8->getFromName('marker.txt'), 'korunmali');
+$oz8->close();
+@unlink($s8src);
+@unlink($s8dst);
+
 @unlink($file);
 if ($failed > 0) {
     fwrite(STDERR, "{$failed} kontrol BAŞARISIZ.\n");
