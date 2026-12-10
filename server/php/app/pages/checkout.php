@@ -364,17 +364,8 @@ function app_payment_result(PDO $db): void {
         exit;
     }
 
-    // iyzico: tarayıcı dönüşünde yalnızca abonelik referansı eşlenir; süre UZATILMAZ.
-    if ((string)$checkout['provider'] === 'iyzico' && (string)$checkout['status'] === 'pending') {
-        $verify = payment_provider()->verifyPayment($token);
-        if (!empty($verify['ok']) && ($verify['status'] ?? '') === 'success' && !empty($verify['subscription_ref'])) {
-            $sub = sub_for_integration($db, (int)$checkout['integration_id']);
-            if ($sub !== null && (string)($sub['provider_subscription_ref'] ?? '') === '') {
-                $db->prepare('UPDATE subscriptions SET provider_subscription_ref = ?, updated_at = ? WHERE id = ?')
-                    ->execute([(string)$verify['subscription_ref'], billing_now(), (int)$sub['id']]);
-            }
-        }
-    }
+    // iyzico: tarayıcı dönüşünde yalnızca abonelik referansı eşlenir; süre UZATILMAZ (billing_link_callback).
+    billing_link_callback($db, $token);
 
     $checkout = billing_checkout_by_token($db, $token) ?? $checkout;
     $status = (string)$checkout['status'];

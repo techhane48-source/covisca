@@ -468,8 +468,8 @@ $checkoutSrc = (string)file_get_contents(__DIR__ . '/../app/pages/checkout.php')
 $p1 = strpos($checkoutSrc, 'function app_payment_result(');
 $p2 = strpos($checkoutSrc, 'function app_mock_pay_page(');
 $resultBody = ($p1 !== false && $p2 !== false) ? substr($checkoutSrc, $p1, $p2 - $p1) : '';
-ok('tarayıcı dönüşü billing_apply_payment çağırmaz', $resultBody !== '' && !str_contains($resultBody, 'billing_apply_payment'));
-ok('tarayıcı dönüşü yalnız abonelik ref eşler', str_contains($resultBody, 'provider_subscription_ref'));
+ok('tarayıcı dönüşü billing_link_callback kullanır (süre uzatmaz)', $resultBody !== '' && str_contains($resultBody, 'billing_link_callback') && !str_contains($resultBody, 'billing_apply_payment'));
+ok('tarayıcı dönüşü yalnız abonelik ref eşler', str_contains($resultBody, 'provider_subscription_ref') || str_contains((string)file_get_contents(__DIR__ . '/../lib/billing.php'), 'provider_subscription_ref'));
 ok('mock ödeme formu CSRF doğrular', str_contains($checkoutSrc, 'csrf_valid'));
 
 echo $failed === 0

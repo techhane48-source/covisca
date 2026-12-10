@@ -234,7 +234,7 @@ Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 
 - `admin.test.php`: 166 kontrol ✅
 - `admin_security.test.php`: 79 kontrol ✅
-- Tam suite: 37 dosya / 1.693 kontrol / 0 hata ✅
+- Tam suite: 37 dosya / 1.745 kontrol / 0 hata ✅
 - `PHASE 1` için canlı veri/ödeme değiştirilmedi.
 
 ### Aşama 1 kalan / harici bağımlılıklar
@@ -263,7 +263,7 @@ Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 
 ### Kanıt
 - `payment.test.php`: **141 kontrol** ✅ (mock motor, izole DB; gerçek sağlayıcı testi değildir)
-- Tam suite: **37 dosya / 1.693 kontrol / 0 hata** ✅
+- Tam suite: **37 dosya / 1.745 kontrol / 0 hata** ✅
 - `payment_sandbox.php check` (izole geçici veri dizini): `ready_for_real_sandbox=false` —
   IYZICO anahtarları ve plan `provider_plan_ref` değerleri eksik; `PAYMENT_PROVIDER=mock`.
 
@@ -295,7 +295,7 @@ sağlanana kadar **harici bağımlılık bekliyor**. Lansman onayı hâlâ veril
 
 ### Kanıt
 - `experience.test.php`: **71 kontrol** ✅
-- Tam suite: **37 dosya / 1.693 kontrol / 0 hata** ✅
+- Tam suite: **37 dosya / 1.745 kontrol / 0 hata** ✅
 - HTTP smoke: public sayfalar 200, bilinmeyen hukuki tür 404, panel 302.
 
 ### Lansman engelleri (değişmedi)
@@ -317,7 +317,7 @@ sağlanana kadar **harici bağımlılık bekliyor**. Lansman onayı hâlâ veril
 
 ### Kanıt
 - `resilience.test.php`: **49 kontrol** ✅ (gerçek Trendyol API'sine istek ATILMADI)
-- Tam suite: **37 dosya / 1.693 kontrol / 0 hata** ✅
+- Tam suite: **37 dosya / 1.745 kontrol / 0 hata** ✅
 - CLI tatbikatları izole temp dizinde doğrulandı; canlı DB değiştirilmedi.
 
 ### Harici bağımlılıklar (başarılı sayılmadı)
@@ -344,7 +344,7 @@ sağlanana kadar **harici bağımlılık bekliyor**. Lansman onayı hâlâ veril
 
 ### Kanıt
 - `founder.test.php`: **53 kontrol** ✅
-- Tam suite: **37 dosya / 1.693 kontrol / 0 hata** ✅
+- Tam suite: **37 dosya / 1.745 kontrol / 0 hata** ✅
 
 ### Harici bağımlılıklar
 | Madde | Durum |
@@ -366,7 +366,7 @@ sağlanana kadar **harici bağımlılık bekliyor**. Lansman onayı hâlâ veril
 
 ## 15. LANSMAN KARARI
 
-⛔ **Onay VERİLMEDİ.** Kod/test tarafında bilinen kritik açık yok (37 dosya / 1.693 kontrol / 0 hata + HTTP denetimi),
+⛔ **Onay VERİLMEDİ.** Kod/test tarafında bilinen kritik açık yok (37 dosya / 1.745 kontrol / 0 hata + HTTP denetimi),
 ancak lansman için şu engeller kapalanmalı:
 1. Gerçek iyzico sandbox doğrulaması (harici bağımlılık)
 2. Gerçek SMTP teslim kanıtı (harici bağımlılık)
@@ -374,3 +374,15 @@ ancak lansman için şu engeller kapalanmalı:
 4. Hostinger üretim doğrulaması: paket limitleri, cron, RPO/RTO, offsite yedek (harici bağımlılık)
 5. Gerçek cihaz/emülasyon görünüm turu (test edilmedi)
 6. Oturumlu müşteri paneli tıklama-düzeyi E2E (test edilmedi; fonksiyon + HTTP sözleşmesi kapsandı)
+
+
+---
+
+## 16. iyzico izole sandbox provaları (10 Aralık 2026)
+
+`audit-iyzico-sandbox-flow.php` — **20/20 ✔**: kuponlu tutar = sağlayıcı form tutarı;
+panelden iptal → iyzico iptali → **sonraki tahsilat durdu**; imzasız webhook 400.
+`iyzico_sandbox_verified` bayrağı **bilinçli olarak set edilmedi**; iki prova gerçek sandbox'ta da
+geçtikten sonra admin notuyla işaretlenecek. **Canlı ödeme kapalı** — canlı adres + doğrulama
+şartı korundu. Yakalanan kusur giderildi: iyzico ilk ödeme webhook'u referans eşlemesi
+(`billing_link_callback` + form token doğrulaması).

@@ -27,7 +27,7 @@ final class IyzicoPaymentProvider implements CoviscaPaymentProvider {
             && covisca_env('IYZICO_MERCHANT_ID', '') !== '';
     }
 
-    private function base(): string {
+    public function base(): string {
         return rtrim(covisca_env('IYZICO_BASE_URL', 'https://sandbox-api.iyzipay.com'), '/');
     }
 
@@ -85,6 +85,18 @@ final class IyzicoPaymentProvider implements CoviscaPaymentProvider {
             return ['ok' => false, 'error' => 'Fatura için kimlik ve telefon bilgisi gerekli.'];
         }
 
+        // Kuponlu/özel fiyat: sağlayıcı formu Covisca'daki kesin tutarla eşleşmeli.
+        $period = (string)($context['period'] ?? 'monthly');
+        $listAmount = round((float)($plan[$period === 'yearly' ? 'price_yearly' : 'price_monthly'] ?? 0), 2);
+        $payAmount = round((float)($checkout['amount'] ?? 0), 2);
+        if ($payAmount > 0 && abs($payAmount - $listAmount) > 0.005) {
+            $resolved = $this->resolveDiscountedPlan($pricingRef, $payAmount, $period);
+            if (empty($resolved['ok'])) {
+                return ['ok' => false, 'error' => (string)($resolved['error'] ?? 'İndirimli fiyat planı çözümlenemedi.'), 'raw' => $resolved['raw'] ?? null];
+            }
+            $pricingRef = (string)$resolved['reference'];
+        }
+
         $payload = [
             'locale' => 'tr',
             'callbackUrl' => (string)($context['callback_url'] ?? ''),
@@ -120,6 +132,58 @@ final class IyzicoPaymentProvider implements CoviscaPaymentProvider {
             'provider_ref' => (string)($body['token'] ?? ''),
             'raw' => $body,
         ];
+    }
+
+    /**
+     * İndirimli tutar için aynı üründe fiyatı birebir eşit olan fiyat planını bulur;
+     * yoksa oluşturur (GET ürün planları → POST yeni plan). Sonuç: iyzico formundaki
+     * tutar = Covisca Ön Bilgilendirme tutarı.
+     */
+    private function resolveDiscountedPlan(string $pricingRef, float $amount, string $period): array {
+        $detail = $this->request('GET', '/v2/subscription/pricing-plans/' . rawurlencode($pricingRef));
+        $body = is_array($detail['body']) ? $detail['body'] : [];
+        $productRef = (string)($body['data']['productReferenceCode'] ?? '');
+        if ($detail['http'] !== 200 || $productRef === '') {
+            return ['ok' => false, 'error' => 'Fiyat planı ürünü çözümlenemedi.', 'raw' => $body];
+        }
+        $interval = $period === 'yearly' ? 'YEARLY' : 'MONTHLY';
+        $list = $this->request('GET', '/v2/subscription/products/' . rawurlencode($productRef) . '/pricing-plans');
+        $lbody = is_array($list['body']) ? $list['body'] : [];
+        foreach (($lbody['data'] ?? []) as $pl) {
+            if ((string)($pl['paymentInterval'] ?? '') === $interval
+                && abs((float)($pl['price'] ?? 0) - $amount) < 0.005
+                && (string)($pl['currency'] ?? 'TRY') === 'TRY') {
+                return ['ok' => true, 'reference' => (string)($pl['referenceCode'] ?? '')];
+            }
+        }
+        $create = $this->request('POST', '/v2/subscription/products/' . rawurlencode($productRef) . '/pricing-plans', [
+            'locale' => 'tr',
+            'name' => 'covisca-discounted-' . number_format($amount, 2, '', ''),
+            'currency' => 'TRY',
+            'price' => $amount,
+            'paymentInterval' => $interval,
+            'paymentIntervalCount' => 1,
+            'trialPeriod' => 0,
+            'recurrenceCount' => 0,
+        ]);
+        $cbody = is_array($create['body']) ? $create['body'] : [];
+        $ref = (string)($cbody['data']['referenceCode'] ?? '');
+        if ($create['http'] >= 200 && $create['http'] < 300 && $ref !== '') {
+            return ['ok' => true, 'reference' => $ref];
+        }
+        return ['ok' => false, 'error' => (string)($cbody['errorMessage'] ?? 'İndirimli plan oluşturulamadı.'), 'raw' => $cbody];
+    }
+
+    /**
+     * Panelden iptal → iyzico abonelik iptali (sonraki tahsilatı durdurur).
+     * Sonuç sağlayıcıdan doğrulanır ve abonelik olayına işlenir.
+     */
+    public function cancelSubscription(string $subscriptionRef): array {
+        if (!$this->isConfigured()) return ['ok' => false, 'error' => 'iyzico yapılandırılmadı.'];
+        $r = $this->request('POST', '/v2/subscription/cancel/' . rawurlencode($subscriptionRef), ['locale' => 'tr']);
+        $body = is_array($r['body']) ? $r['body'] : [];
+        $ok = ($r['http'] >= 200 && $r['http'] < 300) || ($body['status'] ?? '') === 'success';
+        return ['ok' => $ok, 'http' => $r['http'], 'raw' => $body];
     }
 
     public function verifyPayment(string $token): array {

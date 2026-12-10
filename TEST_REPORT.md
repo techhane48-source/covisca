@@ -347,6 +347,7 @@ Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php
 | `founder.test.php` | 53 | ✅ |
 | `final.test.php` | 36 | ✅ |
 | `launch.test.php` | 52 | ✅ |
+| *(güncel)* launch.test.php | 104 | ✅ |
 | `api.test.php` | 10 | ✅ |
 | `auth_email.test.php` | 56 | ✅ |
 | `campaign_builder.test.php` | 28 | ✅ |
@@ -564,3 +565,16 @@ kayıt, PRODUCTION gerçek ödeme koşulları), mock/iyzico ayrımı, sandbox↔
 kayıt kapısı API+sayfa sözleşmesi, public fiyat↔DB eşleşmesi, hukuki sayfa erişimi, şirket bilgileri
 eksik-doldurma, ödeme logoları koşullu render (onaysız gösterim yok), inceleme hesabı izolasyon+revoke,
 mod değişikliği sözleşmesi (reauth+onay+audit). Tam suite: 37 dosya / 1.693 kontrol / 0 hata.
+
+
+---
+
+## 14. iyzico izole sandbox akışı (aynı gün)
+
+- `audit-iyzico-sandbox-flow.php`: **20/20 kontrol** ✅ — sahte sandbox (API sözleşmesi) üzerinde gerçek
+  adaptör + gerçek motor: kuponlu tutar = sağlayıcı form tutarı (indirimli plan çözümü), checkoutform
+  ACTIVE + imzalı webhook aktivasyonu, **panelden iptal → iyzico iptali → sonraki tahsilat durdu (charges=0)**,
+  imzasız webhook 400, bayrak bilinçli olarak set edilmedi, canlı adres + doğrulama yok → ödeme kapalı.
+- Gerçek entegrasyon kusuru giderildi: iyzico ilk ödeme → tarayıcı dönüşünde yer tutucu abonelik +
+  referans eşleme (`billing_link_callback`); form doğrulaması iyzico form token'ı ile.
+- `payment.test.php` kaynak sözleşmesi güncellendi (141 kontrol ✅). Tam suite: **37 dosya / 1.745 kontrol / 0 hata**.

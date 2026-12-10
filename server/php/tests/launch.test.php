@@ -80,23 +80,35 @@ putenv('PAYMENT_PROVIDER=iyzico'); $_ENV['PAYMENT_PROVIDER'] = 'iyzico';
 $iyz = new IyzicoPaymentProvider();
 // base() private — sandbox tespiti ortam üzerinden:
 ok('sandbox URL tespiti', stripos((string)getenv('IYZICO_BASE_URL'), 'sandbox') !== false && $iyz->isConfigured());
-// Canlı ödeme kapısı: sandbox doğrulaması tamamlanmadan KAPALI.
-check('sandbox doğrulaması olmadan canlı ödeme kapalı', (string)real_payment_enabled($db), '');
+// Canlı/sandbox ayrımı: sandbox adresi prova akışına açıktır (bayrak beklenmez);
+// CANLİ adres (api.iyzipay.com) yalnız PRODUCTION + doğrulama ile açılır.
+check('sandbox adresi: prova akışı açık (bayrak beklenmez)', (string)real_payment_enabled($db), '1');
+putenv('IYZICO_BASE_URL=https://api.iyzipay.com'); $_ENV['IYZICO_BASE_URL'] = 'https://api.iyzipay.com';
+check('CANLİ adres + doğrulama yok → kapalı', (string)real_payment_enabled($db), '');
 $db->prepare("INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('iyzico_sandbox_verified', '1', datetime('now'))")->execute();
-check('sandbox doğrulaması sonrası açılır', (string)real_payment_enabled($db), '1');
+check('CANLİ adres + doğrulama → açılır', (string)real_payment_enabled($db), '1');
+putenv('IYZICO_BASE_URL=https://sandbox-api.iyzipay.com'); $_ENV['IYZICO_BASE_URL'] = 'https://sandbox-api.iyzipay.com';
 // mock provider'a dönüş → PRODUCTION'da bile mock gerçek ödeme sayılmaz
 putenv('PAYMENT_PROVIDER=mock'); $_ENV['PAYMENT_PROVIDER'] = 'mock';
 ok('mock → gerçek ödeme kapalı kalır', empty(real_payment_enabled($db) ? '1' : '0'));
 
-/* ---- 4) PRE_LAUNCH'ta gerçek sağlayıcıyla checkout backend red (ağ çağrısı yok) ---- */
+/* ---- 4) PRE_LAUNCH + CANLİ iyzico adresi → checkout backend red (ağ çağrısı yok: kapı önce) ---- */
 launch_mode_set($db, 'PRE_LAUNCH');
 putenv('PAYMENT_PROVIDER=iyzico'); $_ENV['PAYMENT_PROVIDER'] = 'iyzico';
+putenv('IYZICO_BASE_URL=https://api.iyzipay.com'); $_ENV['IYZICO_BASE_URL'] = 'https://api.iyzipay.com';
 $u1 = (int)auth_register($db, 'gate@covisca.com', 'parola-1234', 'Gate')['id'];
 $s1 = (int)integration_save($db, $u1, 'trendyol', '400100', 'k', 's', 'Gate Mağaza')['id'];
 billing_profile_save($db, $u1, ['name' => 'G', 'surname' => 'T', 'gsm' => '555', 'identity_number' => '12345678901', 'address' => 'A', 'city' => 'B']);
 $co = billing_checkout_create($db, $u1, $s1, 'starter', 'monthly');
-check('PRE_LAUNCH + iyzico checkout red', (string)(!empty($co['ok']) ? '1' : '0'), '0');
+check('PRE_LAUNCH + canlı iyzico checkout red', (string)(!empty($co['ok']) ? '1' : '0'), '0');
 ok('red nedeni mod belirtir', str_contains((string)($co['error'] ?? ''), 'PRE_LAUNCH'));
+putenv('IYZICO_BASE_URL=https://sandbox-api.iyzipay.com'); $_ENV['IYZICO_BASE_URL'] = 'https://sandbox-api.iyzipay.com';
+// Sandbox adresinde prova akışı açıktır — gerçek ağ prova betiğiyle (audit-iyzico-sandbox-flow.php) test edilir;
+// burada ağ çağrısı yapılmaz, yalnız kapı sözleşmesi doğrulanır.
+check('kapı sözleşmesi: sandbox adresi canlı sayılmaz', (string)iyzico_base_is_live(), '');
+putenv('IYZICO_BASE_URL=https://api.iyzipay.com'); $_ENV['IYZICO_BASE_URL'] = 'https://api.iyzipay.com';
+check('kapı sözleşmesi: canlı adres canlı sayılır', (string)iyzico_base_is_live(), '1');
+putenv('IYZICO_BASE_URL=https://sandbox-api.iyzipay.com'); $_ENV['IYZICO_BASE_URL'] = 'https://sandbox-api.iyzipay.com';
 
 /* ---- 5) Mock checkout PRE_LAUNCH'ta çalışır (geliştirme; üretimde PAYMENT_MOCK_ENABLED=0) ---- */
 putenv('PAYMENT_PROVIDER=mock'); $_ENV['PAYMENT_PROVIDER'] = 'mock';
@@ -296,10 +308,13 @@ ok('confirm onay kutusu zorunlu', str_contains($srcCk, "['pre_billing_consent'] 
 launch_mode_set($db, 'PRODUCTION');
 putenv('PAYMENT_PROVIDER=iyzico'); $_ENV['PAYMENT_PROVIDER'] = 'iyzico';
 $db->prepare("INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('iyzico_sandbox_verified', '0', datetime('now'))")->execute();
-check('AR/ödeme: doğrulama yokken kapalı', (string)auto_renewal_enabled($db) . '/' . (string)real_payment_enabled($db), '/');
+check('AR: doğrulama yokken kapalı', (string)auto_renewal_enabled($db), '');
+putenv('IYZICO_BASE_URL=https://api.iyzipay.com'); $_ENV['IYZICO_BASE_URL'] = 'https://api.iyzipay.com';
+check('ödeme CANLİ adres + doğrulama yok → kapalı', (string)real_payment_enabled($db), '');
 $db->prepare("INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('iyzico_sandbox_verified', '1', datetime('now'))")->execute();
-check('AR: doğrulama var, toggle kapalı', (string)auto_renewal_enabled($db), '');
-check('ödeme: doğrulama + iyzico → açık', (string)real_payment_enabled($db), '1');
+check('ödeme CANLİ adres + doğrulama → açık', (string)real_payment_enabled($db), '1');
+putenv('IYZICO_BASE_URL=https://sandbox-api.iyzipay.com'); $_ENV['IYZICO_BASE_URL'] = 'https://sandbox-api.iyzipay.com';
+check('ödeme sandbox adresi: prova açık (bayrak beklenmez)', (string)real_payment_enabled($db), '1');
 $db->prepare("INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('auto_renewal', '1', datetime('now'))")->execute();
 check('AR: doğrulama + toggle → açık', (string)auto_renewal_enabled($db), '1');
 launch_mode_set($db, 'PRE_LAUNCH');

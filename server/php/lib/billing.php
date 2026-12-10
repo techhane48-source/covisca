@@ -206,6 +206,7 @@ function billing_checkout_create(PDO $db, int $userId, int $integrationId, strin
 
     $ctx = [
         'plan' => $plan,
+        'period' => $period,
         'profile' => array_merge($profile, ['email' => billing_user_email($db, $userId)]),
         'callback_url' => covisca_app_url() . '/odeme/sonuc?token=' . urlencode($token),
     ];
@@ -453,6 +454,33 @@ function billing_mock_complete(PDO $db, string $token, string $outcome): array {
         'kind' => 'first',
         'raw' => ['mock' => true],
     ]);
+}
+
+/**
+ * iyzico tarayıcı dönüşü: sağlayıcıdan doğrulayıp abonelik referansını eşler.
+ * İlk ödemede abonelik satırı yoksa yer tutucu oluşturulur (süre UZATILMAZ; aktivasyon webhook ile).
+ */
+function billing_link_callback(PDO $db, string $token): void {
+    $checkout = billing_checkout_by_token($db, $token);
+    if ($checkout === null || (string)$checkout['provider'] !== 'iyzico' || (string)$checkout['status'] !== 'pending') return;
+    // iyzico checkoutform doğrulaması iyzico'nun FORM token'ı ile yapılır (provider_ref), Covisca token'ı ile değil.
+    $formToken = (string)($checkout['provider_ref'] ?? '');
+    if ($formToken === '') return;
+    $verify = payment_provider()->verifyPayment($formToken);
+    if (empty($verify['ok']) || ($verify['status'] ?? '') !== 'success' || empty($verify['subscription_ref'])) return;
+    $subRef = (string)$verify['subscription_ref'];
+    $sub = sub_for_integration($db, (int)$checkout['integration_id']);
+    if ($sub === null) {
+        $now = billing_now();
+        $db->prepare("INSERT OR IGNORE INTO subscriptions (user_id, integration_id, plan_id, status, provider, provider_subscription_ref, created_at, updated_at)
+                      VALUES (?, ?, ?, 'expired', 'iyzico', ?, ?, ?)")
+            ->execute([(int)$checkout['user_id'], (int)$checkout['integration_id'], (int)$checkout['plan_id'], $subRef, $now, $now]);
+        $sub = sub_for_integration($db, (int)$checkout['integration_id']);
+    }
+    if ($sub !== null && (string)($sub['provider_subscription_ref'] ?? '') === '') {
+        $db->prepare('UPDATE subscriptions SET provider_subscription_ref = ?, updated_at = ? WHERE id = ?')
+            ->execute([$subRef, billing_now(), (int)$sub['id']]);
+    }
 }
 
 /* ---- Webhook ---- */

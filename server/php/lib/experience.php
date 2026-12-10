@@ -15,6 +15,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/env.php';
 require_once __DIR__ . '/subscription.php';
 
 const COVISCA_LEGAL_KINDS = ['privacy', 'kvkk', 'terms', 'subscription', 'refund', 'cookie', 'distance_sales', 'digital_delivery'];
@@ -111,13 +112,28 @@ function beta_invites_list(PDO $db, int $limit = 100): array {
  * Gerçek (iyzico) ödeme yalnız PRODUCTION modda + sağlayıcı yapılandırılmışsa açılır.
  * Mock sağlayıcı yalnız PAYMENT_MOCK_ENABLED=1 ile çalışır (geliştirme/test; üretimde kapalı).
  */
+/**
+ * Gerçek (iyzico) ödeme kapısı:
+ *   - SAHNE SANDBOX (sandbox-api.iyzipay.com / localhost gibi canlı olmayan adres): prova çalışabilir,
+ *     `iyzico_sandbox_verified` bayrağı beklemez.
+ *   - CANLİ adres (api.iyzipay.com): yalnız PRODUCTION + yapılandırılmış + sandbox doğrulaması
+ *     (form tutarı eşleşmesi + iptal→tahsilat durdurma) yapılmışsa açılır.
+ */
+function iyzico_base_is_live(): bool {
+    $base = strtolower((string)covisca_env('IYZICO_BASE_URL', 'https://sandbox-api.iyzipay.com'));
+    if ($base === '') return false;
+    if (str_contains($base, '127.0.0.1') || str_contains($base, 'localhost')) return false;
+    return str_contains($base, 'api.iyzipay.com') && !str_contains($base, 'sandbox-api.iyzipay.com');
+}
+
 function real_payment_enabled(PDO $db): bool {
-    if (launch_mode($db) !== 'PRODUCTION') return false;
-    // Sandbox doğrulaması (form tutarı eşleşmesi + iptal→tahsilat durdurma) tamamlanmadan canlı ödeme KAPALI.
-    if (exp_setting($db, 'iyzico_sandbox_verified') !== '1') return false;
     $provider = function_exists('payment_provider') ? payment_provider()->code() : 'mock';
     if ($provider === 'mock') return false;
-    return function_exists('payment_ready') ? payment_ready() : false;
+    if (!function_exists('payment_ready') || !payment_ready()) return false;
+    if (!iyzico_base_is_live()) return true; // sandbox/izole prova — bayrak beklenmez
+    // CANLİ adres: üç şart birden.
+    return launch_mode($db) === 'PRODUCTION'
+        && exp_setting($db, 'iyzico_sandbox_verified') === '1';
 }
 
 function auto_renewal_enabled(PDO $db): bool {

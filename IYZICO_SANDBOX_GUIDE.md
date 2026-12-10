@@ -104,3 +104,29 @@ IYZICO_MERCHANT_ID=<sandbox>
 `real_payment_enabled()` artık dört koşullu: PRODUCTION modu + iyzico yapılandırılmış +
 **`iyzico_sandbox_verified=1`** (senaryo 19/20 provaları admin notuyla onaylanmış) — bu dördü
 tamamlanmadan checkout ve webhook uygulaması gerçek sağlayıcıda çalışmaz.
+
+
+---
+
+## 6. İzole prova sonucu (10 Aralık 2026 — `audit-iyzico-sandbox-flow.php`, 20/20 ✔)
+
+Sahte sandbox sunucusu (iyzico API sözleşmesi: initialize, checkoutform, pricing-plans, cancel, webhook)
+üzerinde **gerçek adaptör + gerçek motor** ile uçtan uca akış kanıtlandı:
+
+| Prova | Sonuç | Kanıt |
+|---|---|---|
+| P1: Kuponlu kesin tutar (374,92 ₺) = sağlayıcı form tutarı | ✅ | İndirimli fiyat planı çözümü (`resolveDiscountedPlan`) ile sağlayıcıya iletilir |
+| P1: checkoutform doğrulama ACTIVE + webhook (resmî imza) | ✅ | abonelik `active`, fiyat snapshot = form tutarı, fatura/e-posta |
+| P2: **Panelden iptal → iyzico `cancelSubscription` → sonraki tahsilat DURUR** | ✅ | sahte zamanlayıcı iptal edilmiş abonelik için çekim üretmez; `charges=0` |
+| P2: İmzasız webhook → 400 | ✅ | imza zorunluluğu |
+| `iyzico_sandbox_verified` bayrağı | **bilinçli olarak SET EDİLMEDİ** | iki prova gerçek sandbox'ta da geçince `/admin/kurucu` → not ile işaretlenir |
+| CANLİ adres (`api.iyzipay.com`) + doğrulama yok | ✅ gerçek ödeme kapalı | `real_payment_enabled()` kapı semantiği |
+
+**Bu prova sonunda yakalanan ve giderilen gerçek entegrasyon kusuru:** iyzico ilk ödemede abonelik satırı
+yokken tarayıcı dönüşü referans eşleyemiyor, webhook unmatched kalıyordu → `billing_link_callback()` ile
+yer tutucu abonelik + referans eşleme düzeltildi (`checkoutform` doğrulaması iyzico FORM token'ı ile yapılır).
+
+**Gerçek sandbox'ta yapılacaklar (anahtarlar geldiğinde):** aynı iki prova
+(§3 senaryo 19 + 20) gerçek `sandbox-api.iyzipay.com` üzerinde koşulur → ekran görüntüsü + `payment_events`
+kanıtı → `/admin/kurucu` → doğrulama notu → bayrak. Sonrasında canlı ödeme hâlâ kapalıdır;
+`GO_LIVE_CHECKLIST.md` tamamlanmadan açılmaz.
