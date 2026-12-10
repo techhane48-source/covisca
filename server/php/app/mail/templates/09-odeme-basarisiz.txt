@@ -1,0 +1,15 @@
+COVISCA | Ödeme işlemi tamamlanamadı.
+
+Merhaba {{CUSTOMER_NAME}},
+
+Aboneliğinizle ilgili ödeme işlemi başarısız oldu. Ödeme yönteminizi kontrol ederek yeniden deneyebilirsiniz.
+
+Paket: {{PLAN_NAME}}
+Tutar: {{AMOUNT}}
+İşlem tarihi: {{PAYMENT_DATE}}
+
+Ödeme Yöntemini Kontrol Et: {{BILLING_URL}}
+
+Kart bilgilerinizi e-posta üzerinden paylaşmayın. Ödeme işlemlerini yalnızca Covisca panelinden gerçekleştirin.
+
+© {{YEAR}} Covisca.

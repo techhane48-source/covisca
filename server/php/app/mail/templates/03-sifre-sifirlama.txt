@@ -1,0 +1,13 @@
+COVISCA | Şifrenizi yenileyin.
+
+Merhaba {{CUSTOMER_NAME}},
+
+Hesabınız için bir şifre sıfırlama talebi aldık. Aşağıdaki bağlantıyı kullanarak yeni şifrenizi oluşturabilirsiniz.
+
+Bağlantı geçerliliği: {{EXPIRE_MINUTES}} dakika
+
+Yeni Şifre Oluştur: {{RESET_URL}}
+
+Bu talebi siz oluşturmadıysanız e-postayı yok sayın. Şifreniz değişmeyecektir.
+
+© {{YEAR}} Covisca.

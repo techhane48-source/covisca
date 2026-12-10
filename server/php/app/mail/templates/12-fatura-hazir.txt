@@ -1,0 +1,15 @@
+COVISCA | Faturanız hazır.
+
+Merhaba {{CUSTOMER_NAME}},
+
+Aboneliğiniz için düzenlenen faturaya güvenli hesabınız üzerinden ulaşabilirsiniz.
+
+Fatura numarası: {{INVOICE_NUMBER}}
+Fatura tarihi: {{INVOICE_DATE}}
+Toplam tutar: {{AMOUNT}}
+
+Faturayı Görüntüle: {{INVOICE_URL}}
+
+Bu bildirim yalnızca gerçekten düzenlenmiş bir fatura varsa gönderilmelidir.
+
+© {{YEAR}} Covisca.

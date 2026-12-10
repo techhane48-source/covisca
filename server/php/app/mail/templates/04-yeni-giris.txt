@@ -1,0 +1,15 @@
+COVISCA | Yeni bir giriş algılandı.
+
+Merhaba {{CUSTOMER_NAME}},
+
+Covisca hesabınıza yeni bir cihazdan giriş yapıldı.
+
+Tarih ve saat: {{LOGIN_TIME}}
+Cihaz: {{DEVICE}}
+IP adresi: {{IP_ADDRESS}}
+
+Güvenlik Ayarları: {{SECURITY_URL}}
+
+Bu giriş size ait değilse şifrenizi değiştirin ve açık oturumlarınızı kontrol edin.
+
+© {{YEAR}} Covisca.

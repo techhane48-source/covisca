@@ -23,6 +23,10 @@ require_once __DIR__ . '/../lib/finance.php';
 require_once __DIR__ . '/../lib/session.php';
 require_once __DIR__ . '/../lib/handlers.php';
 require_once __DIR__ . '/../lib/view.php';
+require_once __DIR__ . '/../lib/env.php';
+require_once __DIR__ . '/../lib/mail.php';
+require_once __DIR__ . '/../lib/verify.php';
+require_once __DIR__ . '/../lib/mail_events.php';
 
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
@@ -125,6 +129,24 @@ if ($route === '/giris') {
         exit;
     }
     app_login_page($db);
+    exit;
+}
+
+if ($route === '/dogrula') {
+    require_once __DIR__ . '/../app/pages/verify_email.php';
+    app_verify_page($db);
+    exit;
+}
+
+if ($route === '/sifremi-unuttum') {
+    require_once __DIR__ . '/../app/pages/password_reset.php';
+    app_forgot_page($db);
+    exit;
+}
+
+if ($route === '/sifre-sifirla') {
+    require_once __DIR__ . '/../app/pages/password_reset.php';
+    app_reset_page($db);
     exit;
 }
 

@@ -1,0 +1,14 @@
+COVISCA | Abonelik süreniz sona erdi.
+
+Merhaba {{CUSTOMER_NAME}},
+
+Mevcut abonelik döneminiz tamamlandı. Kullanıma devam etmek için paket seçeneklerinizi inceleyebilirsiniz.
+
+Paket: {{PLAN_NAME}}
+Bitiş tarihi: {{PERIOD_END}}
+
+Paketleri İncele: {{PLANS_URL}}
+
+Verilerinizin saklanması ve erişim koşulları için geçerli abonelik politikalarına bakabilirsiniz.
+
+© {{YEAR}} Covisca.

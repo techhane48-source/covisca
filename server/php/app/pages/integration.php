@@ -25,6 +25,7 @@ function app_integration_page(PDO $db): void {
                 'seller_id' => (string)($_POST['seller_id'] ?? ''),
                 'api_key' => (string)($_POST['api_key'] ?? ''),
                 'api_secret' => (string)($_POST['api_secret'] ?? ''),
+                'store_name' => (string)($_POST['store_name'] ?? ''),
             ]);
             if (empty($r['ok'])) {
                 flash_set('bad', (string)($r['error'] ?? 'Kaydedilemedi.'));
@@ -61,7 +62,7 @@ function app_integration_page(PDO $db): void {
         }
     }
 
-    $st = $db->prepare('SELECT seller_id, status, last_error, last_sync_at, last_full_sync_at FROM integrations WHERE user_id = ? AND marketplace = ? ORDER BY id LIMIT 1');
+    $st = $db->prepare('SELECT seller_id, store_name, status, last_error, last_sync_at, last_full_sync_at FROM integrations WHERE user_id = ? AND marketplace = ? ORDER BY id LIMIT 1');
     $st->execute([$uid, $mk]);
     $row = $st->fetch(PDO::FETCH_ASSOC) ?: null;
 
@@ -112,6 +113,12 @@ function app_integration_page(PDO $db): void {
         <div class="field">
           <label for="seller_id">Satıcı ID</label>
           <input class="input" id="seller_id" name="seller_id" value="<?= view_e((string)($row['seller_id'] ?? '')) ?>" placeholder="örn. 1234567" required>
+        </div>
+        <div class="field">
+          <label for="store_name">Mağaza adı</label>
+          <input class="input" id="store_name" name="store_name" maxlength="120"
+                 value="<?= view_e((string)($row['store_name'] ?? '')) ?>" placeholder="örn. Aura Tekstil">
+          <div class="hint">E-postalarda ve raporlarda görünür. Boş bırakılırsa satıcı ID kullanılır.</div>
         </div>
         <div class="field">
           <label for="api_key">API Key</label>

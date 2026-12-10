@@ -9,12 +9,14 @@ declare(strict_types=1);
 /**
  * @return array{ok:bool, id?:int, error?:string}
  */
-function integration_save(PDO $db, int $userId, string $marketplace, string $sellerId, string $apiKey, string $apiSecret): array {
+function integration_save(PDO $db, int $userId, string $marketplace, string $sellerId, string $apiKey, string $apiSecret, string $storeName = ''): array {
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
     $sellerId = trim($sellerId);
     if ($sellerId === '' || $apiKey === '' || $apiSecret === '') {
         return ['ok' => false, 'error' => 'Satıcı ID, API anahtarı ve şifre zorunludur.'];
     }
+    $storeName = trim(preg_replace('/\s+/u', ' ', $storeName) ?? $storeName);
+    if (mb_strlen($storeName) > 120) $storeName = mb_substr($storeName, 0, 120);
 
     $keyEnc = covisca_encrypt($apiKey);
     $secretEnc = covisca_encrypt($apiSecret);
@@ -24,13 +26,13 @@ function integration_save(PDO $db, int $userId, string $marketplace, string $sel
     $row = $st->fetch();
 
     if ($row) {
-        $up = $db->prepare("UPDATE integrations SET seller_id = ?, api_key_enc = ?, api_secret_enc = ?, status = 'pending' WHERE id = ?");
-        $up->execute([$sellerId, $keyEnc, $secretEnc, (int)$row['id']]);
+        $up = $db->prepare("UPDATE integrations SET seller_id = ?, api_key_enc = ?, api_secret_enc = ?, store_name = ?, status = 'pending' WHERE id = ?");
+        $up->execute([$sellerId, $keyEnc, $secretEnc, $storeName, (int)$row['id']]);
         return ['ok' => true, 'id' => (int)$row['id']];
     }
 
-    $ins = $db->prepare('INSERT INTO integrations (user_id, marketplace, seller_id, api_key_enc, api_secret_enc) VALUES (?, ?, ?, ?, ?)');
-    $ins->execute([$userId, $marketplace, $sellerId, $keyEnc, $secretEnc]);
+    $ins = $db->prepare('INSERT INTO integrations (user_id, marketplace, seller_id, api_key_enc, api_secret_enc, store_name) VALUES (?, ?, ?, ?, ?, ?)');
+    $ins->execute([$userId, $marketplace, $sellerId, $keyEnc, $secretEnc, $storeName]);
     return ['ok' => true, 'id' => (int)$db->lastInsertId()];
 }
 
@@ -58,8 +60,8 @@ function integration_credentials(PDO $db, int $userId, string $marketplace): ?ar
  *
  * @return array{ok:bool, id?:int, connected?:bool, error?:string}
  */
-function integration_connect(PDO $db, int $userId, string $marketplace, string $sellerId, string $apiKey, string $apiSecret, callable $tester): array {
-    $saved = integration_save($db, $userId, $marketplace, $sellerId, $apiKey, $apiSecret);
+function integration_connect(PDO $db, int $userId, string $marketplace, string $sellerId, string $apiKey, string $apiSecret, callable $tester, string $storeName = ''): array {
+    $saved = integration_save($db, $userId, $marketplace, $sellerId, $apiKey, $apiSecret, $storeName);
     if (!$saved['ok']) {
         return $saved; // {'ok':false,'error':...}
     }

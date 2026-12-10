@@ -648,6 +648,101 @@ function covisca_migrate(PDO $db): void {
     )");
     $db->exec('CREATE INDEX IF NOT EXISTS idx_buybox_user_pid ON buybox_offers(user_id, product_id)');
 
+    // ---- Hesap güvenliği & e-posta ----
+    $userCols = array_column($db->query('PRAGMA table_info(users)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    foreach ([
+        'name' => 'TEXT',
+        'email_verified_at' => 'TEXT',
+        'session_epoch' => 'INTEGER NOT NULL DEFAULT 0',
+        'last_login_at' => 'TEXT',
+    ] as $col => $type) {
+        if (!in_array($col, $userCols, true)) {
+            $db->exec("ALTER TABLE users ADD COLUMN {$col} {$type}");
+        }
+    }
+
+    $intCols = array_column($db->query('PRAGMA table_info(integrations)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    if (!in_array('store_name', $intCols, true)) {
+        $db->exec('ALTER TABLE integrations ADD COLUMN store_name TEXT');
+    }
+    if (!in_array('mail_error_sent_at', $intCols, true)) {
+        $db->exec('ALTER TABLE integrations ADD COLUMN mail_error_sent_at TEXT');
+    }
+
+    // Doğrulama kodları: HMAC ile saklanır, tek kullanımlık, süreli.
+    $db->exec("CREATE TABLE IF NOT EXISTS email_codes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        purpose TEXT NOT NULL DEFAULT 'verify',
+        code_hash TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        used_at TEXT,
+        ip TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_email_codes_user ON email_codes(user_id, purpose, used_at)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_email_codes_ip ON email_codes(ip, created_at)');
+
+    // Şifre sıfırlama: yalnız token'ın SHA-256 özeti saklanır.
+    $db->exec("CREATE TABLE IF NOT EXISTS password_resets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        expires_at TEXT NOT NULL,
+        used_at TEXT,
+        ip TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id, used_at)');
+
+    // Giriş yapılan cihazlar (yeni cihaz bildirimi için).
+    $db->exec("CREATE TABLE IF NOT EXISTS login_devices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        device_key TEXT NOT NULL,
+        device_label TEXT NOT NULL DEFAULT '',
+        ip TEXT,
+        first_seen TEXT NOT NULL DEFAULT (datetime('now')),
+        last_seen TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE(user_id, device_key),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )");
+
+    // E-posta kuyruğu: idempotency (dedupe_key) + backoff + deneme limiti.
+    $db->exec("CREATE TABLE IF NOT EXISTS mail_outbox (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        template TEXT NOT NULL,
+        to_email TEXT NOT NULL,
+        vars TEXT NOT NULL DEFAULT '{}',
+        dedupe_key TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_at TEXT NOT NULL,
+        last_error TEXT,
+        sent_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
+    $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_mail_outbox_dedupe ON mail_outbox(dedupe_key) WHERE dedupe_key IS NOT NULL');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_mail_outbox_due ON mail_outbox(status, next_at)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_mail_outbox_user ON mail_outbox(user_id, status)');
+
+    // Şema işaretleri (tek seferlik veri geçişleri).
+    $db->exec("CREATE TABLE IF NOT EXISTS schema_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
+    if ($db->query("SELECT value FROM schema_meta WHERE key = 'email_verify_backfill'")->fetchColumn() === false) {
+        // Bu sürümden ÖNCE kayıtlı kullanıcılar doğrulanmış sayılır; mevcut akış bozulmaz.
+        $db->exec("UPDATE users SET email_verified_at = COALESCE(created_at, datetime('now'))
+                   WHERE email_verified_at IS NULL OR email_verified_at = ''");
+        $db->exec("INSERT INTO schema_meta (key, value) VALUES ('email_verify_backfill', datetime('now'))");
+    }
+
     // Sorgu performansı için index'ler (100+ mağaza hedefi). Idempotent.
     $db->exec('CREATE INDEX IF NOT EXISTS idx_orders_user_date ON orders(user_id, marketplace, order_date)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_orders_user_status ON orders(user_id, marketplace, status)');

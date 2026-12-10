@@ -9,6 +9,8 @@ server/data/
 # --- yapılandırma / anahtarlar ---
 .env
 .env.*
+!server/.env.example
+!*.env.example
 *.pem
 *.key
 

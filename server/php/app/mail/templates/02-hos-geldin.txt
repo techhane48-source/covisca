@@ -1,0 +1,13 @@
+COVISCA | Covisca’ya hoş geldiniz!
+
+Merhaba {{CUSTOMER_NAME}},
+
+E-posta adresiniz doğrulandı. Artık mağazanızı bağlayabilir, maliyetlerinizi tanımlayabilir ve performansınızı tek panelden takip edebilirsiniz.
+
+
+
+Panele Git: {{DASHBOARD_URL}}
+
+Yardıma ihtiyacınız varsa destek ekibimizle iletişime geçebilirsiniz.
+
+© {{YEAR}} Covisca.

@@ -1,0 +1,19 @@
+COVISCA | Günlük mağaza performansınız.
+
+Merhaba {{CUSTOMER_NAME}},
+
+{{STORE_NAME}} mağazanız için {{REPORT_DATE}} tarihli performans özeti hazır.
+
+Net satış: {{NET_SALES}}
+Sipariş sayısı: {{ORDER_COUNT}}
+Komisyon: {{COMMISSION}}
+Kargo gideri: {{SHIPPING_COST}}
+İade gideri: {{RETURN_COST}}
+Hesaplanan net kâr: {{NET_PROFIT}}
+Kâr marjı: {{PROFIT_MARGIN}}
+
+Raporu Görüntüle: {{REPORT_URL}}
+
+Rapor, mevcut senkronizasyon ve tanımlı maliyet verilerine göre hesaplanır. Eksik veriler sonuçları etkileyebilir.
+
+© {{YEAR}} Covisca.

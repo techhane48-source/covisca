@@ -7,6 +7,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/../lib/view.php';
+require_once __DIR__ . '/../lib/verify.php';
 
 /** Menü tanımı: [grup başlığı => [ [etiket, yol], ... ]]. */
 function app_nav(): array {
@@ -56,6 +57,28 @@ function app_require_user(): int {
         header('Location: /giris');
         exit;
     }
+
+    $db = $GLOBALS['db'] ?? null;
+    if (!$db instanceof PDO) {
+        return $uid;
+    }
+
+    // Eski oturumlarda epoch yoksa ilk istekte damgalanır.
+    if (!isset($_SESSION['epoch'])) {
+        covisca_session_set_epoch(user_session_epoch($db, $uid));
+    } elseif (!auth_session_ok($db, $uid)) {
+        // Şifre değişti / sıfırlandı → tüm oturumlar düşer.
+        covisca_logout();
+        header('Location: /giris?expired=1');
+        exit;
+    }
+
+    // E-posta doğrulanmadan panel yetkileri açılmaz.
+    if (!user_is_verified($db, $uid)) {
+        header('Location: /dogrula');
+        exit;
+    }
+
     return $uid;
 }
 

@@ -1,0 +1,16 @@
+COVISCA | Ödemeniz başarıyla alındı.
+
+Merhaba {{CUSTOMER_NAME}},
+
+Ödeme işleminiz tamamlandı. İşlem detaylarınız aşağıda yer almaktadır.
+
+Paket: {{PLAN_NAME}}
+Ödenen tutar: {{AMOUNT}}
+İşlem no: {{TRANSACTION_ID}}
+Ödeme tarihi: {{PAYMENT_DATE}}
+
+Ödeme Detayları: {{BILLING_URL}}
+
+Bu e-posta ödeme bilgilendirmesidir; tek başına fatura yerine geçmez.
+
+© {{YEAR}} Covisca.

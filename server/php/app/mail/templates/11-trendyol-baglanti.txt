@@ -1,0 +1,15 @@
+COVISCA | Trendyol mağaza bağlantınızı kontrol edin.
+
+Merhaba {{CUSTOMER_NAME}},
+
+Mağazanızın veri senkronizasyonunda bir sorun tespit edildi. Bağlantı ayarlarını panelinizden kontrol edin.
+
+Mağaza: {{STORE_NAME}}
+Son başarılı senkronizasyon: {{LAST_SYNC}}
+Durum: {{ERROR_SUMMARY}}
+
+Bağlantıyı Kontrol Et: {{INTEGRATIONS_URL}}
+
+API anahtarlarınızı veya şifrelerinizi e-postayla göndermeyin.
+
+© {{YEAR}} Covisca.

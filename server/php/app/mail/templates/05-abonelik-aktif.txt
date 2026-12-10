@@ -1,0 +1,16 @@
+COVISCA | Aboneliğiniz başarıyla etkinleştirildi.
+
+Merhaba {{CUSTOMER_NAME}},
+
+Seçtiğiniz paket artık aktif. Paketinize dahil olan özellikleri kullanmaya başlayabilirsiniz.
+
+Paket: {{PLAN_NAME}}
+Bağlı mağaza: {{STORE_NAME}}
+Dönem: {{BILLING_PERIOD}}
+Bitiş tarihi: {{PERIOD_END}}
+
+Aboneliğimi Yönet: {{BILLING_URL}}
+
+Abonelik ve ödeme detaylarınızı hesabınız üzerinden takip edebilirsiniz.
+
+© {{YEAR}} Covisca.

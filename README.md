@@ -13,6 +13,7 @@ Pazaryeri (Trendyol) net kâr analizi — PHP 8.4 + SQLite. Melontik ile **bireb
 - Ürün ayarları (maliyet / KDV / desi / ekstra gider / teslimat tipi), kâr marjı listesi, uyarılar, hakediş & desi kontrolü
 - Kâr Marjı Listesi'nden onaylı TSF güncelleme (önce rapor indirme, max 1.000 ürün, stok korunur)
 - Promosyon ekranlarında (komisyon/plus/etiket/flash/indirim) kâr eşiğine göre toplu seçim
+- E-posta: 13 kurumsal şablon, doğrulama kodu, şifre sıfırlama, yeni cihaz uyarısı, günlük kâr raporu, bağlantı hatası bildirimi
 
 ## Gereksinimler
 
@@ -57,35 +58,80 @@ Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php
 1. **Belge kökü (document root) = `server/php`** olacak şekilde yükle.
    - `server/php/public/index.php` giriş noktasıdır; `.htaccess` yönlendirmeyi yapar.
    - `server/php/.htaccess` → `lib/ app/ tests/ data/` dizinlerini dışarıdan kapatır.
-2. **`server/data` yazılabilir** olmalı (SQLite + `.enc-key` + `backups/`). İzin: `0750` (dosyalar `0640`).
-   - `.enc-key` ilk çalıştırmada otomatik üretilir; **bu dosyayı kaybetme**, entegrasyon anahtarları onunla çözülür.
-3. **HTTPS** zorunlu (Hostinger panelinden Let's Encrypt).
-4. **Cron** (Hostinger > Gelişmiş > Cron Jobs):
+2. **Ortam dosyası**: `server/.env.example` → `server/.env` olarak kopyala, doldur.
+   - `server/.env` belge kökünün **bir üstünde** durur, web'den erişilemez ve Git'e girmez.
+   - SMTP şifresi yalnız burada tutulur; panelde düz metin gösterilmez.
+   - İzin: `chmod 600 server/.env`.
+   ```
+   SMTP_HOST=smtp.hostinger.com
+   SMTP_PORT=465
+   SMTP_SECURE=true            # true = implicit TLS (465), tls = STARTTLS (587)
+   SMTP_USER=info@covisca.com
+   SMTP_PASSWORD=...
+   MAIL_FROM_ADDRESS=info@covisca.com
+   MAIL_FROM_NAME=Covisca
+   APP_URL=https://covisca.com  # e-posta bağlantıları bu adresi kullanır
+   ```
+3. **`server/data` yazılabilir** olmalı (SQLite + `.enc-key` + `backups/`). İzin: `0750` (dosyalar `0640`).
+   - `.enc-key` ilk çalıştırmada otomatik üretilir; **bu dosyayı kaybetme**, entegrasyon anahtarları,
+     doğrulama kodu HMAC'i ve şifre çözme onunla çalışır.
+4. **HTTPS** zorunlu (Hostinger panelinden Let's Encrypt).
+5. **Cron** (Hostinger > Gelişmiş > Cron Jobs):
    ```
    0 * * * *  php /home/KULLANICI/domains/ALANADI/server/php/sync.php auto
+   */5 * * * * php /home/KULLANICI/domains/ALANADI/server/php/mail_queue.php
    30 3 * * * php /home/KULLANICI/domains/ALANADI/server/php/backup.php 14
    0 9 * * *  php /home/KULLANICI/domains/ALANADI/server/php/notify.php
    0 6 * * *  php /home/KULLANICI/domains/ALANADI/server/php/feed.php
    ```
    - `sync.php auto`: son tam senkron 20 saatten eskiyse tam, değilse artımlı (saatlik).
+   - `mail_queue.php`: e-posta kuyruğu (geri çekilmeli yeniden deneme, günde en fazla 5 deneme).
    - `backup.php 14`: günlük SQLite yedeği, 14 gün saklama (`data/backups/`).
-   - `notify.php`: günlük özet e-postası (SMTP **Ayarlar → E-posta**'da tanımlıysa; günde 1 kez).
+   - `notify.php`: günlük performans raporu (sipariş yoksa veya senkron 26 saatten eskiyse gönderilmez).
    - `feed.php`: XML/CSV beslemesini çekip maliyet/stok/fiyat/desi günceller (**Ayarlar → Toplu**).
-5. **İlk kurulum**: `/panel/entegrasyon` üzerinden Trendyol satıcı ID + API anahtarı gir,
+6. **E-posta kimlik doğrulama**: hPanel → E-posta → **DKIM**'i aç ve yayınla.
+   - SPF (`v=spf1 include:_spf.mail.hostinger.com ~all`) ve DMARC hazır olmalı.
+   - İlk gönderimden sonra Gmail/Outlook/telefon görünümünü kontrol et; spam'e düşüyorsa DKIM'i doğrula.
+7. **İlk kurulum**: `/panel/entegrasyon` üzerinden Trendyol satıcı ID + API anahtarı + **mağaza adı** gir,
    sonra bir kez `php server/php/sync.php full` çalıştır (ürün + 98 gün sipariş + kargo faturası).
-6. **Güvenlik**: `data/` dizinine tarayıcıdan erişilemediğini doğrula
+8. **Güvenlik**: `data/` dizinine tarayıcıdan erişilemediğini doğrula
    (`/server/data/app.sqlite` → 403/404), paneli güçlü parolayla kullan.
+
+## E-posta sistemi
+
+Şablonlar: `server/php/app/mail/` (13 HTML + 13 düz metin + `manifest.json` + CID görseller).
+Motor: `lib/mail.php` (render + MIME + kuyruk), `lib/mail_events.php` (olaylar), `lib/verify.php`
+(doğrulama kodu / şifre sıfırlama / cihaz).
+
+| Şablon | Tetikleyici | Durum |
+|---|---|---|
+| 01 doğrulama | kayıt / yeniden kod | bağlı |
+| 02 hoş geldin | e-posta doğrulandı | bağlı |
+| 03 şifre sıfırlama | şifremi unuttum | bağlı |
+| 04 yeni giriş | yeni cihaz | bağlı |
+| 10 günlük kâr raporu | cron 09:00 | bağlı |
+| 11 Trendyol bağlantı | senkron hatası (24 saatte 1) | bağlı |
+| 05,06,07,08,09,12,13 | abonelik / ödeme / fatura | altyapı yok, sahte olayla tetiklenmez |
+
+Kurallar: 6 haneli kod (baştaki sıfır korunur), 5 dakika, 5 yanlış deneme, 60 sn yeniden gönderim aralığı,
+tek kullanımlık; kodlar HMAC ile saklanır. Şifre sıfırlama token'ı 32 bayt, 30 dakika, yalnız SHA-256 özeti.
+Doğrulama kodu ve token **kuyruğa yazılmaz**, anında gönderilir. E-posta doğrulanmadan panel açılmaz.
 
 ## Dizin yapısı
 
 ```
 server/php/
   app/            layout + ekranlar (pages)
-  lib/            çekirdek: order (kâr motoru), sync, map, cargo, campaigns, discounts, xlsx...
+  app/mail/       e-posta şablonları (13 HTML + 13 metin + manifest + CID görseller)
+  lib/            çekirdek: order (kâr motoru), sync, map, cargo, campaigns, discounts, xlsx,
+                  mail (SMTP/MIME/kuyruk), mail_events, verify (doğrulama/şifre/cihaz), env
   public/         tek giriş noktası (index.php), assets
   tests/          PHP testleri
   sync.php        cron girişi
+  mail_queue.php  e-posta kuyruğu işçisi (cron)
+  notify.php      günlük rapor (cron)
   data/           SQLite + şifreleme anahtarı  (git'e girmez)
+server/.env       SMTP + APP_URL (git'e girmez)
 ```
 
 ## Notlar

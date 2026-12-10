@@ -19,13 +19,22 @@ function covisca_session_start(): void {
 }
 
 /** Kullanıcıyı oturuma bağlar (fixation'a karşı id yenilenir). */
-function covisca_login_user(int $userId, ?string $email = null): void {
+function covisca_login_user(int $userId, ?string $email = null, ?int $epoch = null): void {
     covisca_session_start();
     session_regenerate_id(true);
     $_SESSION['user_id'] = $userId;
     if ($email !== null) {
         $_SESSION['email'] = $email;
     }
+    if ($epoch !== null) {
+        $_SESSION['epoch'] = $epoch;
+    }
+}
+
+/** Oturumun epoch damgasını günceller (şifre değişiminden sonra). */
+function covisca_session_set_epoch(int $epoch): void {
+    covisca_session_start();
+    $_SESSION['epoch'] = $epoch;
 }
 
 /** Oturumdaki kullanıcı id; yoksa null. */

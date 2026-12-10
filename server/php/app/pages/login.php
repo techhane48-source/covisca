@@ -3,34 +3,77 @@ declare(strict_types=1);
 
 /*
  * covisca — giriş / kayıt ekranı.
- * POST: action=login|register. Başarıda /panel'e yönlendirir.
+ * POST: action=login|register. Başarıda /panel'e (doğrulanmamışsa /dogrula'ya) yönlendirir.
  */
 
 require_once __DIR__ . '/../layout.php';
+require_once __DIR__ . '/../../lib/verify.php';
+require_once __DIR__ . '/../../lib/mail_events.php';
 
 function app_login_page(PDO $db): void {
     $mode = (($_GET['kayit'] ?? '') === '1') ? 'register' : 'login';
     $error = '';
+    $notice = '';
     $email = '';
+    $name = '';
+
+    if ((string)($_GET['expired'] ?? '') === '1') {
+        $notice = 'Oturumunuz sona erdi. Güvenlik için yeniden giriş yapın.';
+    }
+    if ((string)($_GET['cikti'] ?? '') === '1') {
+        $notice = 'Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz.';
+    }
 
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $mode = (($_POST['action'] ?? 'login') === 'register') ? 'register' : 'login';
         $email = trim((string)($_POST['email'] ?? ''));
         $password = (string)($_POST['password'] ?? '');
+        $name = trim((string)($_POST['name'] ?? ''));
 
         if (!csrf_valid($_POST['_csrf'] ?? null)) {
             $error = 'Oturum doğrulaması başarısız. Sayfayı yenileyip tekrar deneyin.';
-        } else {
-            $r = $mode === 'register'
-                ? handle_register($db, ['email' => $email, 'password' => $password])
-                : handle_login($db, ['email' => $email, 'password' => $password]);
+        } elseif ($mode === 'register') {
+            $r = handle_register($db, ['email' => $email, 'password' => $password, 'name' => $name]);
+            if (empty($r['ok'])) {
+                $error = (string)($r['error'] ?? 'Kayıt yapılamadı.');
+            } else {
+                $uid = (int)$r['id'];
+                covisca_login_user($uid, mb_strtolower($email), user_session_epoch($db, $uid));
 
-            if (!empty($r['ok'])) {
-                covisca_login_user((int)$r['id']);
+                // Doğrulama kodu: işlem kesinleştikten sonra doğrudan gönderilir.
+                $sent = mail_event_verification($db, $uid, verify_client_ip());
+                if (empty($sent['ok'])) {
+                    flash_set('warn', 'Hesabınız oluşturuldu ancak doğrulama e-postası gönderilemedi: '
+                        . (string)($sent['error'] ?? 'bilinmeyen hata') . ' · Yeni kod isteyebilirsiniz.');
+                } else {
+                    flash_set('ok', 'Doğrulama kodu e-posta adresinize gönderildi. Kod 5 dakika geçerlidir.');
+                }
+                header('Location: /dogrula');
+                exit;
+            }
+        } else {
+            $r = handle_login($db, ['email' => $email, 'password' => $password]);
+            if (empty($r['ok'])) {
+                $error = (string)($r['error'] ?? 'Giriş yapılamadı.');
+            } else {
+                $uid = (int)$r['id'];
+                covisca_login_user($uid, (string)($r['email'] ?? $email), user_session_epoch($db, $uid));
+
+                // Gerçek yeni cihaz bildirimi (ilk cihaz hariç, günde 1).
+                $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+                $ip = verify_client_ip();
+                $dev = device_register($db, $uid, $ua, $ip);
+                if (!empty($dev['notify'])) {
+                    mail_event_new_device($db, $uid, (string)$dev['label'], $ip);
+                }
+
+                if (!user_is_verified($db, $uid)) {
+                    header('Location: /dogrula');
+                    exit;
+                }
                 header('Location: /panel');
                 exit;
             }
-            $error = (string)($r['error'] ?? 'Giriş yapılamadı.');
         }
     }
 
@@ -65,6 +108,9 @@ function app_login_page(PDO $db): void {
         <a class="auth-tab<?= $mode === 'register' ? ' is-active' : '' ?>" href="/giris?kayit=1">Kayıt</a>
       </div>
 
+      <?php if ($notice !== ''): ?>
+        <div class="alert" style="margin-bottom:16px"><?= view_e($notice) ?></div>
+      <?php endif; ?>
       <?php if ($error !== ''): ?>
         <div class="alert bad" style="margin-bottom:16px"><?= view_e($error) ?></div>
       <?php endif; ?>
@@ -76,6 +122,13 @@ function app_login_page(PDO $db): void {
           <label for="email">E-posta</label>
           <input class="input" id="email" name="email" type="email" autocomplete="email" required value="<?= view_e($email) ?>">
         </div>
+        <?php if ($mode === 'register'): ?>
+          <div class="field">
+            <label for="name">Ad soyad <span class="small muted">(isteğe bağlı)</span></label>
+            <input class="input" id="name" name="name" type="text" autocomplete="name" maxlength="80" value="<?= view_e($name) ?>">
+            <div class="hint">E-postalardaki selamlama için kullanılır.</div>
+          </div>
+        <?php endif; ?>
         <div class="field">
           <label for="password">Parola</label>
           <input class="input" id="password" name="password" type="password"
@@ -86,6 +139,12 @@ function app_login_page(PDO $db): void {
           <?= $mode === 'register' ? 'Hesap oluştur' : 'Giriş yap' ?>
         </button>
       </form>
+
+      <?php if ($mode === 'login'): ?>
+        <p class="small muted" style="margin-top:12px">
+          <a style="color:var(--primary-dark);font-weight:600" href="/sifremi-unuttum">Şifremi unuttum</a>
+        </p>
+      <?php endif; ?>
 
       <p class="small muted" style="margin-top:16px">
         <?= $mode === 'register' ? 'Hesabın var mı?' : 'Hesabın yok mu?' ?>

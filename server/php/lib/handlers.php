@@ -11,7 +11,12 @@ require_once __DIR__ . '/products.php';
 
 /** @return array{ok:bool, id?:int, error?:string} */
 function handle_register(PDO $db, array $input): array {
-    return auth_register($db, (string)($input['email'] ?? ''), (string)($input['password'] ?? ''));
+    return auth_register(
+        $db,
+        (string)($input['email'] ?? ''),
+        (string)($input['password'] ?? ''),
+        (string)($input['name'] ?? '')
+    );
 }
 
 /** @return array{ok:bool, id?:int, email?:string, error?:string} */
@@ -43,7 +48,8 @@ function handle_integration_save(PDO $db, int $userId, array $input, ?callable $
         (string)($input['seller_id'] ?? ''),
         (string)($input['api_key'] ?? ''),
         (string)($input['api_secret'] ?? ''),
-        $tester
+        $tester,
+        (string)($input['store_name'] ?? '')
     );
 }
 

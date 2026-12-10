@@ -1,0 +1,15 @@
+COVISCA | Abonelik yenileme tarihiniz yaklaşıyor.
+
+Merhaba {{CUSTOMER_NAME}},
+
+Mevcut aboneliğinizin yenileme detaylarını aşağıda bulabilirsiniz.
+
+Paket: {{PLAN_NAME}}
+Yenileme tarihi: {{RENEWAL_DATE}}
+Yenileme tutarı: {{AMOUNT}}
+
+Abonelik Ayarları: {{BILLING_URL}}
+
+Otomatik yenileme durumunuzu ve ödeme yönteminizi abonelik ayarlarından kontrol edebilirsiniz.
+
+© {{YEAR}} Covisca.

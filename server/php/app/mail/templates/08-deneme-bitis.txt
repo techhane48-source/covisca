@@ -1,0 +1,13 @@
+COVISCA | Deneme süreniz sona yaklaşıyor.
+
+Merhaba {{CUSTOMER_NAME}},
+
+Covisca deneme sürenizin bitmesine {{HOURS_LEFT}} saat kaldı. Kullanıma devam etmek için mağazanıza uygun paketi seçebilirsiniz.
+
+Deneme bitişi: {{TRIAL_END}}
+
+Paketleri İncele: {{PLANS_URL}}
+
+Ücretli abonelik başlatılmadan otomatik ödeme alınacağına dair bir varsayım yapılmaz. Hesabınızdaki koşulları inceleyebilirsiniz.
+
+© {{YEAR}} Covisca.

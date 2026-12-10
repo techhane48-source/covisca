@@ -1,0 +1,197 @@
+[
+  {
+    "id": "01-dogrulama",
+    "subject": "Covisca | E-posta doğrulama kodunuz",
+    "variables": [
+      "CODE",
+      "CUSTOMER_NAME",
+      "EXPIRE_MINUTES",
+      "HERO_URL",
+      "LOGO_URL",
+      "YEAR"
+    ],
+    "html": "templates/01-dogrulama.html",
+    "text": "templates/01-dogrulama.txt"
+  },
+  {
+    "id": "02-hos-geldin",
+    "subject": "Covisca’ya hoş geldiniz",
+    "variables": [
+      "CUSTOMER_NAME",
+      "DASHBOARD_URL",
+      "LOGO_URL",
+      "YEAR"
+    ],
+    "html": "templates/02-hos-geldin.html",
+    "text": "templates/02-hos-geldin.txt"
+  },
+  {
+    "id": "03-sifre-sifirlama",
+    "subject": "Covisca | Şifre sıfırlama talebiniz",
+    "variables": [
+      "CUSTOMER_NAME",
+      "EXPIRE_MINUTES",
+      "LOGO_URL",
+      "RESET_URL",
+      "YEAR"
+    ],
+    "html": "templates/03-sifre-sifirlama.html",
+    "text": "templates/03-sifre-sifirlama.txt"
+  },
+  {
+    "id": "04-yeni-giris",
+    "subject": "Covisca | Yeni cihazdan giriş",
+    "variables": [
+      "CUSTOMER_NAME",
+      "DEVICE",
+      "IP_ADDRESS",
+      "LOGIN_TIME",
+      "LOGO_URL",
+      "SECURITY_URL",
+      "YEAR"
+    ],
+    "html": "templates/04-yeni-giris.html",
+    "text": "templates/04-yeni-giris.txt"
+  },
+  {
+    "id": "05-abonelik-aktif",
+    "subject": "Covisca | Aboneliğiniz aktif",
+    "variables": [
+      "BILLING_PERIOD",
+      "BILLING_URL",
+      "CUSTOMER_NAME",
+      "LOGO_URL",
+      "PERIOD_END",
+      "PLAN_NAME",
+      "STORE_NAME",
+      "YEAR"
+    ],
+    "html": "templates/05-abonelik-aktif.html",
+    "text": "templates/05-abonelik-aktif.txt"
+  },
+  {
+    "id": "06-odeme-onayi",
+    "subject": "Covisca | Ödemeniz alındı",
+    "variables": [
+      "AMOUNT",
+      "BILLING_URL",
+      "CUSTOMER_NAME",
+      "LOGO_URL",
+      "PAYMENT_DATE",
+      "PLAN_NAME",
+      "TRANSACTION_ID",
+      "YEAR"
+    ],
+    "html": "templates/06-odeme-onayi.html",
+    "text": "templates/06-odeme-onayi.txt"
+  },
+  {
+    "id": "07-abonelik-yenileme",
+    "subject": "Covisca | Yaklaşan abonelik yenilemesi",
+    "variables": [
+      "AMOUNT",
+      "BILLING_URL",
+      "CUSTOMER_NAME",
+      "LOGO_URL",
+      "PLAN_NAME",
+      "RENEWAL_DATE",
+      "YEAR"
+    ],
+    "html": "templates/07-abonelik-yenileme.html",
+    "text": "templates/07-abonelik-yenileme.txt"
+  },
+  {
+    "id": "08-deneme-bitis",
+    "subject": "Covisca | Deneme süreniz sona yaklaşıyor",
+    "variables": [
+      "CUSTOMER_NAME",
+      "HOURS_LEFT",
+      "LOGO_URL",
+      "PLANS_URL",
+      "TRIAL_END",
+      "YEAR"
+    ],
+    "html": "templates/08-deneme-bitis.html",
+    "text": "templates/08-deneme-bitis.txt"
+  },
+  {
+    "id": "09-odeme-basarisiz",
+    "subject": "Covisca | Ödeme işlemi tamamlanamadı",
+    "variables": [
+      "AMOUNT",
+      "BILLING_URL",
+      "CUSTOMER_NAME",
+      "LOGO_URL",
+      "PAYMENT_DATE",
+      "PLAN_NAME",
+      "YEAR"
+    ],
+    "html": "templates/09-odeme-basarisiz.html",
+    "text": "templates/09-odeme-basarisiz.txt"
+  },
+  {
+    "id": "10-gunluk-kar-raporu",
+    "subject": "Covisca | Günlük performans raporunuz",
+    "variables": [
+      "COMMISSION",
+      "CUSTOMER_NAME",
+      "LOGO_URL",
+      "NET_PROFIT",
+      "NET_SALES",
+      "ORDER_COUNT",
+      "PROFIT_MARGIN",
+      "REPORT_DATE",
+      "REPORT_URL",
+      "RETURN_COST",
+      "SHIPPING_COST",
+      "STORE_NAME",
+      "YEAR"
+    ],
+    "html": "templates/10-gunluk-kar-raporu.html",
+    "text": "templates/10-gunluk-kar-raporu.txt"
+  },
+  {
+    "id": "11-trendyol-baglanti",
+    "subject": "Covisca | Mağaza bağlantı uyarısı",
+    "variables": [
+      "CUSTOMER_NAME",
+      "ERROR_SUMMARY",
+      "INTEGRATIONS_URL",
+      "LAST_SYNC",
+      "LOGO_URL",
+      "STORE_NAME",
+      "YEAR"
+    ],
+    "html": "templates/11-trendyol-baglanti.html",
+    "text": "templates/11-trendyol-baglanti.txt"
+  },
+  {
+    "id": "12-fatura-hazir",
+    "subject": "Covisca | Faturanız hazır",
+    "variables": [
+      "AMOUNT",
+      "CUSTOMER_NAME",
+      "INVOICE_DATE",
+      "INVOICE_NUMBER",
+      "INVOICE_URL",
+      "LOGO_URL",
+      "YEAR"
+    ],
+    "html": "templates/12-fatura-hazir.html",
+    "text": "templates/12-fatura-hazir.txt"
+  },
+  {
+    "id": "13-abonelik-bitis",
+    "subject": "Covisca | Abonelik süreniz sona erdi",
+    "variables": [
+      "CUSTOMER_NAME",
+      "LOGO_URL",
+      "PERIOD_END",
+      "PLANS_URL",
+      "PLAN_NAME",
+      "YEAR"
+    ],
+    "html": "templates/13-abonelik-bitis.html",
+    "text": "templates/13-abonelik-bitis.txt"
+  }
+]

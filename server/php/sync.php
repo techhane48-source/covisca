@@ -29,6 +29,9 @@ require __DIR__ . '/lib/hb.php';
 require __DIR__ . '/lib/sync.php';
 require __DIR__ . '/lib/map.php';
 require __DIR__ . '/lib/sync_run.php';
+require __DIR__ . '/lib/mail.php';
+require __DIR__ . '/lib/verify.php';
+require __DIR__ . '/lib/mail_events.php';
 
 $mode = $argv[1] ?? 'auto';
 if (!in_array($mode, ['auto', 'fast', 'full'], true)) {
@@ -84,6 +87,10 @@ foreach ($integrations as $it) {
 
     $r = sync_trendyol($db, $userId, $creds, (int)$it['id'], null, $opts);
     $summary[$r['ok'] ? 'ok' : 'error']++;
+    if (empty($r['ok'])) {
+        // 11 — Trendyol bağlantı uyarısı (24 saatte en fazla 1, kuyruğa girer).
+        mail_event_sync_error($db, $userId, (int)$it['id'], (string)($r['error'] ?? 'Bilinmeyen hata'));
+    }
     $summary['products'] += $r['products'];
     $summary['orders'] += $r['orders'];
     $summary[$isFull ? 'full' : 'fast']++;

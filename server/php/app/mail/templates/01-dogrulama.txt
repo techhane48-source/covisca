@@ -1,0 +1,13 @@
+COVISCA | E-posta adresinizi doğrulayın.
+
+Merhaba {{CUSTOMER_NAME}},
+
+Covisca’ya hoş geldiniz! Hesabınızı etkinleştirmek için aşağıdaki 6 haneli doğrulama kodunu kayıt ekranına girin.
+
+Doğrulama kodunuz: {{CODE}}
+Geçerlilik: {{EXPIRE_MINUTES}} dakika
+
+
+Bu kodu kimseyle paylaşmayın. Covisca ekibi sizden doğrulama kodunuzu istemez. Bu işlemi siz başlatmadıysanız e-postayı yok sayabilirsiniz.
+
+© {{YEAR}} Covisca.

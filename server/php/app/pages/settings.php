@@ -10,6 +10,9 @@ require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/settings.php';
 require_once __DIR__ . '/../../lib/recalc.php';
 require_once __DIR__ . '/../../lib/cargo.php';
+require_once __DIR__ . '/../../lib/verify.php';
+require_once __DIR__ . '/../../lib/mail.php';
+require_once __DIR__ . '/../../lib/mail_events.php';
 
 function app_settings_page(PDO $db): void {
     $uid = app_require_user();
@@ -21,6 +24,7 @@ function app_settings_page(PDO $db): void {
         'uyarilar' => 'Uyarılar',
         'urun-karlilik' => 'Ürün Kârlılık Listesi',
         'renklendirme' => 'Kâr Marjı Renklendirme',
+        'guvenlik' => 'Güvenlik',
         'eposta' => 'Eposta Bildirimleri',
         'toplu' => 'Toplu İşlemler',
     ];
@@ -66,6 +70,34 @@ function app_settings_page(PDO $db): void {
             }
             $r = settings_save($db, $uid, ['margin_colors' => $pairs]);
             flash_set(!empty($r['ok']) ? 'ok' : 'bad', !empty($r['ok']) ? 'Renk eşikleri kaydedildi.' : (string)($r['error'] ?? 'Kaydedilemedi.'));
+        } elseif ($postTab === 'guvenlik') {
+            $action = (string)($_POST['action'] ?? '');
+
+            if ($action === 'name') {
+                $r = auth_set_name($db, $uid, (string)($_POST['name'] ?? ''));
+                flash_set(!empty($r['ok']) ? 'ok' : 'bad', !empty($r['ok']) ? 'Ad soyad kaydedildi.' : (string)($r['error'] ?? 'Kaydedilemedi.'));
+            } elseif ($action === 'password') {
+                $r = password_change($db, $uid, (string)($_POST['current_password'] ?? ''), (string)($_POST['new_password'] ?? ''));
+                if (!empty($r['ok'])) {
+                    // Bu oturum ayakta kalır; diğer tüm oturumlar düşer.
+                    covisca_session_set_epoch((int)($r['epoch'] ?? user_session_epoch($db, $uid)));
+                    flash_set('ok', 'Şifreniz güncellendi. Diğer cihazlardaki oturumlar kapatıldı.');
+                } else {
+                    flash_set('bad', (string)($r['error'] ?? 'Şifre güncellenemedi.'));
+                }
+            } elseif ($action === 'logout_all') {
+                $epoch = user_bump_session_epoch($db, $uid);
+                covisca_session_set_epoch($epoch);
+                flash_set('ok', 'Diğer tüm cihazlardaki oturumlar kapatıldı.');
+            } elseif ($action === 'resend_verify') {
+                require_once __DIR__ . '/../../lib/mail_events.php';
+                $sent = mail_event_verification($db, $uid, verify_client_ip());
+                flash_set(!empty($sent['ok']) ? 'ok' : 'bad', !empty($sent['ok'])
+                    ? 'Doğrulama kodu e-posta adresinize gönderildi.'
+                    : (string)($sent['error'] ?? 'Kod gönderilemedi.'));
+            } else {
+                flash_set('warn', 'Bilinmeyen işlem.');
+            }
         } elseif ($postTab === 'eposta') {
             $flags = [];
             foreach ((array)($_POST['flags'] ?? []) as $k => $v) $flags[$k] = $v;
@@ -156,6 +188,10 @@ function app_settings_page(PDO $db): void {
     $maxDesi = max(10, min(60, $maxDesi));
 
     $email = app_user_email($db, $uid);
+    $emailVerified = user_is_verified($db, $uid);
+    $userName = auth_name($db, $uid);
+    $devices = device_list($db, $uid);
+    $queueStats = mail_outbox_stats($db, $uid);
     app_layout_start('Ayarlar', '/panel/ayarlar', ['email' => $email]);
     app_page_head('Ayarlar', 'Kâr hesabını ve bildirimleri etkileyen tercihler');
     flash_render();
@@ -304,12 +340,110 @@ function app_settings_page(PDO $db): void {
         </form>
       </div>
 
+    <?php elseif ($tab === 'guvenlik'): ?>
+      <div class="card">
+        <div class="card-head"><h3>Hesap Güvenliği</h3>
+          <span style="margin-left:auto">
+            <?php if ($emailVerified): ?>
+              <span class="badge ok">e-posta doğrulandı</span>
+            <?php else: ?>
+              <span class="badge bad">e-posta doğrulanmadı</span>
+            <?php endif; ?>
+          </span>
+        </div>
+
+        <p class="small muted" style="margin-bottom:12px">
+          Hesap: <strong><?= view_e($email) ?></strong>
+          <?php if (!$emailVerified): ?>
+            · <form method="post" action="/panel/ayarlar" class="inline">
+                <?= csrf_field() ?>
+                <input type="hidden" name="tab" value="guvenlik">
+                <input type="hidden" name="action" value="resend_verify">
+                <button class="btn btn-ghost btn-sm" type="submit">Doğrulama kodu gönder</button>
+              </form>
+          <?php endif; ?>
+        </p>
+
+        <h4 style="margin:14px 0 8px">Ad soyad</h4>
+        <form method="post" action="/panel/ayarlar">
+          <?= csrf_field() ?>
+          <input type="hidden" name="tab" value="guvenlik">
+          <input type="hidden" name="action" value="name">
+          <div class="field">
+            <label for="name">E-postalarda kullanılacak ad</label>
+            <input class="input" id="name" name="name" maxlength="80" value="<?= view_e($userName) ?>" style="max-width:360px">
+            <div class="hint">Boş bırakırsanız e-postalar "Merhaba," diye başlar.</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" type="submit">Kaydet</button>
+        </form>
+
+        <h4 style="margin:20px 0 8px">Şifre değiştir</h4>
+        <form method="post" action="/panel/ayarlar">
+          <?= csrf_field() ?>
+          <input type="hidden" name="tab" value="guvenlik">
+          <input type="hidden" name="action" value="password">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+            <div class="field" style="margin:0">
+              <label for="current_password">Mevcut şifre</label>
+              <input class="input" id="current_password" name="current_password" type="password" autocomplete="current-password" required>
+            </div>
+            <div class="field" style="margin:0">
+              <label for="new_password">Yeni şifre</label>
+              <input class="input" id="new_password" name="new_password" type="password" autocomplete="new-password" minlength="8" required>
+            </div>
+          </div>
+          <div style="margin-top:12px">
+            <button class="btn" type="submit">Şifreyi güncelle</button>
+            <span class="small muted">En az 8 karakter. Diğer cihazlardaki oturumlar kapanır.</span>
+          </div>
+        </form>
+
+        <h4 style="margin:20px 0 8px">Oturum açan cihazlar</h4>
+        <?php if (!$devices): ?>
+          <p class="small muted">Henüz kayıtlı cihaz yok.</p>
+        <?php else: ?>
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th>Cihaz</th><th>IP</th><th>İlk görülme</th><th>Son görülme</th></tr></thead>
+            <tbody>
+              <?php foreach ($devices as $d): ?>
+                <tr>
+                  <td><?= view_e((string)$d['device_label']) ?></td>
+                  <td class="mono small"><?= view_e((string)($d['ip'] ?? '—')) ?></td>
+                  <td class="small"><?= view_date((string)$d['first_seen'], true) ?></td>
+                  <td class="small"><?= view_date((string)$d['last_seen'], true) ?></td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table></div>
+        <?php endif; ?>
+        <form method="post" action="/panel/ayarlar" style="margin-top:12px">
+          <?= csrf_field() ?>
+          <input type="hidden" name="tab" value="guvenlik">
+          <input type="hidden" name="action" value="logout_all">
+          <button class="btn btn-ghost" type="submit">Tüm cihazlardaki oturumları kapat</button>
+        </form>
+
+        <h4 style="margin:20px 0 8px">E-posta kuyruğu</h4>
+        <p class="small muted">
+          Bekleyen: <strong><?= (int)$queueStats['pending'] ?></strong> ·
+          Hatalı: <strong><?= (int)$queueStats['failed'] ?></strong>
+          <br>Doğrulama ve şifre sıfırlama postaları güvenlik nedeniyle kuyruğa yazılmaz, anında gönderilir.
+        </p>
+      </div>
+
     <?php elseif ($tab === 'eposta'): ?>
       <div class="card">
         <div class="card-head"><h3>Eposta Bildirimleri</h3></div>
         <form method="post" action="/panel/ayarlar">
           <?= csrf_field() ?>
           <input type="hidden" name="tab" value="eposta">
+
+          <?php if (covisca_env_smtp_active()): ?>
+            <div class="alert" style="margin-bottom:12px">
+              SMTP ayarları sunucu ortam değişkenlerinden (<code>server/.env</code>) yönetiliyor.
+              Buradaki alanlar yalnızca .env tanımlı değilse kullanılır. Şifre .env dosyasında tutulur ve Git'e girmez.
+            </div>
+          <?php endif; ?>
 
           <h4 style="margin:4px 0 10px">SMTP (gönderim sunucusu)</h4>
           <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px">
@@ -390,8 +524,39 @@ function app_settings_page(PDO $db): void {
         </form>
         <p class="small muted" style="margin-top:10px">
           Günlük özet cron ile gönderilir: <code>php server/php/notify.php</code> (her gün 09:00).
-          SMTP şifresi şifreli saklanır.
+          Kuyruk işçisi: <code>php server/php/mail_queue.php</code> (5 dakikada bir).
+          SMTP şifresi <code>server/.env</code> içinde tutulur.
         </p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>E-posta şablonları</h3>
+          <span style="margin-left:auto" class="small muted">13 şablon · 6 bağlı</span>
+        </div>
+        <p class="small muted" style="margin-bottom:10px">
+          Abonelik/ödeme/fatura altyapısı olmadığı için o şablonlar sahte olayla tetiklenmez.
+          Altyapı kurulduğunda aynı kuyruk üzerinden tek yerden bağlanır.
+        </p>
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th>Şablon</th><th>Konu</th><th>Durum</th></tr></thead>
+          <tbody>
+            <?php foreach (mail_template_coverage() as $t): ?>
+              <tr>
+                <td class="mono small"><?= view_e($t['id']) ?></td>
+                <td class="small"><?= view_e($t['subject']) ?></td>
+                <td>
+                  <?php if ($t['connected']): ?>
+                    <span class="badge ok">bağlı</span>
+                    <span class="small muted"><?= view_e($t['note']) ?></span>
+                  <?php else: ?>
+                    <span class="badge warn">bekliyor</span>
+                    <span class="small muted"><?= view_e($t['note']) ?></span>
+                  <?php endif; ?>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table></div>
       </div>
 
     <?php elseif ($tab === 'toplu'): ?>
