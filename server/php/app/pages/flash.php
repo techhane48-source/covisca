@@ -196,16 +196,25 @@ function app_flash_page(PDO $db): void {
             $patched = false;
             if ($source !== '' && is_file($source)) {
                 $templateRows = xlsx_read_rows($source, 0);
+                // Aynı ürün şablonda birden çok tarih satırında olabilir; covisca tek ürün tutar.
+                // Bu yüzden barkod değil, kayıtlı Excel satırı (row_no) ile eşleştiriyoruz.
                 $sel = [];
-                $st = $db->prepare('SELECT barcode, selected_price FROM promo_flash WHERE upload_id = ? AND selected_price IS NOT NULL');
+                $st = $db->prepare('SELECT row_no, selected_price, selected_source FROM promo_flash WHERE upload_id = ? AND selected_price IS NOT NULL');
                 $st->execute([(int)$act['id']]);
-                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $sr) $sel[(string)$sr['barcode']] = (float)$sr['selected_price'];
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $sr) {
+                    $sel[(int)$sr['row_no']] = ['price' => (float)$sr['selected_price'], 'source' => (string)($sr['selected_source'] ?? '')];
+                }
                 $updates = [];
                 for ($i = 1, $n = count($templateRows); $i < $n; $i++) {
-                    $bc = (string)($templateRows[$i][1] ?? '');
-                    if ($bc === '' || !isset($sel[$bc])) continue;
-                    // "Senin Belirlediğin Flaş Fiyatı" (O sütunu) — melontik birebir.
-                    $updates['O' . ($i + 1)] = ['value' => $sel[$bc], 'type' => 'n'];
+                    $rowNum = $i + 1;
+                    if (!isset($sel[$rowNum])) continue;
+                    $src = $sel[$rowNum]['source'];
+                    // L = flaş türü (Trendyol doğrulaması: 24 Saat / 3 Saat / Senin Belirlediğin Flaş Fiyatı / Hiçbiri)
+                    $type = flash_type_label($src);
+                    $updates['L' . $rowNum] = ['value' => $type, 'type' => 'inlineStr'];
+                    if ($type === 'Senin Belirlediğin Flaş Fiyatı') {
+                        $updates['O' . $rowNum] = ['value' => $sel[$rowNum]['price'], 'type' => 'n'];
+                    }
                 }
                 if ($updates) $patched = xlsx_patch_cells($source, $path, $updates);
                 else $patched = xlsx_patch_cells($source, $path, []);

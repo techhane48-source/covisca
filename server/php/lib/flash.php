@@ -15,6 +15,18 @@ function flash_norm(string $s): string {
     return mb_strtoupper(trim(preg_replace('/\s+/u', ' ', $s) ?? ''), 'UTF-8');
 }
 
+/**
+ * Excel "Güncellenecek Fiyat" (L) hücresine yazılacak flaş türü.
+ * Trendyol doğrulaması: 24 Saat / 3 Saat / Senin Belirlediğin Flaş Fiyatı / Hiçbiri
+ */
+function flash_type_label(string $source): string {
+    return match ($source) {
+        '24h' => '24 Saat',
+        '3h' => '3 Saat',
+        default => 'Senin Belirlediğin Flaş Fiyatı',
+    };
+}
+
 /** @return array{items: array<int,array>, errors: array<int,string>, period: ?array} */
 function flash_parse_rows(array $rows): array {
     if (!$rows) return ['items' => [], 'errors' => ['Dosya boş.'], 'period' => null];
