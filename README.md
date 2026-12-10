@@ -89,9 +89,14 @@ Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php
    - `backup.php 14`: günlük SQLite yedeği, 14 gün saklama (`data/backups/`).
    - `notify.php`: günlük performans raporu (sipariş yoksa veya senkron 26 saatten eskiyse gönderilmez).
    - `feed.php`: XML/CSV beslemesini çekip maliyet/stok/fiyat/desi günceller (**Ayarlar → Toplu**).
-6. **E-posta kimlik doğrulama**: hPanel → E-posta → **DKIM**'i aç ve yayınla.
-   - SPF (`v=spf1 include:_spf.mail.hostinger.com ~all`) ve DMARC hazır olmalı.
-   - İlk gönderimden sonra Gmail/Outlook/telefon görünümünü kontrol et; spam'e düşüyorsa DKIM'i doğrula.
+6. **E-posta kimlik doğrulama**: covisca.com için **DKIM zaten aktif** (seçici `hostingermail-a`,
+   `d=covisca.com`) · SPF `include:_spf.mail.hostinger.com` · DMARC `p=none`.
+   Gerçek gönderimde `dkim=pass`, `spf=pass`, `dmarc=pass` doğrulandı.
+   - `hostingermail-b` / `hostingermail-c` kayıtları `v=DKIM1;p=` (boş anahtar) görünümündedir;
+     bu normaldir, imzalama `-a` seçicisiyle yapılır. hPanel'de DKIM pasif görünüyorsa tekrar yayınla.
+   - DMARC şu an yalnız izleme modunda (`p=none`). Birkaç hafta sorunsuz geçtikten sonra
+     `p=quarantine` → `p=reject` sıkılaştırılabilir.
+   - İlk gönderimden sonra Gmail/Outlook/telefon görünümünü kontrol et.
 7. **İlk kurulum**: `/panel/entegrasyon` üzerinden Trendyol satıcı ID + API anahtarı + **mağaza adı** gir,
    sonra bir kez `php server/php/sync.php full` çalıştır (ürün + 98 gün sipariş + kargo faturası).
 8. **Güvenlik**: `data/` dizinine tarayıcıdan erişilemediğini doğrula
