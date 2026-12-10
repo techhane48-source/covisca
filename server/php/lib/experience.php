@@ -113,6 +113,8 @@ function beta_invites_list(PDO $db, int $limit = 100): array {
  */
 function real_payment_enabled(PDO $db): bool {
     if (launch_mode($db) !== 'PRODUCTION') return false;
+    // Sandbox doğrulaması (form tutarı eşleşmesi + iptal→tahsilat durdurma) tamamlanmadan canlı ödeme KAPALI.
+    if (exp_setting($db, 'iyzico_sandbox_verified') !== '1') return false;
     $provider = function_exists('payment_provider') ? payment_provider()->code() : 'mock';
     if ($provider === 'mock') return false;
     return function_exists('payment_ready') ? payment_ready() : false;

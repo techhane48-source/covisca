@@ -48,6 +48,7 @@ yayını) bu listeden bağımsızdır — ikisi karıştırılmaz.
 | D1 | Deployment (onayınızla) + `.env` production değerleri | ⏳ |
 | D2 | Cron görevleri aktif + 24s heartbeat kanıtı | ⏳ |
 | D3 | `launch_mode=PRODUCTION` değişikliği (reauth + onay yazısı + audit) | ⏳ deployment sonrası |
+| D3a | Sandbox provası 19 (form tutarı = Covisca tutarı) + 20 (iptal→tahsilat durur) admin notuyla onaylanır → ancak sonra `real_payment` açılır | ⏳ |
 | D4 | `PAYMENT_MOCK_ENABLED=0` kontrolü | ⏳ |
 | D5 | Offsite yedek hedefi (rclone/S3) + ilk itiş kanıtı | ⏳ |
 | D6 | `php backup.php restore-drill` üretim DB boyutuyla ölçüm (RPO/RTO) | ⏳ |

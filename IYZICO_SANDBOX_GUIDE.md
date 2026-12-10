@@ -81,6 +81,8 @@ IYZICO_MERCHANT_ID=<sandbox>
 | 16 | E-posta bildirimleri | Ödeme sonrası | 05/06/12 şablonları kuyruğa + SMTP ile teslim |
 | 17 | Admin ödeme kayıtları | `/admin/musteri` + `/admin/finans` | ödeme/fatura/olay görünür |
 | 18 | Mutabakat | `/admin/finans` → mutabakat + `billing_reconcile` | 0 uyumsuzluk (ekstre karşılaştırma API'si bağlanınca genişler) |
+| 19 | **Sağlayıcı formundaki tutar = Covisca tutarı** | Checkout OB ekranındaki kesin tutar ↔ iyzico sandbox formundaki plan fiyatı birebir; ödeme sonrası `payments.amount` = OB tutarı | Eşleşmezse: plan ref/fiyat düzeltilir; `billing_apply_payment` tutar uyuşmazlığını zaten reddeder |
+| 20 | **Panelden iptal → sonraki tahsilat durur** | Abonelik ekranından iptal → iyzico panelinde abonelik durumu 'cancelled' → sonraki çekim GELMEZ; kanıt: panel ekran görüntüsü + `subscription.cancel_at_period_end=1` | Bu prova DOĞRULANMADAN otomatik yenileme kapalı kalır (admin `/admin/kurucu` → not girilir) |
 
 **Kanıt:** her senaryo için ekran görüntüsü + `payment_events` kaydı; `PAYMENT_AUDIT.md`'e gerçek bölümü işlenir.
 **Sınırlar:** mock testleri gerçek sandbox testi SAYILMAZ; iyzico iadesi panel/özel servisten yürür (adaptör manuel döner — bilinçli tasarım).
@@ -93,3 +95,12 @@ IYZICO_MERCHANT_ID=<sandbox>
 - `IYZICO_BASE_URL=https://api.iyzipay.com`
 - `launch_mode=PRODUCTION` değişikliği yalnız Super Admin + reauth + yazılı onay + audit
 - İlk canlı ödemenin izlemesi: `/admin/finans` + iyzico kontrol paneli ekstre karşılaştırması
+
+
+---
+
+## 5. Canlı ödeme kapısı (güncelleme)
+
+`real_payment_enabled()` artık dört koşullu: PRODUCTION modu + iyzico yapılandırılmış +
+**`iyzico_sandbox_verified=1`** (senaryo 19/20 provaları admin notuyla onaylanmış) — bu dördü
+tamamlanmadan checkout ve webhook uygulaması gerçek sağlayıcıda çalışmaz.

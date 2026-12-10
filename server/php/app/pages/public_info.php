@@ -186,7 +186,8 @@ function app_contact_page(PDO $db): void {
 <?php }, $db);
 }
 
-/** /fiyat — paket/fiyat verisi tek kaynak: DB. Statik fiyat yazılmaz. */
+/** /fiyat — paket/fiyat verisi tek kaynak: DB. Statik fiyat yazılmaz. (Panel routes'ta pricing_margin.php önceliklidir.) */
+if (!function_exists('app_pricing_page')) {
 function app_pricing_page(PDO $db): void {
     $plans = [];
     $featuresByPlan = [];
@@ -231,6 +232,7 @@ function app_pricing_page(PDO $db): void {
   <div class="card small muted" style="margin-top:14px">İptal eden müşteri dönem sonuna kadar erişir; tam iade erişimi kapatır.
     Ayrıntılar için <a href="/hukuki/refund">İptal / İade Politikası</a>.</div>
 <?php }, $db);
+}
 }
 
 /** /yardim ve /yardim/{slug} */

@@ -102,3 +102,14 @@ company_registry_no, company_phone, company_kep` — admin `/admin/kurucu` → �
 
 Checkout artık iki adımlıdır: 1) kupon+profil → kesin tutar önizlemesi; 2) onay → checkout.
 Son düğme: "Ödeme yap ve aboneliği başlat — ₺kesin-tutar".
+
+
+---
+
+## 10. Sunucu-tarafı onay kaydı (güncelleme)
+
+- Onay ekranı verileri (tutar/paket/mağaza/dönem/kupon + OB metni + 8 sürüm) artık **adım 1'de
+  `checkout_confirmations` tablosuna sunucuda** yazılır (30 dk TTL); adım 2 bu kayıtla eşleşmek zorunda.
+- Profil yalnız **adım 1'de** kaydedilir; adım 2 POST'u profili değiştirmez.
+- Gerçek HTTP E2E: `audit-checkout-http.php` (giriş → adım1 → adım2 → mock ödeme → sonucu paid →
+  kabul kaydı kontrolü → tutar değişimi red → profil koruması).

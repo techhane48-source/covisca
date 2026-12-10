@@ -1246,6 +1246,24 @@ function covisca_migrate(PDO $db): void {
     if (!in_array('consent_versions_json', $ckCols, true)) {
         $db->exec('ALTER TABLE payment_checkouts ADD COLUMN consent_versions_json TEXT');
     }
+    /* Onay ekranı kaydı: gösterilen tutar/paket/mağaza/sürümler sunucuda saklanır; confirm bu kayıtla eşleşir. */
+    $db->exec("CREATE TABLE IF NOT EXISTS checkout_confirmations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        token TEXT NOT NULL UNIQUE,
+        plan_id INTEGER NOT NULL,
+        integration_id INTEGER NOT NULL,
+        period TEXT NOT NULL,
+        amount REAL NOT NULL,
+        coupon TEXT NOT NULL DEFAULT '',
+        pre_billing_json TEXT NOT NULL DEFAULT '{}',
+        consent_versions_json TEXT NOT NULL DEFAULT '{}',
+        expires_at INTEGER NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        consumed_at TEXT,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_checkout_confirm_user ON checkout_confirmations(user_id, token)');
     $db->exec("CREATE TABLE IF NOT EXISTS beta_invites (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         email TEXT NOT NULL UNIQUE,

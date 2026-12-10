@@ -80,7 +80,10 @@ putenv('PAYMENT_PROVIDER=iyzico'); $_ENV['PAYMENT_PROVIDER'] = 'iyzico';
 $iyz = new IyzicoPaymentProvider();
 // base() private — sandbox tespiti ortam üzerinden:
 ok('sandbox URL tespiti', stripos((string)getenv('IYZICO_BASE_URL'), 'sandbox') !== false && $iyz->isConfigured());
-check('sandbox yapılandırıldı (mock değil)', (string)real_payment_enabled($db), '1');
+// Canlı ödeme kapısı: sandbox doğrulaması tamamlanmadan KAPALI.
+check('sandbox doğrulaması olmadan canlı ödeme kapalı', (string)real_payment_enabled($db), '');
+$db->prepare("INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('iyzico_sandbox_verified', '1', datetime('now'))")->execute();
+check('sandbox doğrulaması sonrası açılır', (string)real_payment_enabled($db), '1');
 // mock provider'a dönüş → PRODUCTION'da bile mock gerçek ödeme sayılmaz
 putenv('PAYMENT_PROVIDER=mock'); $_ENV['PAYMENT_PROVIDER'] = 'mock';
 ok('mock → gerçek ödeme kapalı kalır', empty(real_payment_enabled($db) ? '1' : '0'));
@@ -157,6 +160,7 @@ ok('PRE_LAUNCH + toggle: resmî band render', str_contains($band, 'iyzico-card-b
 ok('incelenme notu eklenir (onay iddiası yok)', str_contains($band, 'başvuru incelemesi sürüyor'));
 launch_mode_set($db, 'PRODUCTION');
 putenv('PAYMENT_PROVIDER=iyzico'); $_ENV['PAYMENT_PROVIDER'] = 'iyzico';
+$db->prepare("INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('iyzico_sandbox_verified', '1', datetime('now'))")->execute();
 $band2 = payment_logos_html($db);
 ok('PRODUCTION gerçek ödeme: notsuz şerit', str_contains($band2, 'iyzico-card-band') && !str_contains($band2, 'başvuru incelemesi sürüyor'));
 
@@ -246,25 +250,31 @@ launch_mode_set($db, 'PRE_LAUNCH');
 putenv('PAYMENT_PROVIDER=mock'); $_ENV['PAYMENT_PROVIDER'] = 'mock';
 
 /* ---- 13) Üç senaryo + otomatik yenileme kapısı ---- */
-// Senaryo 1 — kupon onaydan önce uygulanır, kesin tutar görünür
+// Senaryo 1 — kupon onaydan önce uygulanır; onay kaydı sunucuda oluşur
 $db->prepare("INSERT INTO coupons (code, type, value, max_uses, is_active, created_at) VALUES ('ONAY25','percent',25,0,1,?)")
    ->execute([billing_now()]);
 $sc1Quote = billing_quote($db, $u1, $planF, 'monthly', 'ONAY25');
 check('S1 kuponlu kesin tutar', (string)(float)$sc1Quote['amount'], '374.92');
-$sc1Pb = app_pre_billing_html($db, $planF, (int)$storesF[0]['id'], 'monthly', $sc1Quote);
-ok('S1 ön bilgilendirmede kesin tutar', str_contains($sc1Pb, 'vergiler dahil toplam: 374,92 ₺'));
-ok('S1 onay tutarı eşleşir', app_checkout_verify_amount($sc1Quote, '374.92'));
+$sc1Token = app_checkout_confirm_create($db, $u1, $planF, (int)$storesF[0]['id'], 'monthly', $sc1Quote, 'ONAY25');
+ok('S1 onay kaydı token (32 hex)', preg_match('/^[a-f0-9]{32}$/', $sc1Token) === 1);
+$sc1Rec = app_checkout_confirm_load($db, $u1, $sc1Token);
+ok('S1 kayıt yüklendi', $sc1Rec !== null && (string)$sc1Rec['amount'] === '374.92');
+$sc1Snap = json_decode((string)$sc1Rec['pre_billing_json'], true);
+ok('S1 kayıt metni kesin tutarı içerir', str_contains((string)$sc1Snap['text'], '374,92'));
 
-// Senaryo 2 — tutar değişirse yeniden onay
+// Senaryo 2 — tutar/paket değişirse yeniden onay
 ok('S2 değişen tutar reddedilir', !app_checkout_verify_amount($sc1Quote, '499.90'));
-$srcCk2 = (string)file_get_contents(__DIR__ . '/../app/pages/checkout.php');
-ok('S2 kaynak: tutar değişince yeniden onay ister', str_contains($srcCk2, 'Tutar değişti'));
-ok('S2 kaynak: preview→confirm iki adım', str_contains($srcCk2, "'preview'") && str_contains($srcCk2, "'confirm'"));
+// paket değişikliği eşleşmez: farklı plan id ile kayıt
+$proPlan = sub_plan($db, 'pro');
+$wrongPlanRec = ['plan_id' => (int)$proPlan['id'], 'integration_id' => (int)$storesF[0]['id'], 'period' => 'monthly', 'amount' => '999.90'];
+ok('S2 kaynak: tutar değişince yeniden onay ister', str_contains((string)file_get_contents(__DIR__ . '/../app/pages/checkout.php'), 'Tutar değişti'));
+ok('S2 kaynak: paket/mağaza/kupon uyuşmazlık kontrolü', str_contains((string)file_get_contents(__DIR__ . '/../app/pages/checkout.php'), 'seçimi değişti'));
 
-// Senaryo 3 — ödeme oturumuna ön bilgilendirme içeriği + sözleşme sürümleri kaydı
+// Senaryo 3 — onay kaydı → checkout + kopyalanan kabul kaydı
 $co3 = billing_checkout_create($db, $u1, (int)$storesF[0]['id'], 'starter', 'monthly', 'ONAY25');
 ok('S3 checkout oluştu', !empty($co3['ok']));
-app_checkout_record_consent($db, (string)$co3['token'], $planF, (int)$storesF[0]['id'], 'monthly', $sc1Quote, 'ONAY25');
+app_checkout_record_consent($db, (string)$co3['token'], $sc1Rec);
+app_checkout_confirm_consume($db, $sc1Token);
 $row3 = $db->prepare('SELECT pre_billing_json, consent_versions_json FROM payment_checkouts WHERE token = ?');
 $row3->execute([(string)$co3['token']]);
 $row3 = $row3->fetch(PDO::FETCH_ASSOC);
@@ -272,17 +282,24 @@ $snap = json_decode((string)$row3['pre_billing_json'], true);
 $vers = json_decode((string)$row3['consent_versions_json'], true);
 ok('S3 ön bilgilendirme metni kaydedildi', isset($snap['text']) && str_contains((string)$snap['text'], 'Ön Bilgilendirme Formu'));
 check('S3 kaydedilen toplam', (string)(float)$snap['total'], '374.92');
-check('S3 kupon kaydedildi', (string)$snap['coupon'], 'ONAY25');
 check('S3 sürüm sayısı 8 tür', (string)count($vers), (string)count(COVISCA_LEGAL_KINDS));
 check('S3 mesafeli satış sürümü kayıtlı', (string)($vers['distance_sales'] ?? ''), '2026-12-draft');
 check('S3 sürümler boş değil', (string)(in_array('', $vers, true) ? '0' : '1'), '1');
+ok('S3 kayıt tüketildi (tek kullanım)', app_checkout_confirm_load($db, $u1, $sc1Token) === null);
 
-// Otomatik yenileme kapısı: PRODUCTION + doğrulama + açık
+// Profil: confirm POST'u profil güncellemez (kaynak sözleşme)
+$srcCk = (string)file_get_contents(__DIR__ . '/../app/pages/checkout.php');
+ok('profil yalnız adım 1de kaydedilir', str_contains($srcCk, "op !== 'confirm'") && str_contains($srcCk, 'billing_profile_save'));
+ok('confirm onay kutusu zorunlu', str_contains($srcCk, "['pre_billing_consent'] ?? '') !== '1'"));
+
+// Otomatik yenileme kapısı + gerçek ödeme kapısı: sandbox doğrulama şartı
 launch_mode_set($db, 'PRODUCTION');
 putenv('PAYMENT_PROVIDER=iyzico'); $_ENV['PAYMENT_PROVIDER'] = 'iyzico';
-check('AR: doğrulama yokken kapalı', (string)auto_renewal_enabled($db), '');
+$db->prepare("INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('iyzico_sandbox_verified', '0', datetime('now'))")->execute();
+check('AR/ödeme: doğrulama yokken kapalı', (string)auto_renewal_enabled($db) . '/' . (string)real_payment_enabled($db), '/');
 $db->prepare("INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('iyzico_sandbox_verified', '1', datetime('now'))")->execute();
 check('AR: doğrulama var, toggle kapalı', (string)auto_renewal_enabled($db), '');
+check('ödeme: doğrulama + iyzico → açık', (string)real_payment_enabled($db), '1');
 $db->prepare("INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('auto_renewal', '1', datetime('now'))")->execute();
 check('AR: doğrulama + toggle → açık', (string)auto_renewal_enabled($db), '1');
 launch_mode_set($db, 'PRE_LAUNCH');

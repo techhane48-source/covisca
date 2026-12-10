@@ -84,11 +84,11 @@ function app_checkout_verify_amount(array $quote, string $postedAmount): bool {
 }
 
 /**
- * Ödeme oturumuna kabul kaydı: müşterinin gördüğü Ön Bilgilendirme içeriği (okunabilir metin)
- * + kabul edilen tüm sözleşme sürümleri. KVKK kanıt zinciri için saklanır.
+ * Onay ekranı kaydı: gösterilen tutar/paket/mağaza/dönem/kupon + OB metni + sürümler sunucuda saklanır.
+ * Confirm isteği bu kayıtla eşleşmek zorundadır; uyuşmazlıkta yeniden onay istenir.
  */
-function app_checkout_record_consent(PDO $db, string $token, array $plan, int $integrationId,
-                                     string $period, array $quote, string $coupon): void {
+function app_checkout_confirm_create(PDO $db, int $uid, array $plan, int $integrationId,
+                                     string $period, array $quote, string $coupon): string {
     $html = app_pre_billing_html($db, $plan, $integrationId, $period, $quote);
     $text = html_entity_decode(trim((string)preg_replace('/\s+/u', ' ', strip_tags($html))), ENT_QUOTES, 'UTF-8');
     $versions = [];
@@ -96,25 +96,54 @@ function app_checkout_record_consent(PDO $db, string $token, array $plan, int $i
         $row = legal_current($db, $k);
         $versions[$k] = (string)($row['version'] ?? '');
     }
-    $db->prepare('UPDATE payment_checkouts SET pre_billing_json = ?, consent_versions_json = ? WHERE token = ?')
+    $token = bin2hex(random_bytes(16));
+    $db->prepare("INSERT INTO checkout_confirmations
+                    (user_id, token, plan_id, integration_id, period, amount, coupon,
+                     pre_billing_json, consent_versions_json, expires_at)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         ->execute([
+            $uid, $token, (int)$plan['id'], $integrationId, $period,
+            round((float)$quote['amount'], 2), trim($coupon),
             json_encode([
                 'text' => $text,
                 'total' => round((float)$quote['amount'], 2),
                 'list_price' => round((float)($quote['list_price'] ?? 0), 2),
                 'discount' => round((float)($quote['discount'] ?? 0), 2),
-                'coupon' => trim($coupon),
-                'plan' => (string)$plan['code'],
-                'period' => $period,
-                'integration_id' => $integrationId,
                 'accepted_at' => gmdate('Y-m-d H:i:s') . ' UTC',
             ], JSON_UNESCAPED_UNICODE),
             json_encode($versions, JSON_UNESCAPED_UNICODE),
-            $token,
+            time() + BILLING_CHECKOUT_TTL,
         ]);
+    return $token;
 }
 
-/** /panel/abonelik/satin-al — iki adım: 1) kupon+profil → ön bilgilendirme önizlemesi; 2) onay → checkout */
+/** @return array|null {token, plan_id, integration_id, period, amount, coupon, pre_billing_json, consent_versions_json} */
+function app_checkout_confirm_load(PDO $db, int $uid, string $token): ?array {
+    if (!preg_match('/^[a-f0-9]{32}$/', $token)) return null;
+    $st = $db->prepare("SELECT * FROM checkout_confirmations
+                        WHERE user_id = ? AND token = ? AND consumed_at IS NULL AND expires_at > ?");
+    $st->execute([$uid, $token, time()]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    return $row ?: null;
+}
+
+function app_checkout_confirm_consume(PDO $db, string $token): void {
+    $db->prepare("UPDATE checkout_confirmations SET consumed_at = ? WHERE token = ? AND consumed_at IS NULL")
+        ->execute([gmdate('Y-m-d H:i:s'), $token]);
+}
+
+
+/**
+ * Ödeme oturumuna kabul kaydı: müşterinin gördüğü Ön Bilgilendirme içeriği (okunabilir metin)
+ * + kabul edilen tüm sözleşme sürümleri. KVKK kanıt zinciri için saklanır.
+ */
+function app_checkout_record_consent(PDO $db, string $token, array $confirm): void {
+    // Onay kaydındaki görülen içerik + sürümler, ödeme oturumuna (payment_checkouts) kopyalanır.
+    $db->prepare('UPDATE payment_checkouts SET pre_billing_json = ?, consent_versions_json = ? WHERE token = ?')
+        ->execute([(string)$confirm['pre_billing_json'], (string)$confirm['consent_versions_json'], $token]);
+}
+
+/** /panel/abonelik/satin-al — iki adım: 1) kupon+profil (kaydedilir) → onay kaydı; 2) sunucu kaydıyla onay → checkout */
 function app_checkout_page(PDO $db): void {
     $uid = app_require_user();
     $planCode = (string)($_GET['plan'] ?? $_POST['plan'] ?? '');
@@ -142,17 +171,18 @@ function app_checkout_page(PDO $db): void {
 
     $profile = billing_profile($db, $uid) ?? [];
     $error = '';
-    $previewReady = false;   // adım 2: ön bilgilendirme + onay ekranı
+    $previewReady = false;
     $amountChanged = false;
     $postedCoupon = (string)($_POST['coupon'] ?? '');
-    $postedAmount = (string)($_POST['expected_amount'] ?? '');
     $op = (string)($_POST['op'] ?? 'preview');
+    $confirmToken = '';
     $quote = [];
 
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if (!csrf_valid($_POST['_csrf'] ?? null)) {
             $error = 'Oturum doğrulaması başarısız.';
-        } else {
+        } elseif ($op !== 'confirm') {
+            /* ---- ADIM 1: profil kaydedilir, kupon uygulanır, onay kaydı sunucuda oluşur ---- */
             $saved = billing_profile_save($db, $uid, [
                 'name' => (string)($_POST['name'] ?? ''),
                 'surname' => (string)($_POST['surname'] ?? ''),
@@ -166,45 +196,61 @@ function app_checkout_page(PDO $db): void {
                 $error = (string)($saved['error'] ?? 'Bilgiler kaydedilemedi.');
             } else {
                 $profile = billing_profile($db, $uid) ?? [];
-                // Kupon onaydan ÖNCE uygulanır; müşteri kesin tutarı görür.
                 $quote = billing_quote($db, $uid, $plan, $period, $postedCoupon);
                 if (empty($quote['ok'])) {
                     $error = (string)($quote['error'] ?? 'Fiyat hesaplanamadı.');
-                } elseif ($op === 'confirm') {
-                    if ((string)($_POST['pre_billing_consent'] ?? '') !== '1') {
-                        $error = 'Ödeme için Ön Bilgilendirme Formunu ve Mesafeli Satış Sözleşmesini okuduğunuzu onaylamanız gerekir.';
-                    }
-                    // Onay bağlama: kabul edilen tutar ≠ güncel tutar ise yeniden onay zorunlu.
-                    elseif (!app_checkout_verify_amount($quote, $postedAmount)) {
-                        $amountChanged = true;
-                        $error = 'Tutar değişti — güncel tutar (' . number_format((float)$quote['amount'], 2, ',', '.')
-                            . ' ₺) için Ön Bilgilendirmeyi yeniden onaylamanız gerekir.';
-                    } else {
-                        // Onay kayda geçer: distance_sales + subscription sürümleri.
-                        consents_record($db, $uid, 'distance_sales', 'checkout', verify_client_ip());
-                        consents_record($db, $uid, 'subscription', 'checkout', verify_client_ip());
-                        $co = billing_checkout_create($db, $uid, $integrationId, (string)$plan['code'], $period, $postedCoupon);
-                        if (!empty($co['ok'])) {
-                            app_checkout_record_consent($db, (string)$co['token'], $plan, $integrationId, $period, $quote, $postedCoupon);
-                        }
-                        if (empty($co['ok'])) {
-                            $error = (string)($co['error'] ?? 'Ödeme başlatılamadı.');
-                        } elseif (!empty($co['redirect_url'])) {
-                            header('Location: ' . $co['redirect_url']);
-                            exit;
-                        } elseif (!empty($co['html'])) {
-                            // iyzico barındırılan ödeme formu (kart bilgisi Covisca'ya girmez).
-                            app_layout_start('Ödeme', '/panel/abonelik', ['email' => app_user_email($db, $uid)]);
-                            app_page_head('Güvenli ödeme', 'Kart bilgileriniz yalnızca ödeme sağlayıcısında işlenir');
-                            echo '<div class="card">' . $co['html'] . '</div>';
-                            app_layout_end();
-                            return;
-                        } else {
-                            $error = 'Ödeme formu alınamadı.';
-                        }
-                    }
                 } else {
-                    $previewReady = true; // adım 1 tamam → ön bilgilendirme önizlemesi
+                    // Onay ekranı verileri SUNUCUDA saklanır (tutar/paket/mağaza/dönem/kupon/OB metni/sürümler).
+                    $confirmToken = app_checkout_confirm_create($db, $uid, $plan, $integrationId, $period, $quote, $postedCoupon);
+                    $previewReady = true;
+                }
+            }
+        } else {
+            /* ---- ADIM 2: profil yeniden kaydedilmez (adım 1'de kaydedildi); sunucu kaydıyla eşleşme ---- */
+            $quote = billing_quote($db, $uid, $plan, $period, $postedCoupon);
+            if (empty($quote['ok'])) {
+                $error = (string)($quote['error'] ?? 'Fiyat hesaplanamadı.');
+            } elseif ((string)($_POST['pre_billing_consent'] ?? '') !== '1') {
+                $error = 'Ödeme için Ön Bilgilendirme Formunu ve Mesafeli Satış Sözleşmesini okuduğunuzu onaylamanız gerekir.';
+                $amountChanged = true; // yeni onay ekranı göster
+            } elseif (($confirm = app_checkout_confirm_load($db, $uid, (string)($_POST['confirm_token'] ?? ''))) === null) {
+                $amountChanged = true;
+                $error = 'Onay oturumu bulunamadı veya süresi doldu — Ön Bilgilendirmeyi yeniden onaylayın.';
+            } elseif ((int)$confirm['plan_id'] !== (int)$plan['id']
+                || (int)$confirm['integration_id'] !== $integrationId
+                || (string)$confirm['period'] !== $period
+                || (string)$confirm['coupon'] !== $postedCoupon) {
+                app_checkout_confirm_consume($db, (string)$confirm['token']);
+                $amountChanged = true;
+                $error = 'Paket, mağaza, dönem veya kupon seçimi değişti — Ön Bilgilendirmeyi yeniden onaylayın.';
+            } elseif (!app_checkout_verify_amount($quote, (string)$confirm['amount'])) {
+                app_checkout_confirm_consume($db, (string)$confirm['token']);
+                $amountChanged = true;
+                $error = 'Tutar değişti — güncel tutar (' . number_format((float)$quote['amount'], 2, ',', '.')
+                    . ' ₺) için Ön Bilgilendirmeyi yeniden onaylamanız gerekir.';
+            } else {
+                consents_record($db, $uid, 'distance_sales', 'checkout', verify_client_ip());
+                consents_record($db, $uid, 'subscription', 'checkout', verify_client_ip());
+                $co = billing_checkout_create($db, $uid, $integrationId, (string)$plan['code'], $period, (string)$confirm['coupon']);
+                if (!empty($co['ok'])) {
+                    // Ödeme oturumu onay kaydıyla eşleşir: görülen içerik + sürümler checkout'a kopyalanır.
+                    app_checkout_record_consent($db, (string)$co['token'], $confirm);
+                    app_checkout_confirm_consume($db, (string)$confirm['token']);
+                }
+                if (empty($co['ok'])) {
+                    $error = (string)($co['error'] ?? 'Ödeme başlatılamadı.');
+                } elseif (!empty($co['redirect_url'])) {
+                    header('Location: ' . $co['redirect_url']);
+                    exit;
+                } elseif (!empty($co['html'])) {
+                    // iyzico barındırılan ödeme formu (kart bilgisi Covisca'ya girmez).
+                    app_layout_start('Ödeme', '/panel/abonelik', ['email' => app_user_email($db, $uid)]);
+                    app_page_head('Güvenli ödeme', 'Kart bilgileriniz yalnızca ödeme sağlayıcısında işlenir');
+                    echo '<div class="card">' . $co['html'] . '</div>';
+                    app_layout_end();
+                    return;
+                } else {
+                    $error = 'Ödeme formu alınamadı.';
                 }
             }
         }
@@ -213,7 +259,13 @@ function app_checkout_page(PDO $db): void {
     }
     if ($quote === []) $quote = billing_quote($db, $uid, $plan, $period, $postedCoupon);
     $amount = !empty($quote['ok']) ? (float)$quote['amount'] : 0.0;
-    if ($amountChanged) { $previewReady = true; } // değişen tutar için yeni onay ekranı
+    if ($amountChanged && $error !== '') {
+        // Değişiklik sonrası taze onay ekranı: yeni sunucu kaydı oluştur.
+        if (!empty($quote['ok'])) {
+            $confirmToken = app_checkout_confirm_create($db, $uid, $plan, $integrationId, $period, $quote, $postedCoupon);
+        }
+        $previewReady = true;
+    }
 
     $email = app_user_email($db, $uid);
     app_layout_start('Ödeme', '/panel/abonelik', ['email' => $email]);
@@ -237,7 +289,7 @@ function app_checkout_page(PDO $db): void {
         <input type="hidden" name="period" value="<?= view_e($period) ?>">
         <input type="hidden" name="integration_id" value="<?= (int)$integrationId ?>">
         <input type="hidden" name="op" value="<?= $previewReady ? 'confirm' : 'preview' ?>">
-        <?php if ($previewReady): ?><input type="hidden" name="expected_amount" value="<?= number_format($amount, 2, '.', '') ?>"><?php endif; ?>
+        <?php if ($previewReady && $confirmToken !== ''): ?><input type="hidden" name="confirm_token" value="<?= view_e($confirmToken) ?>"><?php endif; ?>
         <input type="hidden" name="coupon" value="<?= view_e($postedCoupon) ?>">
 
         <?php if (!$previewReady): ?>
@@ -280,7 +332,6 @@ function app_checkout_page(PDO $db): void {
           <div class="alert ok" style="margin:10px 0">
             Kupon <?= trim($postedCoupon) !== '' ? '<strong>' . view_e($postedCoupon) . '</strong> uygulandı ·' : '' ?>
             tahsil edilecek <strong>kesin tutar: <?= number_format($amount, 2, ',', '.') ?> ₺</strong> (vergiler dahil).
-            <?php if ($amountChanged): ?>Tutar değiştiği için onayınız yenilendi<?php endif; ?>
           </div>
           <?= app_pre_billing_html($db, $plan, $integrationId, $period, $quote) ?>
           <div class="alert" style="margin:10px 0">
