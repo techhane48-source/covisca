@@ -21,11 +21,41 @@ $db = covisca_db();
 $cmd = $argv[1] ?? 'help';
 
 if ($cmd === 'create') {
-    $email = (string)($argv[2] ?? '');
-    $pass = (string)($argv[3] ?? '');
-    $name = (string)($argv[4] ?? '');
-    $role = (string)($argv[5] ?? 'super_admin');
+    // Güvenli mod: parola CLI argümanında VERİLMEZ (shell geçmişine düşer).
+    $email = trim((string)($argv[2] ?? ''));
+    $name = trim((string)($argv[3] ?? ''));
+    $role = trim((string)($argv[4] ?? 'super_admin'));
+    if ($email === '' || $name === '') {
+        fwrite(STDERR, "Kullanım: php admin.php create <email> <ad-soyad> [rol]\n");
+        fwrite(STDERR, "Parola argüman olarak alınmaz; güvenli şekilde gizli girişle sorulur.\n");
+        exit(2);
+    }
+    if (isset($argv[5])) {
+        fwrite(STDERR, "Güvenlik: parola CLI argümanı desteklenmiyor. Parola interaktif sorulacak.\n");
+        exit(2);
+    }
+    $pass = '';
+    if (function_exists('readline')) {
+        // readline bazı ortamlarda parolayı gösterir; mümkünse gizli sor.
+    }
+    if (strncasecmp(PHP_OS, 'WIN', 3) === 0) {
+        // PowerShell gizli okuma (geçmişe düşmez)
+        $ps = 'powershell -NoProfile -Command "$p = Read-Host \'Yonetici parolasi\' -AsSecureString; $b=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($p); try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }"';
+        $pass = (string)shell_exec($ps);
+        $pass = rtrim($pass, "\r\n");
+        $ps2 = 'powershell -NoProfile -Command "$p = Read-Host \'Parola tekrar\' -AsSecureString; $b=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($p); try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }"';
+        $pass2 = rtrim((string)shell_exec($ps2), "\r\n");
+    } else {
+        fwrite(STDOUT, "Yönetici parolası: ");
+        if (shell_exec('command -v stty')) { shell_exec('stty -echo'); $pass = rtrim((string)fgets(STDIN), "\n"); shell_exec('stty echo'); fwrite(STDOUT, "\n"); }
+        else { $pass = rtrim((string)fgets(STDIN), "\n"); }
+        fwrite(STDOUT, "Parola tekrar: ");
+        if (shell_exec('command -v stty')) { shell_exec('stty -echo'); $pass2 = rtrim((string)fgets(STDIN), "\n"); shell_exec('stty echo'); fwrite(STDOUT, "\n"); }
+        else { $pass2 = rtrim((string)fgets(STDIN), "\n"); }
+    }
+    if ($pass === '' || $pass !== $pass2) { fwrite(STDERR, "Hata: parola boş veya eşleşmiyor.\n"); exit(1); }
     $r = admin_user_create($db, $email, $pass, $name, $role);
+    $pass = $pass2 = '';
     if (empty($r['ok'])) { fwrite(STDERR, 'Hata: ' . ($r['error'] ?? '?') . "\n"); exit(1); }
     echo "Yönetici oluşturuldu: #" . (int)$r['id'] . " ($role)\n";
     echo "İlk girişte 2FA kurulumu zorunludur: /admin/giris\n";

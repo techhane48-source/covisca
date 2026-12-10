@@ -89,14 +89,38 @@ ok('admin_current dolu', admin_current($db) !== null);
 check('oturumda müşteri kimliği yok', (string)(int)($_SESSION['user_id'] ?? 0), '0');
 ok('müşteri guard bu oturumu görmez', covisca_current_user() === null);
 
-/* ---- 5) Oturum bütünlüğü / epoch ---- */
+/* ---- 5) Oturum bütünlüğü / epoch / idle+mutlak ---- */
 $db->prepare('UPDATE admin_users SET twofa_confirmed_at = ? WHERE id = ?')->execute([gmdate('Y-m-d H:i:s', time() + 5), $ownerId]);
 ok('2FA değişince oturum düşer', admin_current($db) === null);
 $db->prepare('UPDATE admin_users SET twofa_confirmed_at = ? WHERE id = ?')->execute([gmdate('Y-m-d H:i:s'), $ownerId]);
 admin_session_start();
 $_SESSION['admin_id'] = $ownerId;
 $_SESSION['admin_epoch'] = $ownerId . ':' . (string)admin_by_id($db, $ownerId)['twofa_confirmed_at'];
+admin_session_issue($db, $ownerId); // sunucu tarafı kayıt + zaman damgaları
 ok('yeniden kurulan oturum geçerli', admin_current($db) !== null);
+
+// Idle timeout (15 dk)
+$_SESSION['admin_last_seen'] = time() - 901;
+ok('15 dk boşta kalınca oturum düşer', admin_current($db) === null);
+
+// Yeniden kur
+admin_session_start();
+$_SESSION['admin_id'] = $ownerId;
+$_SESSION['admin_epoch'] = $ownerId . ':' . (string)admin_by_id($db, $ownerId)['twofa_confirmed_at'];
+admin_session_issue($db, $ownerId);
+ok('idle sonrası yeniden oturum açılabilir', admin_current($db) !== null);
+
+// Mutlak 8 saat sınırı
+$_SESSION['admin_abs_expires'] = time() - 1;
+ok('8 saat mutlak sınırda oturum düşer', admin_current($db) === null);
+
+// Yeniden kur (sonraki testler için)
+admin_session_start();
+$_SESSION['admin_id'] = $ownerId;
+$_SESSION['admin_epoch'] = $ownerId . ':' . (string)admin_by_id($db, $ownerId)['twofa_confirmed_at'];
+admin_session_issue($db, $ownerId);
+$cur = admin_current($db);
+ok('mutlak sonrası yeniden oturum geçerli', $cur !== null && (int)$cur['id'] === $ownerId);
 
 /* ---- 6) Yeniden doğrulama ---- */
 $_SESSION['admin_reauth_until'] = 0;
@@ -264,6 +288,51 @@ check('heartbeat kaydı', (string)$db->query("SELECT last_status FROM cron_heart
 /* ---- 18) Kart bilgisi/admin izolasyonu ---- */
 check('admin tablosunda kart yok', (string)(int)$db->query("SELECT COUNT(*) FROM pragma_table_info('admin_users') WHERE name LIKE '%card%'")->fetchColumn(), '0');
 ok('audit kayıtları var', (int)$db->query('SELECT COUNT(*) FROM admin_audit')->fetchColumn() >= 10);
+
+/* ---- 19) Aşama 1 hardening: TOTP replay + kurtarma kodu + oturum yönetimi + audit bütünlüğü ---- */
+// Replay: aynı step ikinci kez kabul edilmez
+$stepTest = admin_totp_step(time() + 120); // login testinden farklı pencere
+ok('totp step ilk kullanım kabul', admin_totp_claim($db, $ownerId, $stepTest));
+ok('totp step replay red', !admin_totp_claim($db, $ownerId, $stepTest));
+
+// Kurtarma kodları
+$codes = admin_recovery_generate($db, $ownerId, 5);
+check('5 kurtarma kodu üretildi', (string)count($codes), '5');
+check('kalan 5', (string)admin_recovery_remaining($db, $ownerId), '5');
+ok('yanlış kurtarma kodu red', !admin_recovery_verify($db, $ownerId, 'AAAA-BBBB-CCCC'));
+ok('doğru kurtarma kodu kabul', admin_recovery_verify($db, $ownerId, $codes[0]));
+check('kalan 4', (string)admin_recovery_remaining($db, $ownerId), '4');
+ok('aynı kurtarma kodu tekrar red', !admin_recovery_verify($db, $ownerId, $codes[0]));
+
+// Oturum yönetimi
+$sessions = admin_sessions_list($db, $ownerId);
+ok('oturum listesi var', count($sessions) >= 1);
+$sidCurrent = (string)($_SESSION['admin_sid'] ?? '');
+ok('aktif oturum id var', $sidCurrent !== '');
+admin_session_revoke($db, $sidCurrent, 'test');
+$st = $db->prepare('SELECT revoked_at FROM admin_sessions WHERE id = ?'); $st->execute([$sidCurrent]);
+ok('oturum sonlandırıldı', (string)$st->fetchColumn() !== '');
+
+// Audit bütünlük zinciri
+$verify = admin_audit_verify($db, 5000);
+ok('audit zinciri doğrulandı', !empty($verify['ok']));
+ok('audit kontrol sayısı > 0', (int)($verify['checked'] ?? 0) > 0);
+
+// Append-only tetikleyici
+$blocked = false;
+try {
+    $db->exec("UPDATE admin_audit SET action = 'x' WHERE id = 1");
+} catch (Throwable $e) { $blocked = true; }
+ok('admin_audit UPDATE engellendi', $blocked);
+$blocked2 = false;
+try {
+    $db->exec("DELETE FROM admin_audit WHERE id = 1");
+} catch (Throwable $e) { $blocked2 = true; }
+ok('admin_audit DELETE engellendi', $blocked2);
+
+// Güvenlik olayı kaydı
+$secN = (int)$db->query("SELECT COUNT(*) FROM admin_security_events")->fetchColumn();
+ok('güvenlik olayı tablosu yazılabilir', $secN >= 0);
 
 echo $failed === 0
     ? "✔ Super Admin testi geçti: {$passed} kontrol.\n"

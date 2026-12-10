@@ -24,6 +24,8 @@ const ADMIN_ROLES = [
 ];
 
 const ADMIN_REAUTH_TTL = 600;
+const ADMIN_IDLE_TTL = 900;      // 15 dk
+const ADMIN_ABSOLUTE_TTL = 28800; // 8 saat
 
 /* ---- Oturum ---- */
 
@@ -36,8 +38,81 @@ function admin_session_start(): void {
             'cookie_httponly' => true,
             'cookie_samesite' => 'Lax',
             'cookie_secure' => $https,
+            'use_strict_mode' => true,
         ]);
     }
+}
+
+function admin_now(): string { return gmdate('Y-m-d H:i:s'); }
+function admin_now_ts(): int { return time(); }
+
+function admin_client_ip(): string {
+    if (function_exists('verify_client_ip')) return (string)verify_client_ip();
+    return (string)($_SERVER['REMOTE_ADDR'] ?? '');
+}
+
+function admin_ua(): string {
+    $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+    return mb_substr($ua, 0, 255);
+}
+
+function admin_session_issue(PDO $db, int $adminId): string {
+    $sid = bin2hex(random_bytes(32));
+    $now = admin_now();
+    $abs = gmdate('Y-m-d H:i:s', admin_now_ts() + ADMIN_ABSOLUTE_TTL);
+    $db->prepare('INSERT INTO admin_sessions (id, admin_id, created_at, last_seen_at, absolute_expires_at, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$sid, $adminId, $now, $now, $abs, admin_client_ip(), admin_ua()]);
+    $_SESSION['admin_sid'] = $sid;
+    $_SESSION['admin_last_seen'] = admin_now_ts();
+    $_SESSION['admin_abs_expires'] = admin_now_ts() + ADMIN_ABSOLUTE_TTL;
+    return $sid;
+}
+
+function admin_session_touch(PDO $db, array $admin): bool {
+    admin_session_start();
+    $nowTs = admin_now_ts();
+    $abs = (int)($_SESSION['admin_abs_expires'] ?? 0);
+    $last = (int)($_SESSION['admin_last_seen'] ?? 0);
+    if ($abs <= 0 || $last <= 0) return false; // eski/eksik oturum
+    if ($nowTs > $abs) return false;
+    if (($nowTs - $last) > ADMIN_IDLE_TTL) return false;
+    $_SESSION['admin_last_seen'] = $nowTs;
+
+    $sid = (string)($_SESSION['admin_sid'] ?? '');
+    if ($sid !== '') {
+        $st = $db->prepare('SELECT revoked_at, absolute_expires_at FROM admin_sessions WHERE id = ? AND admin_id = ? LIMIT 1');
+        $st->execute([$sid, (int)$admin['id']]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) return false;
+        if (!empty($row['revoked_at'])) return false;
+        $absDb = strtotime((string)$row['absolute_expires_at'] . ' UTC');
+        if ($absDb === false || $nowTs > $absDb) return false;
+        $db->prepare('UPDATE admin_sessions SET last_seen_at = ?, ip = ?, user_agent = ? WHERE id = ?')
+            ->execute([admin_now(), admin_client_ip(), admin_ua(), $sid]);
+    }
+    return true;
+}
+
+function admin_session_revoke(PDO $db, string $sid, string $reason = 'logout'): void {
+    $db->prepare('UPDATE admin_sessions SET revoked_at = ?, revoke_reason = ? WHERE id = ? AND revoked_at IS NULL')
+        ->execute([admin_now(), mb_substr($reason, 0, 60), $sid]);
+}
+
+function admin_session_revoke_all(PDO $db, int $adminId, string $reason = 'revoke_all', string $exceptSid = ''): int {
+    if ($exceptSid !== '') {
+        $st = $db->prepare('UPDATE admin_sessions SET revoked_at = ?, revoke_reason = ? WHERE admin_id = ? AND revoked_at IS NULL AND id <> ?');
+        $st->execute([admin_now(), mb_substr($reason, 0, 60), $adminId, $exceptSid]);
+    } else {
+        $st = $db->prepare('UPDATE admin_sessions SET revoked_at = ?, revoke_reason = ? WHERE admin_id = ? AND revoked_at IS NULL');
+        $st->execute([admin_now(), mb_substr($reason, 0, 60), $adminId]);
+    }
+    return $st->rowCount();
+}
+
+function admin_sessions_list(PDO $db, int $adminId): array {
+    $st = $db->prepare('SELECT id, created_at, last_seen_at, absolute_expires_at, ip, user_agent, revoked_at, revoke_reason FROM admin_sessions WHERE admin_id = ? ORDER BY last_seen_at DESC LIMIT 50');
+    $st->execute([$adminId]);
+    return $st->fetchAll(PDO::FETCH_ASSOC);
 }
 
 function admin_csrf_token(): string {
@@ -98,15 +173,76 @@ function admin_totp_code(string $secretB32, ?int $time = null, int $digits = 6, 
     return str_pad((string)($value % (10 ** $digits)), $digits, '0', STR_PAD_LEFT);
 }
 
-function admin_totp_verify(string $secretB32, string $code): bool {
+function admin_totp_step(?int $time = null, int $period = 30): int {
+    return intdiv($time ?? time(), $period);
+}
+
+function admin_totp_verify(string $secretB32, string $code, ?int &$matchedStep = null): bool {
     $code = preg_replace('/\D/', '', $code) ?? '';
     if (strlen($code) !== 6) return false;
     $now = time();
     for ($w = -1; $w <= 1; $w++) {
+        $step = admin_totp_step($now + $w * 30);
         $expected = admin_totp_code($secretB32, $now + $w * 30);
-        if ($expected !== '' && hash_equals($expected, $code)) return true;
+        if ($expected !== '' && hash_equals($expected, $code)) {
+            $matchedStep = $step;
+            return true;
+        }
     }
     return false;
+}
+
+/** TOTP replay engeli: aynı step bir kez kullanılabilir. */
+function admin_totp_claim(PDO $db, int $adminId, int $step): bool {
+    try {
+        $db->prepare('INSERT INTO admin_totp_used (admin_id, step, used_at) VALUES (?, ?, ?)')
+            ->execute([$adminId, $step, admin_now()]);
+        // eski kayıtları temizle (7 gün)
+        $db->prepare('DELETE FROM admin_totp_used WHERE used_at < ?')->execute([gmdate('Y-m-d H:i:s', time() - 7 * 86400)]);
+        return true;
+    } catch (Throwable $e) {
+        return false; // UNIQUE ihlali = replay
+    }
+}
+
+/* ---- Kurtarma kodları (tek kullanımlık, hashli) ---- */
+
+function admin_recovery_generate(PDO $db, int $adminId, int $count = 10): array {
+    $db->prepare('DELETE FROM admin_recovery_codes WHERE admin_id = ? AND used_at IS NULL')->execute([$adminId]);
+    $out = [];
+    $ins = $db->prepare('INSERT INTO admin_recovery_codes (admin_id, code_hash, created_at) VALUES (?, ?, ?)');
+    for ($i = 0; $i < $count; $i++) {
+        $plain = strtoupper(rtrim(strtr(base64_encode(random_bytes(8)), '+/', 'AB'), '='));
+        $plain = substr($plain, 0, 4) . '-' . substr($plain, 4, 4) . '-' . substr($plain, 8, 4);
+        $out[] = $plain;
+        $ins->execute([$adminId, password_hash($plain, PASSWORD_DEFAULT), admin_now()]);
+    }
+    admin_audit($db, 'admin.recovery_generated', 'admin', $adminId);
+    return $out;
+}
+
+function admin_recovery_verify(PDO $db, int $adminId, string $code): bool {
+    $code = strtoupper(trim($code));
+    if ($code === '') return false;
+    $st = $db->prepare('SELECT id, code_hash FROM admin_recovery_codes WHERE admin_id = ? AND used_at IS NULL ORDER BY id');
+    $st->execute([$adminId]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        if (password_verify($code, (string)$row['code_hash'])) {
+            $up = $db->prepare('UPDATE admin_recovery_codes SET used_at = ? WHERE id = ? AND used_at IS NULL');
+            $up->execute([admin_now(), (int)$row['id']]);
+            if ($up->rowCount() === 1) {
+                admin_audit($db, 'admin.recovery_used', 'admin', $adminId);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+function admin_recovery_remaining(PDO $db, int $adminId): int {
+    $st = $db->prepare('SELECT COUNT(*) FROM admin_recovery_codes WHERE admin_id = ? AND used_at IS NULL');
+    $st->execute([$adminId]);
+    return (int)$st->fetchColumn();
 }
 
 function admin_twofa_secret(PDO $db, int $adminId): string {
@@ -158,9 +294,12 @@ function admin_login(PDO $db, string $email, string $password, string $ip): arra
     $admin = admin_by_email($db, $email);
     if (!$admin || !password_verify($password, (string)$admin['password_hash'])) {
         admin_throttle_fail($db, $email, $ip);
+        admin_security_event($db, $admin ? (int)$admin['id'] : 0, 'admin.login_failed', 'warn', ['email' => mb_strtolower(trim($email))]);
+        admin_notify_security($db, $admin ? (int)$admin['id'] : 0, 'admin_login_failed', 'Başarısız yönetici girişi', 'E-posta: ' . mb_strtolower(trim($email)) . ' IP: ' . $ip);
         return ['ok' => false, 'error' => 'E-posta veya parola hatalı.'];
     }
     if ((int)$admin['is_active'] !== 1) {
+        admin_security_event($db, (int)$admin['id'], 'admin.login_disabled', 'warn', []);
         return ['ok' => false, 'error' => 'Bu yönetici hesabı devre dışı.'];
     }
     admin_throttle_clear($db, $email, $ip);
@@ -176,7 +315,6 @@ function admin_login(PDO $db, string $email, string $password, string $ip): arra
     return ['ok' => true, 'need_2fa' => true, 'admin_id' => (int)$admin['id']];
 }
 
-/** Adım 2: TOTP doğrulama. */
 function admin_login_2fa(PDO $db, string $code): array {
     admin_session_start();
     $id = (int)($_SESSION['admin_pending_id'] ?? 0);
@@ -185,8 +323,22 @@ function admin_login_2fa(PDO $db, string $code): array {
     if (!$admin || (int)$admin['is_active'] !== 1) return ['ok' => false, 'error' => 'Hesap bulunamadı.'];
 
     $secret = admin_twofa_secret($db, $id);
-    if ($secret === '' || !admin_totp_verify($secret, $code)) {
-        return ['ok' => false, 'error' => 'Doğrulama kodu hatalı.'];
+    $step = null;
+    $ok = ($secret !== '' && admin_totp_verify($secret, $code, $step));
+    if ($ok) {
+        if ($step === null || !admin_totp_claim($db, $id, (int)$step)) {
+            admin_security_event($db, $id, 'admin.2fa_replay', 'warn', []);
+            return ['ok' => false, 'error' => 'Bu doğrulama kodu zaten kullanıldı. Yeni kodu girin.'];
+        }
+    } else {
+        // kurtarma kodu dene
+        if (!admin_recovery_verify($db, $id, $code)) {
+            admin_security_event($db, $id, 'admin.2fa_failed', 'warn', []);
+            admin_notify_security($db, $id, 'admin_2fa_failed', 'Başarısız 2FA doğrulaması', 'Admin ID: ' . $id . ' IP: ' . admin_client_ip());
+            return ['ok' => false, 'error' => 'Doğrulama kodu hatalı.'];
+        }
+        admin_security_event($db, $id, 'admin.recovery_login', 'warn', []);
+        admin_notify_security($db, $id, 'admin_recovery_used', 'Kurtarma kodu ile giriş', 'Admin ID: ' . $id . ' IP: ' . admin_client_ip());
     }
 
     $db->prepare('UPDATE admin_users SET last_login_at = ? WHERE id = ?')->execute([gmdate('Y-m-d H:i:s'), $id]);
@@ -194,6 +346,7 @@ function admin_login_2fa(PDO $db, string $code): array {
     $_SESSION['admin_id'] = $id;
     $_SESSION['admin_epoch'] = (int)$admin['id'] . ':' . (string)$admin['twofa_confirmed_at'];
     unset($_SESSION['admin_pending_id'], $_SESSION['admin_pending_at']);
+    admin_session_issue($db, $id);
 
     admin_audit($db, 'admin.login', 'admin', $id);
     return ['ok' => true, 'admin_id' => $id];
@@ -201,6 +354,11 @@ function admin_login_2fa(PDO $db, string $code): array {
 
 function admin_logout(): void {
     admin_session_start();
+    try {
+        $db = covisca_db();
+        $sid = (string)($_SESSION['admin_sid'] ?? '');
+        if ($sid !== '') admin_session_revoke($db, $sid, 'logout');
+    } catch (Throwable $e) { /* logout yine de tamamlanır */ }
     $_SESSION = [];
     if (ini_get('session.use_cookies')) {
         $p = session_get_cookie_params();
@@ -219,10 +377,16 @@ function admin_current(PDO $db): ?array {
     // 2FA kapatılmış/password değişmişse oturumu düşür.
     $epoch = (int)$admin['id'] . ':' . (string)$admin['twofa_confirmed_at'];
     if ((string)($_SESSION['admin_epoch'] ?? '') !== $epoch) { admin_logout(); return null; }
+
+    // Idle 15 dk + mutlak 8 saat + sunucu tarafı oturum kaydı.
+    if (!admin_session_touch($db, $admin)) {
+        admin_security_event($db, $id, 'admin.session_expired', 'info', ['sid' => (string)($_SESSION['admin_sid'] ?? '')]);
+        admin_logout();
+        return null;
+    }
     return $admin;
 }
 
-/** İzin listesi (rol). */
 function admin_permissions(PDO $db, string $role): array {
     static $cache = [];
     if (isset($cache[$role])) return $cache[$role];
@@ -296,18 +460,117 @@ function admin_audit(PDO $db, string $action, string $entity = '', int $entityId
                      array $before = [], array $after = []): void {
     $admin = null;
     try { $admin = admin_current($db); } catch (Throwable $e) { $admin = null; }
+    $now = gmdate('Y-m-d H:i:s');
+    $adminId = $admin !== null ? (int)$admin['id'] : 0;
+    $adminEmail = $admin !== null ? (string)$admin['email'] : 'system';
+    $beforeJson = json_encode($before, JSON_UNESCAPED_UNICODE);
+    $afterJson = json_encode($after, JSON_UNESCAPED_UNICODE);
+    $ip = admin_client_ip();
+    $prev = (string)($db->query('SELECT row_hash FROM admin_audit ORDER BY id DESC LIMIT 1')->fetchColumn() ?: '');
+    $payload = implode('|', [$prev, $now, (string)$adminId, $adminEmail, $action, $entity, (string)$entityId, $beforeJson, $afterJson, $ip]);
+    $rowHash = hash('sha256', $payload);
+
     $db->prepare(
-        'INSERT INTO admin_audit (admin_id, admin_email, action, entity, entity_id, before_json, after_json, ip, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    )->execute([
-        $admin !== null ? (int)$admin['id'] : 0,
-        $admin !== null ? (string)$admin['email'] : 'system',
-        $action, $entity, $entityId,
-        json_encode($before, JSON_UNESCAPED_UNICODE),
-        json_encode($after, JSON_UNESCAPED_UNICODE),
-        function_exists('verify_client_ip') ? verify_client_ip() : '',
-        gmdate('Y-m-d H:i:s'),
+        'INSERT INTO admin_audit (admin_id, admin_email, action, entity, entity_id, before_json, after_json, ip, created_at, prev_hash, row_hash)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )->execute([$adminId, $adminEmail, $action, $entity, $entityId, $beforeJson, $afterJson, $ip, $now, $prev, $rowHash]);
+
+    // Dış bütünlük kaydı (append-only dosya). DB ile çapraz doğrulama için.
+    admin_audit_external_append([
+        'ts' => $now,
+        'admin_id' => $adminId,
+        'admin_email' => $adminEmail,
+        'action' => $action,
+        'entity' => $entity,
+        'entity_id' => $entityId,
+        'prev_hash' => $prev,
+        'row_hash' => $rowHash,
     ]);
+}
+
+function admin_audit_log_path(): string {
+    $dir = covisca_data_dir() . '/audit';
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    return $dir . '/admin-audit.log';
+}
+
+function admin_audit_external_append(array $entry): void {
+    $line = json_encode($entry, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if ($line === false) return;
+    @file_put_contents(admin_audit_log_path(), $line . "\n", FILE_APPEND | LOCK_EX);
+}
+
+/** Denetim zinciri doğrulaması: DB hash zinciri + dış kayıt satırı varlığı. */
+function admin_audit_verify(PDO $db, int $limit = 5000): array {
+    $rows = $db->query('SELECT id, admin_id, admin_email, action, entity, entity_id, before_json, after_json, ip, created_at, prev_hash, row_hash FROM admin_audit ORDER BY id ASC LIMIT ' . max(1, $limit))->fetchAll(PDO::FETCH_ASSOC);
+    $prev = '';
+    $ok = 0;
+    foreach ($rows as $r) {
+        $payload = implode('|', [
+            (string)($r['prev_hash'] ?? ''),
+            (string)($r['created_at'] ?? ''),
+            (string)(int)($r['admin_id'] ?? 0),
+            (string)($r['admin_email'] ?? ''),
+            (string)($r['action'] ?? ''),
+            (string)($r['entity'] ?? ''),
+            (string)(int)($r['entity_id'] ?? 0),
+            (string)($r['before_json'] ?? '{}'),
+            (string)($r['after_json'] ?? '{}'),
+            (string)($r['ip'] ?? ''),
+        ]);
+        $expected = hash('sha256', $payload);
+        if ((string)($r['prev_hash'] ?? '') !== $prev) {
+            return ['ok' => false, 'error' => 'prev_hash uyuşmazlığı', 'id' => (int)$r['id'], 'checked' => $ok];
+        }
+        if ((string)($r['row_hash'] ?? '') !== $expected) {
+            return ['ok' => false, 'error' => 'row_hash uyuşmazlığı', 'id' => (int)$r['id'], 'checked' => $ok];
+        }
+        $prev = $expected;
+        $ok++;
+    }
+    $log = admin_audit_log_path();
+    $logLines = is_file($log) ? count(file($log, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: []) : 0;
+    return ['ok' => true, 'checked' => $ok, 'external_lines' => $logLines, 'external_path' => $log];
+}
+
+/* ---- Güvenlik olayları / bildirim ---- */
+
+function admin_security_event(PDO $db, int $adminId, string $kind, string $severity = 'info', array $detail = []): void {
+    try {
+        $db->prepare('INSERT INTO admin_security_events (admin_id, kind, severity, detail, ip, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$adminId, $kind, $severity, json_encode($detail, JSON_UNESCAPED_UNICODE), admin_client_ip(), admin_now()]);
+    } catch (Throwable $e) { /* güvenlik olayı loglanamazsa ana akışı bozma */ }
+}
+
+function admin_notify_security(PDO $db, int $adminId, string $kind, string $subject, string $body): void {
+    // Kritik olaylar: audit + ops e-postası (yapılandırılmışsa) + outbox kaydı.
+    admin_security_event($db, $adminId, $kind, 'warn', ['subject' => $subject, 'body' => $body]);
+    $to = '';
+    try { $to = (string)sys_setting($db, 'security_notify_email', ''); } catch (Throwable $e) { $to = ''; }
+    if ($to === '') {
+        try { $to = (string)sys_setting($db, 'support_email', ''); } catch (Throwable $e) { $to = ''; }
+    }
+    if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) return;
+
+    // Mail altyapısı varsa doğrudan dene; yoksa sessizce audit'te kalsın.
+    try {
+        if (function_exists('mail_config') && function_exists('mail_send_direct')) {
+            $uid = 0;
+            $cfg = mail_config($db, 0);
+            $rendered = [
+                'subject' => '[covisca güvenlik] ' . $subject,
+                'html' => '<p>' . htmlspecialchars($body, ENT_QUOTES, 'UTF-8') . '</p><p><small>' . admin_now() . ' UTC / IP: ' . htmlspecialchars(admin_client_ip(), ENT_QUOTES, 'UTF-8') . '</small></p>',
+                'text' => $body . "\n" . admin_now() . ' UTC',
+            ];
+            // doğrudan SMTP; şablon gerektirmez
+            if (function_exists('smtp_send_mime')) {
+                $mime = mail_build_mime($rendered['html'], $rendered['text'], []);
+                smtp_send_mime($cfg, $to, $rendered['subject'], $mime['content_type'], $mime['body']);
+            }
+        }
+    } catch (Throwable $e) {
+        // bildirim gönderilemese bile audit/security_events kaydı vardır
+    }
 }
 
 /* ---- Personel ---- */

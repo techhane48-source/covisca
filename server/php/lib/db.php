@@ -1084,6 +1084,58 @@ function covisca_migrate(PDO $db): void {
     )");
     $db->exec('CREATE INDEX IF NOT EXISTS idx_admin_audit_time ON admin_audit(created_at)');
 
+    // Aşama 1 sertleştirme: admin oturumları, kurtarma kodları, TOTP replay engeli, denetim bütünlüğü.
+    $db->exec("CREATE TABLE IF NOT EXISTS admin_sessions (
+        id TEXT PRIMARY KEY,
+        admin_id INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        absolute_expires_at TEXT NOT NULL,
+        ip TEXT NOT NULL DEFAULT '',
+        user_agent TEXT NOT NULL DEFAULT '',
+        revoked_at TEXT,
+        revoke_reason TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY (admin_id) REFERENCES admin_users(id) ON DELETE CASCADE
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_admin_sessions_admin ON admin_sessions(admin_id, revoked_at)');
+    $db->exec("CREATE TABLE IF NOT EXISTS admin_recovery_codes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        admin_id INTEGER NOT NULL,
+        code_hash TEXT NOT NULL,
+        used_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        FOREIGN KEY (admin_id) REFERENCES admin_users(id) ON DELETE CASCADE
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_admin_recovery_admin ON admin_recovery_codes(admin_id, used_at)');
+    $db->exec("CREATE TABLE IF NOT EXISTS admin_totp_used (
+        admin_id INTEGER NOT NULL,
+        step INTEGER NOT NULL,
+        used_at TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (admin_id, step),
+        FOREIGN KEY (admin_id) REFERENCES admin_users(id) ON DELETE CASCADE
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS admin_security_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        admin_id INTEGER NOT NULL DEFAULT 0,
+        kind TEXT NOT NULL,
+        severity TEXT NOT NULL DEFAULT 'info',
+        detail TEXT NOT NULL DEFAULT '{}',
+        ip TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_admin_sec_events ON admin_security_events(created_at)');
+    // admin_audit bütünlük zinciri (mevcut tabloya ek kolonlar).
+    $auditCols = array_column($db->query('PRAGMA table_info(admin_audit)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    if (!in_array('prev_hash', $auditCols, true)) {
+        $db->exec("ALTER TABLE admin_audit ADD COLUMN prev_hash TEXT NOT NULL DEFAULT ''");
+    }
+    if (!in_array('row_hash', $auditCols, true)) {
+        $db->exec("ALTER TABLE admin_audit ADD COLUMN row_hash TEXT NOT NULL DEFAULT ''");
+    }
+    // Append-only koruma: denetim kaydı güncellenemez/silinemez.
+    $db->exec("CREATE TRIGGER IF NOT EXISTS trg_admin_audit_no_update BEFORE UPDATE ON admin_audit BEGIN SELECT RAISE(ABORT, 'admin_audit append-only'); END");
+    $db->exec("CREATE TRIGGER IF NOT EXISTS trg_admin_audit_no_delete BEFORE DELETE ON admin_audit BEGIN SELECT RAISE(ABORT, 'admin_audit append-only'); END");
+
     $db->exec("CREATE TABLE IF NOT EXISTS support_tickets (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER NOT NULL,
