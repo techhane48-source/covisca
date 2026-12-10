@@ -30,5 +30,5 @@ $creds = [
 ];
 
 $t0 = microtime(true);
-$r = sync_trendyol($db, $uid, $creds, (int)$it['id'], null, ['products' => false, 'windows' => $windows, 'invoices' => true]);
+$r = sync_trendyol_locked($db, $uid, $creds, (int)$it['id'], null, ['products' => false, 'windows' => $windows, 'invoices' => true]);
 echo "user=$uid sonuc=" . json_encode($r, JSON_UNESCAPED_UNICODE) . " sure=" . round(microtime(true) - $t0, 1) . "s\n";

@@ -16,6 +16,7 @@ require_once __DIR__ . '/settlements.php';
 require_once __DIR__ . '/products.php';
 require_once __DIR__ . '/settings.php';
 require_once __DIR__ . '/tariff.php';
+require_once __DIR__ . '/resilience.php';
 
 /*
  * Sipariş çekme pencereleri. Trendyol getShipmentPackages:
@@ -30,7 +31,31 @@ const COVISCA_ORDER_WINDOWS = 14;      // 14 × 7 = 98 gün geriye gider
 
 /**
  * @param array{seller_id:string, api_key:string, api_secret:string} $creds
- * @param callable|null $get  (base, sellerId, apiKey, apiSecret, path, query) => array{ok,http,body,error}
+/**
+ * Kilitli senkron: aynı mağazanın eşzamanlı senkronizasyonunu engeller (DB kilidi).
+ * Cron ve manuel çağrılar BUNU kullanmalı; testlerde enjekte edilmiş $get ile doğrudan
+ * sync_trendyol çağrılabilir (kilit yok).
+ */
+function sync_trendyol_locked(PDO $db, int $userId, array $creds, int $integrationId, ?callable $get = null, array $opts = []): array {
+    resilience_migrate($db);
+    $lock = sync_lock_acquire($db, $integrationId, 'sync');
+    if (!$lock['ok']) {
+        return ['ok' => false, 'products' => 0, 'orders' => 0, 'mode' => 'locked',
+                'busy' => true, 'error' => (string)$lock['error']];
+    }
+    try {
+        $r = sync_trendyol($db, $userId, $creds, $integrationId, $get, $opts);
+        if (empty($r['ok'])) {
+            // Başarısız iş dead-letter kuyruğuna girer (exponential backoff ile yeniden deneme).
+            job_enqueue($db, 'sync', ['integration_id' => $integrationId], 'integration:' . $integrationId);
+        }
+        return $r;
+    } finally {
+        sync_lock_release($db, $integrationId, (string)$lock['token']);
+    }
+}
+
+/** @param callable|null $get  (base, sellerId, apiKey, apiSecret, path, query) => array{ok,http,body,error}
  *        enjekte edilirse canlı API olmadan sahte yanıtla uçtan uca test edilir.
  * @param array{products?:bool, windows?:int, invoices?:bool} $opts
  *        products=false → ürün kataloğunu atla (artımlı/saatlik mod).
@@ -48,8 +73,9 @@ function sync_trendyol(PDO $db, int $userId, array $creds, int $integrationId, ?
     $windows = isset($opts['windows']) ? max(1, (int)$opts['windows']) : COVISCA_ORDER_WINDOWS;
     $doInvoices = array_key_exists('invoices', $opts) ? (bool)$opts['invoices'] : true;
 
-    $getFn = $get ?? function (string $base, string $sellerId, string $apiKey, string $apiSecret, string $path, array $query): array {
-        return trendyol_get($base, $sellerId, $apiKey, $apiSecret, $path, $query);
+    $getFn = $get ?? function (string $base, string $sellerId, string $apiKey, string $apiSecret, string $path, array $query) use ($db, $integrationId): array {
+        // Canlı akış: hız kapısı + metrik + Retry-After'a saygılı backoff.
+        return trendyol_get_throttled($db, $integrationId, $base, $sellerId, $apiKey, $apiSecret, $path, $query);
     };
 
     /* --- Ürünler (onaylı, sayfalı) — yalnız tam senkronda --- */

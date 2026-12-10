@@ -41,26 +41,38 @@ function trendyol_get(string $base, string $sellerId, string $apiKey, string $ap
         $headers[] = "$k: $v";
     }
 
-    // 100+ mağaza hedefi: geçici hatalarda (429 / 5xx / ağ) kısa backoff'la 3 kez dene.
     $maxAttempts = 3;
+    $retryAfterSeen = 0;
     for ($attempt = 1; ; $attempt++) {
         $ch = curl_init($url);
+        $respHeaders = '';
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_TIMEOUT => 30,
             CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use (&$respHeaders): int {
+                $respHeaders .= $line;
+                return strlen($line);
+            },
         ]);
         $body = curl_exec($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $err = curl_error($ch);
         curl_close($ch);
 
+        // Retry-After'a saygı (saniye; HTTP-date biçimi yok sayılır).
+        if ($code === 429 && preg_match('/^retry-after:\s*(\d+)\s*$/im', $respHeaders, $m)) {
+            $retryAfterSeen = (int)$m[1];
+        }
+
         $networkFail = ($body === false);
         $retryable = $networkFail || in_array($code, [429, 500, 502, 503, 504], true);
         if ($retryable && $attempt < $maxAttempts) {
-            usleep(400000 * $attempt); // 0.4 sn, sonra 0.8 sn
+            // Exponential backoff + jitter; sunucu Retry-After verdiyse ona saygı.
+            usleep(min(500 * (2 ** ($attempt - 1)), 8000) * 1000 + random_int(0, 250) * 1000);
+            if ($retryAfterSeen > 0) usleep($retryAfterSeen * 1000000);
             continue;
         }
 
@@ -68,7 +80,9 @@ function trendyol_get(string $base, string $sellerId, string $apiKey, string $ap
             return ['ok' => false, 'http' => 0, 'body' => null, 'error' => 'Bağlantı hatası: ' . $err];
         }
         $decoded = json_decode($body, true);
-        return ['ok' => ($code >= 200 && $code < 300), 'http' => $code, 'body' => $decoded ?? $body, 'error' => ''];
+        $out = ['ok' => ($code >= 200 && $code < 300), 'http' => $code, 'body' => $decoded ?? $body, 'error' => ''];
+        if ($retryAfterSeen > 0) $out['meta'] = ['retry_after' => $retryAfterSeen];
+        return $out;
     }
 }
 

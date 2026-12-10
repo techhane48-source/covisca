@@ -234,7 +234,7 @@ Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 
 - `admin.test.php`: 166 kontrol ✅
 - `admin_security.test.php`: 79 kontrol ✅
-- Tam suite: 33 dosya / 1.498 kontrol / 0 hata ✅
+- Tam suite: 34 dosya / 1.547 kontrol / 0 hata ✅
 - `PHASE 1` için canlı veri/ödeme değiştirilmedi.
 
 ### Aşama 1 kalan / harici bağımlılıklar
@@ -263,7 +263,7 @@ Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 
 ### Kanıt
 - `payment.test.php`: **141 kontrol** ✅ (mock motor, izole DB; gerçek sağlayıcı testi değildir)
-- Tam suite: **33 dosya / 1.498 kontrol / 0 hata** ✅
+- Tam suite: **34 dosya / 1.547 kontrol / 0 hata** ✅
 - `payment_sandbox.php check` (izole geçici veri dizini): `ready_for_real_sandbox=false` —
   IYZICO anahtarları ve plan `provider_plan_ref` değerleri eksik; `PAYMENT_PROVIDER=mock`.
 
@@ -295,10 +295,35 @@ sağlanana kadar **harici bağımlılık bekliyor**. Lansman onayı hâlâ veril
 
 ### Kanıt
 - `experience.test.php`: **71 kontrol** ✅
-- Tam suite: **33 dosya / 1.498 kontrol / 0 hata** ✅
+- Tam suite: **34 dosya / 1.547 kontrol / 0 hata** ✅
 - HTTP smoke: public sayfalar 200, bilinmeyen hukuki tür 404, panel 302.
 
 ### Lansman engelleri (değişmedi)
 - Hukuki metinlerin **uzman (avukat) onayı** — ⏳ harici bağımlılık.
 - Gerçek SMTP teslimi — ⏳ harici bağımlılık.
 - Oturumlu panel E2E ve gerçek cihaz testi — Aşama 6.
+
+---
+
+## 12. Aşama 4 güncellemesi (10 Aralık 2026)
+
+### Tamamlananlar (başarılı)
+- Trendyol hız sınırı: global + mağaza bazlı pencere sayaçları; Retry-After'a saygı; exponential backoff + jitter.
+- Mağaza senkron kilidi (DB, cron+web ortak); başarısız senkron → dead-letter kuyruğu (backoff'lu yeniden deneme).
+- API metrikleri + admin panel "API / Senkron sağlığı" kartı; `/healthz` (hassas bilgi yok).
+- Sistem sorununda kurucu bildirimi (`ops.health`, dedupe'li).
+- Yedekleme: şifreli kopya (AES-256-GCM), restore/rollback tatbikatı, RPO/RTO ölçümü, `ops.php` CLI.
+- `INFRASTRUCTURE_AUDIT.md` + `DISASTER_RECOVERY.md`.
+
+### Kanıt
+- `resilience.test.php`: **49 kontrol** ✅ (gerçek Trendyol API'sine istek ATILMADI)
+- Tam suite: **34 dosya / 1.547 kontrol / 0 hata** ✅
+- CLI tatbikatları izole temp dizinde doğrulandı; canlı DB değiştirilmedi.
+
+### Harici bağımlılıklar (başarılı sayılmadı)
+| Madde | Durum |
+|---|---|
+| Gerçek Trendyol 429/limit ölçümü | ⏳ canlı API |
+| Uzak yedek hedefi kurulumu + ilk itiş | ⏳ üretim |
+| Hostinger cron/paket limitleri | ⏳ üretim — kapasite garantisi verilmez |
+| RPO/RTO üretim ölçümü | ⏳ üretim boyutuyla tatbikat |

@@ -11,7 +11,7 @@ kontroller **salt okuma**dır. Gerçek ödeme alınmadı, canlı mağazada yazma
 
 | Tür | Dosya / araç | Kapsam |
 |---|---|---|
-| Birim | 33 `*.test.php` (1.498 kontrol) | motor, kargo, iade, rapor, e-posta, güvenlik, **abonelik**, **ödeme**, **admin**, kampanya, tarife |
+| Birim | 34 `*.test.php` (1.547 kontrol) | motor, kargo, iade, rapor, e-posta, güvenlik, **abonelik**, **ödeme**, **admin**, kampanya, tarife |
 | Entegrasyon | `order.test.php`, `sync.test.php`, `mail.test.php`, `auth_email.test.php`, `subscription.test.php`, `payment.test.php`, `admin.test.php` | uçtan uca sipariş/senkron/mail/hesap/abonelik/ödeme/admin |
 | Bağımsız finans | `audit-financial.php` (geçici) | 3.027 kontrol, motor fonksiyonlarını kullanmaz |
 | Tenant izolasyonu | `audit-tenant.php` (geçici) | 19 kontrol |
@@ -321,7 +321,7 @@ Etkilenen akışlar ayrıca HTTP ile doğrulandı (tarife sayfası seçim/dışa
 
 ## 6. Sonuç
 
-- Kod tabanının mevcut işlevleri **regresyonsuz**: 1.498 kontrol, 0 hata.
+- Kod tabanının mevcut işlevleri **regresyonsuz**: 1.547 kontrol, 0 hata.
 - Finansal motor bağımsız hesaplayıcıyla doğrulandı; abonelik/ödeme/admin kapıları hesaplamayı değiştirmiyor.
 - Abonelik, ödeme (mock) ve Super Admin paneli uçtan uca test edildi.
 - Ticari lansman için **iyzico sandbox doğrulaması**, KVKK public metinleri ve admin impersonation eksik;
@@ -336,13 +336,14 @@ Etkilenen akışlar ayrıca HTTP ile doğrulandı (tarife sayfası seçim/dışa
 Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php $_.FullName }
 ```
 
-**Sonuç:** **33 dosya / 1.498 kontrol / 0 hata**
+**Sonuç:** **34 dosya / 1.547 kontrol / 0 hata**
 
 | Test dosyası | Kontrol | Sonuç |
 |---|---:|---|
 | `admin.test.php` | 166 | ✅ |
 | `admin_security.test.php` | 79 | ✅ |
 | `experience.test.php` | 71 | ✅ |
+| `resilience.test.php` | 49 | ✅ |
 | `api.test.php` | 10 | ✅ |
 | `auth_email.test.php` | 56 | ✅ |
 | `campaign_builder.test.php` | 28 | ✅ |
@@ -435,7 +436,7 @@ Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php
 
 
 **Komut + sonuç:** `php server/php/tests/payment.test.php` → ✔ 141 kontrol.
-**Tam suite:** 33 dosya / 1.498 kontrol / 0 hata.
+**Tam suite:** 34 dosya / 1.547 kontrol / 0 hata.
 
 **Sandbox hazırlık durumu** (`php payment_sandbox.php check`, izole geçici veri dizini, canlı DB'ye dokunmaz):
 
@@ -485,4 +486,25 @@ plans_missing_provider_ref: starter, pro
 
 **HTTP smoke (yerel `php -S`, salt okuma):** `/fiyat`, `/yardim`, `/yardim/{slug}`, `/hukuki/{kind}` → 200;
 `/hukuki/bilinmeyen` → 404; `/panel/hesabim` → 302 (giriş yönlendirmesi); `/hukuki/privacy` → TASLAK banner.
-Tam suite: **33 dosya / 1.498 kontrol / 0 hata.** Ayrıntı: `CUSTOMER_EXPERIENCE_AUDIT.md`.
+Tam suite: **34 dosya / 1.547 kontrol / 0 hata.** Ayrıntı: `CUSTOMER_EXPERIENCE_AUDIT.md`.
+
+---
+
+## 10. Aşama 4 — Dayanıklılık testi (10 Aralık 2026)
+
+**Yeni dosya:** `resilience.test.php` → **49 kontrol** ✅ (izole DB + geçici dizin; gerçek Trendyol API'sine istek atılmaz)
+
+| Blok | Kapsam |
+|---|---|
+| Hız sınırı | global/mağaza pencere dolması, retry_after, kapsam bağımsızlığı |
+| Backoff | exponential + jitter eşlemeleri, 8 sn tavan, Retry-After 12 sn saygısı |
+| Hız kapılı fetch | enjekte edilmiş $get ile 5xx 4 deneme + metrik kayıtları (ağ yok) |
+| Senkron kilidi | al/reddet/bırak/devral, mağaza izolasyonu |
+| Kuyruk | dedupe, failed→retry→done, maks deneme → dead-letter |
+| Metrikler | özet (toplam/429/5xx/gecikme) |
+| Healthz | sağlıklı → ok=true; dead job + stale lock → ok=false + ops.health bildirimi |
+| Yedek/tatbikat | VACUUM INTO, GERÇEK rollback (dosya değişimi), integrity_check, RPO/RTO |
+| Şifreleme | AES-256-GCM şifre-çöz döngüsü, düz metin sızıntısı yok |
+
+**HTTP smoke:** `/healthz` → 200 + JSON (hassas bilgi yok). **CLI doğrulama (izole temp):** `ops.php health/queue/metrics`, `backup.php` (yedek + restore-drill + encrypt/decrypt/verify) — tamamı çalıştı.
+**Tam suite:** 34 dosya / 1.547 kontrol / 0 hata. Ayrıntı: `INFRASTRUCTURE_AUDIT.md` + `DISASTER_RECOVERY.md`.

@@ -88,7 +88,7 @@ foreach ($integrations as $it) {
         ? ['products' => true, 'windows' => COVISCA_ORDER_WINDOWS, 'invoices' => true]
         : ['products' => false, 'windows' => 1, 'invoices' => false];
 
-    $r = sync_trendyol($db, $userId, $creds, (int)$it['id'], null, $opts);
+    $r = sync_trendyol_locked($db, $userId, $creds, (int)$it['id'], null, $opts);
     $summary[$r['ok'] ? 'ok' : 'error']++;
     if (empty($r['ok'])) {
         // 11 — Trendyol bağlantı uyarısı (24 saatte en fazla 1, kuyruğa girer).

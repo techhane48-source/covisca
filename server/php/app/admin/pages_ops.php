@@ -504,6 +504,36 @@ function admin_system_page(PDO $db): void {
       </tbody></table>
     </div>
     <?php
+    /* ---- Aşama 4: API/senkron sağlığı ---- */
+    try {
+        require_once __DIR__ . '/../../lib/resilience.php';
+        resilience_migrate($db);
+        $api = api_metrics_summary($db, 60);
+        $jobs = job_queue_counts($db);
+        $locks = $db->query('SELECT integration_id, owner, expires_at FROM sync_locks ORDER BY integration_id LIMIT 20')->fetchAll(PDO::FETCH_ASSOC);
+        $hearts = $db->query('SELECT name, last_status, last_run_at FROM cron_heartbeats ORDER BY name LIMIT 10')->fetchAll(PDO::FETCH_ASSOC);
+        $h429 = (int)$db->query('SELECT COUNT(*) FROM api_metrics WHERE http_code = 429')->fetchColumn();
+    ?>
+    <div class="card">
+      <h2>API / Senkron sağlığı (son 60 dk)</h2>
+      <div class="grid g4">
+        <div class="kpi"><div class="l">API çağrısı</div><div class="v"><?= (int)$api['total'] ?></div><div class="f">429: <?= (int)$api['http_429'] ?> · 5xx: <?= (int)$api['http_5xx'] ?></div></div>
+        <div class="kpi"><div class="l">Ort. gecikme</div><div class="v"><?= (float)$api['avg_latency_ms'] ?> ms</div><div class="f">tüm 429 geçmişi: <?= $h429 ?></div></div>
+        <div class="kpi"><div class="l">Kuyruk</div><div class="v"><?= (int)$jobs['pending'] + (int)$jobs['running'] ?></div><div class="f">dead: <?= (int)$jobs['dead'] ?> · done: <?= (int)$jobs['done'] ?></div></div>
+        <div class="kpi"><div class="l">Kilitler</div><div class="v"><?= count($locks) ?></div><div class="f">aktif mağaza senkron kilidi</div></div>
+      </div>
+      <h3 style="margin-top:12px">Cron nabızları</h3>
+      <table><thead><tr><th>İsim</th><th>Durum</th><th>Son nabız (UTC)</th></tr></thead><tbody>
+      <?php foreach ($hearts as $hr): ?>
+        <tr><td class="small"><?= admin_e((string)$hr['name']) ?></td>
+            <td><?= admin_badge((string)$hr['last_status']) ?></td>
+            <td class="small muted"><?= admin_e((string)$hr['last_run_at']) ?></td></tr>
+      <?php endforeach; ?>
+      </tbody></table>
+      <p class="hint" style="margin-top:8px">Sorun durumunda kurucuya ops.health bildirimi gönderilir: <code>php ops.php notify</code>. Kuyruk işleme: <code>php ops.php queue 5</code>.</p>
+    </div>
+    <?php } catch (Throwable $e) { /* resilience tabloları yoksa panel bozulmasın */ } ?>
+
     admin_layout_end();
 }
 

@@ -202,6 +202,18 @@ if ($route === '/sifre-sifirla') {
     exit;
 }
 
+/* ---- Sağlık uç noktası (hassas bilgi yok: yalnız durum ve sayaçlar) ---- */
+if ($route === '/healthz') {
+    require_once __DIR__ . '/../lib/resilience.php';
+    require_once __DIR__ . '/../lib/payment.php';
+    require_once __DIR__ . '/../lib/mail.php';
+    $health = ops_health($db);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode($health, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 /* ---- Ödeme webhook (imzalı, oturumsuz) ---- */
 if ($route === '/webhook/odeme') {
     if ($method !== 'POST') {
