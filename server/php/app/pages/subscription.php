@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/subscription.php';
+require_once __DIR__ . '/../../lib/billing.php';
 
 /** Durum → [etiket, ton]. */
 function sub_status_label(string $status): array {
@@ -56,6 +57,15 @@ function app_subscription_page(PDO $db): void {
             flash_set(!empty($r['ok']) ? 'ok' : 'bad', !empty($r['ok'])
                 ? 'Aboneliğiniz dönem sonunda kapanacak. Verileriniz korunur.'
                 : (string)($r['error'] ?? 'İptal edilemedi.'));
+        } elseif ($action === 'change_plan') {
+            $r = billing_change_plan($db, $uid, $integrationId, (string)($_POST['plan_code'] ?? ''), (string)($_POST['billing_period'] ?? 'monthly'), 'user');
+            if (empty($r['ok'])) {
+                flash_set('bad', (string)($r['error'] ?? 'Paket değiştirilemedi.'));
+            } elseif (($r['mode'] ?? '') === 'immediate') {
+                flash_set('ok', 'Paketiniz yükseltildi. Yeni dönem başladı.');
+            } else {
+                flash_set('ok', 'Paket düşürme dönem sonunda uygulanacak.');
+            }
         } else {
             flash_set('warn', 'Ödeme entegrasyonu ikinci aşamada açılacak.');
         }
@@ -146,13 +156,32 @@ function app_subscription_page(PDO $db): void {
                 <?php else: ?>
                   <span class="small muted">Deneme kullanıldı</span>
                 <?php endif; ?>
-              <?php elseif ($ss === 'active' && $s !== null && (int)$s['cancel_at_period_end'] === 0): ?>
-                <form method="post" action="/panel/abonelik" class="inline">
+              <?php elseif ($ss === 'active' && $s !== null): ?>
+                <form method="post" action="/panel/abonelik" class="inline" style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">
                   <?= csrf_field() ?>
-                  <input type="hidden" name="action" value="cancel">
-                  <input type="hidden" name="subscription_id" value="<?= (int)$s['id'] ?>">
-                  <button class="btn btn-ghost btn-sm" type="submit">Dönem sonunda iptal</button>
+                  <input type="hidden" name="action" value="change_plan">
+                  <input type="hidden" name="integration_id" value="<?= (int)$st['id'] ?>">
+                  <select class="input" name="plan_code" style="width:auto;padding:4px 8px">
+                    <?php foreach ($plans as $p2): if ((int)$p2['id'] === (int)$s['plan_id']) continue; ?>
+                      <option value="<?= view_e((string)$p2['code']) ?>"><?= view_e((string)$p2['name']) ?></option>
+                    <?php endforeach; ?>
+                  </select>
+                  <select class="input" name="billing_period" style="width:auto;padding:4px 8px">
+                    <option value="monthly">Aylık</option>
+                    <option value="yearly">Yıllık</option>
+                  </select>
+                  <button class="btn btn-ghost btn-sm" type="submit">Paket değiştir</button>
                 </form>
+                <?php if ((int)$s['cancel_at_period_end'] === 0): ?>
+                  <form method="post" action="/panel/abonelik" class="inline" style="margin-top:6px">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="cancel">
+                    <input type="hidden" name="subscription_id" value="<?= (int)$s['id'] ?>">
+                    <button class="btn btn-ghost btn-sm" type="submit">Dönem sonunda iptal</button>
+                  </form>
+                <?php else: ?>
+                  <div class="small muted" style="margin-top:6px">Dönem sonunda kapanacak</div>
+                <?php endif; ?>
               <?php endif; ?>
             </td>
           </tr>
