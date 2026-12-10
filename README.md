@@ -83,6 +83,7 @@ Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php
    ```
    0 * * * *  php /home/KULLANICI/domains/ALANADI/server/php/sync.php auto
    */5 * * * * php /home/KULLANICI/domains/ALANADI/server/php/mail_queue.php
+   0 8 * * *  php /home/KULLANICI/domains/ALANADI/server/php/billing.php cron
    30 3 * * * php /home/KULLANICI/domains/ALANADI/server/php/backup.php 14
    0 9 * * *  php /home/KULLANICI/domains/ALANADI/server/php/notify.php
    0 6 * * *  php /home/KULLANICI/domains/ALANADI/server/php/feed.php
@@ -158,6 +159,44 @@ aktivasyon `sub_activate()` üzerinden sağlayıcı webhook'una hazırdır.
 yazar; erişim kesilmez. Yeni mağazalar deneme/ödeme akışına girer.
 
 `/panel/abonelik`: durum, mağaza listesi, deneme başlatma, paketler ve abonelik geçmişi.
+
+## Ödeme
+
+Sağlayıcıdan bağımsız ödeme çekirdeği (`lib/payment.php`, `lib/billing.php`). Kart bilgisi
+Covisca'ya **girmez**; sağlayıcının barındırılan formu kullanılır.
+
+| Uç / dosya | Görev |
+|---|---|
+| `/panel/abonelik/satin-al` | Plan + dönem + fatura bilgisi + kupon → checkout |
+| `/odeme/sonuc` | Dönüş sayfası (yalnız sunucu doğrulaması; süreyi uzatmaz) |
+| `/odeme/mock` | Yalnız mock sağlayıcı test formu |
+| `/webhook/odeme` | İmzalı sağlayıcı webhook'u (idempotent) |
+| `php billing.php cron` | Deneme/yenileme/bitiş e-postaları + süre tazeleme |
+| `php billing.php reconcile` | Yerel mutabakat (ödeme ↔ fatura ↔ iade) |
+| `php billing.php retry` | Eşleşmemiş webhook olaylarını yeniden işle |
+
+**Akış:** checkout → sağlayıcı formu → webhook (imza) → `billing_apply_payment()`.
+Aynı ödeme `provider_payment_id` UNIQUE ile **bir kez** süre uzatır; tekrar gelen webhook 200 döner.
+
+Tablolar: `payment_checkouts`, `payments`, `payment_events`, `refunds`, `disputes`, `invoices`,
+`coupons`, `coupon_redemptions`, `customer_prices`, `payment_profiles`, `billing_audit`, `reconciliation_runs`.
+
+**Ortam değişkenleri** (`server/.env`):
+```
+PAYMENT_PROVIDER=mock            # canlıda: iyzico
+PAYMENT_MOCK_ENABLED=1           # yalnız test
+PAYMENT_MOCK_SECRET=...
+IYZICO_API_KEY=...
+IYZICO_SECRET_KEY=...
+IYZICO_MERCHANT_ID=...
+IYZICO_BASE_URL=https://sandbox-api.iyzipay.com
+```
+`plans.provider_plan_ref` alanı iyzico ödeme planı referansıyla eşlenir (admin servisi:
+`admin_plan_provider_ref`).
+
+**Mock / gerçek:** Mock sağlayıcı yalnız test içindir. iyzico adaptörü resmî uçlara göre yazıldı ancak
+gerçek anahtarla doğrulanmadı; canlıya çıkmadan sandbox'ta uçtan uca test edilmelidir.
+Ayrıntı: `PAYMENT_AUDIT.md`.
 
 ## Dizin yapısı
 

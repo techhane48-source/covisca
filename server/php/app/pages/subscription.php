@@ -186,10 +186,14 @@ function app_subscription_page(PDO $db): void {
               <li><?= sub_limit(['limits' => $lims, 'active' => true], 'report_days', 0) ?> günlük rapor geçmişi</li>
             </ul>
             <div style="margin-top:auto">
-              <button class="btn" type="button" disabled style="width:100%;opacity:.6;cursor:not-allowed">
-                Ödeme yakında
-              </button>
-              <div class="small muted" style="margin-top:6px">Ödeme sağlayıcısı 2. aşamada bağlanacak.</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <a class="btn" href="/panel/abonelik/satin-al?plan=<?= view_e((string)$p['code']) ?>&period=monthly" style="flex:1;text-align:center">Aylık al</a>
+                <a class="btn btn-ghost" href="/panel/abonelik/satin-al?plan=<?= view_e((string)$p['code']) ?>&period=yearly" style="flex:1;text-align:center">Yıllık al</a>
+              </div>
+              <div class="small muted" style="margin-top:6px">
+                <?= $period === 'yearly' ? '' : '' ?>
+                <?php if (!payment_ready()): ?>Ödeme sağlayıcısı yapılandırılmadı.<?php endif; ?>
+              </div>
             </div>
           </div>
         <?php endforeach; ?>

@@ -20,8 +20,9 @@
 | E-posta (13 şablon) | ✅ 6 şablon bağlı ve canlı SMTP ile doğrulandı; 7 şablon altyapı bekliyor |
 | **Abonelik çekirdeği / 7 gün deneme** | ✅ **Yapıldı** (73 test) · sağlayıcıdan bağımsız |
 | **Paket kısıtları / tek mağaza** | ✅ **Yapıldı** — backend + API'de uygulanıyor |
-| **Ödeme sağlayıcısı** | ❌ **YOK — lansman engelleyici** (2. aşama) |
-| **Admin paneli / işlem kaydı** | ❌ **YOK — lansman engelleyici** |
+| **Ödeme altyapısı** | ✅ **Yapıldı** (98 test) · iyzico adaptörü + mock · kart verisi tutulmuyor |
+| **iyzico sandbox/canlı doğrulama** | ❌ **Anahtar yok — lansman engelleyici** |
+| **Admin paneli / işlem kaydı** | ❌ **Servis katmanı var, UI yok — lansman engelleyici** |
 | **KVKK / hesap silme** | ❌ **YOK — lansman engelleyici** |
 | Yedekleme | ⚠️ Günlük yedek var; geri yükleme prosedürü test edilmemiş |
 | Performans | ✅ 24 sayfa < 300 ms; tarife sayfası 13,6 MB → 0,2 MB |
@@ -29,8 +30,8 @@
 
 ### Karar: **LANSMA ONAYI VERİLMEDİ (koşullu)**
 
-Abonelik çekirdeği, deneme suistimal koruması ve paket yetkileri tamamlandı ve test edildi.
-Kalan engeller **ürün/entegrasyon** işidir: gerçek ödeme sağlayıcısı, admin paneli, KVKK/hesap silme,
+Abonelik çekirdeği, ödeme mimarisi, deneme suistimal koruması ve paket yetkileri tamamlandı ve test edildi.
+Kalan engeller: **iyzico sandbox doğrulaması** (gerçek anahtar), **admin paneli UI**, **KVKK/hesap silme**,
 yedek geri yükleme tatbikatı. Bunlar tamamlanınca lansman kapısı açılabilir.
 
 > Not: Bu denetimde **2 kritik (P0) ve 4 yüksek (P1) teknik açık düzeltildi**; kalan P0/P1'ler ürün kapsamı işidir (bkz. §4 düzeltme planı).
@@ -52,6 +53,8 @@ yedek geri yükleme tatbikatı. Bunlar tamamlanınca lansman kapısı açılabil
 | P1-7 | Yüksek | Entegrasyon tekilliği DB'de garanti değildi | ✅ Düzeltildi (mağaza bazlı) |
 | P1-8 | Yüksek | Paket yetkileri backend'de yoktu | ✅ **Düzeltildi** (sayfa + API + indirme) |
 | P1-9 | Yüksek | Deneme suistimali (aynı mağaza, farklı hesap) | ✅ **Düzeltildi** (mağaza defteri) |
+| P1-10 | Yüksek | Ödeme altyapısı / tekrarlayan ödeme / iade | ✅ **Düzeltildi** (98 test) |
+| P1-11 | Yüksek | Kalan 7 e-posta şablonu bağlı değildi | ✅ **Düzeltildi** (ödeme olayları + dedupe) |
 | P2-1 | Orta | `feed.php` SSRF | ✅ **Düzeltildi** (özel IP + redirect + DNS pin) |
 | P2-2 | Orta | CSP yok; HSTS/Permissions-Policy eklendi | ⚠️ Kısmi |
 | P2-3 | Orta | Trendyol global hız sınırı / `Retry-After` yok | ❌ Açık |
@@ -60,7 +63,10 @@ yedek geri yükleme tatbikatı. Bunlar tamamlanınca lansman kapısı açılabil
 | P2-6 | Orta | 4 siparişte `order_date` boş | ❌ Açık (tarihsel) |
 | P2-7 | Orta | `cargo_source` etiket tutarsızlığı | ❌ Açık |
 | P2-8 | Orta | Oturum boşta zaman aşımı yok | ❌ Açık |
-| P2-9 | Orta | Ödeme webhook'u / sağlayıcı entegrasyonu yok | ❌ Açık (2. aşama) |
+| P2-9 | Orta | Ödeme sağlayıcı webhook'u / sağlayıcı entegrasyonu yok | ✅ **Düzeltildi** (imza + idempotency + mutabakat) |
+| P2-10 | Orta | iyzico sandbox doğrulaması yapılmadı | ❌ Anahtar bekliyor |
+| P2-11 | Orta | Abonelik iadesi iyzico'da otomatik değil (manuel) | ❌ Açık |
+| P2-12 | Orta | Yükseltmede oransal (proration) yok | ❌ Açık |
 | P3-1 | Düşük | `calc_round2` negatif yarım kuruş farkı | ❌ Açık |
 | P3-2 | Düşük | Ölü placeholder haritası | ❌ Açık |
 | P3-3 | Düşük | Test artığı kullanıcılar | ❌ Açık |
@@ -112,18 +118,17 @@ yedek geri yükleme tatbikatı. Bunlar tamamlanınca lansman kapısı açılabil
 7. **P2-2** — HSTS + Permissions-Policy başlıkları.
 
 ### Sıradaki (lansman öncesi zorunlu)
-1. **Ödeme sağlayıcı** (P0): iyzico veya PayTR; imzalı webhook → `sub_activate()`, idempotency, mutabakat.
-2. **Admin paneli + audit log** (P1-4): kullanıcı/abonelik/ödeme görünümü, plan/fiyat düzenleme, işlem geçmişi.
-3. **KVKK** (P1-5): hesap silme (30 gün gecikmeli), veri dışa aktarma, aydınlatma metinleri, saklama süresi.
-4. **7 şablonun bağlanması** (05–09, 12, 13): ödeme olayları hazır olunca.
-5. **Geri yükleme tatbikatı** (P2-4): yedekten restore + doğrulama prosedürü.
-6. **Sağlık ucu + log** (P2-5): `/healthz` (DB + son senkron + kuyruk) ve yapılandırılmış log.
-7. **Trendyol hız sınırı** (P2-3): mağaza başına istek bütçesi + `Retry-After`.
-8. **Yük testi** (19): 100 mağaza × 15.000 ürün sentetik veri ile senkron ve rapor süreleri.
+1. **iyzico sandbox doğrulaması** (P0): anahtarlar + plan referansları → checkout → webhook → iade uçtan uca.
+2. **Admin paneli + audit UI** (P1-4): ödeme/abonelik/fiyat/iade ekranları (servisler hazır).
+3. **KVKK** (P1-5): hesap silme (30 gün gecikmeli), veri dışa aktarma, aydınlatma metinleri.
+4. **Geri yükleme tatbikatı** (P2-4).
+5. **Sağlık ucu + log** (P2-5): `/healthz` (DB + son senkron + kuyruk).
+6. **Trendyol hız sınırı** (P2-3).
+7. **Yük testi** (19): 100 mağaza × 15.000 ürün senaryosu.
 
-> ✅ Bu turda tamamlananlar: CLI web erişimi (P0-1), API auth/CSRF (P1-1), brute-force (P1-2),
-> tarife sayfalama (P1-3), Excel boyut sınırı (P1-6), mağaza tekilliği (P1-7), paket yetkileri (P1-8),
-> deneme suistimali (P1-9), SSRF (P2-1), abonelik çekirdeği + 7 gün deneme (P0-2 çekirdek).
+> ✅ Bu tura kadar tamamlananlar: CLI web erişimi, API auth/CSRF, brute-force, tarife sayfalama,
+> Excel sınırı, mağaza tekilliği, paket yetkileri, deneme suistimali, SSRF, abonelik çekirdeği,
+> **ödeme altyapısı + iyzico adaptörü + kalan 7 e-posta şablonu**.
 
 ---
 
@@ -186,8 +191,9 @@ Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 - [x] Abonelik çekirdeği + 7 gün deneme canlı akışta çalışıyor (HTTP test)
 - [x] Paket limitleri backend'de uygulanıyor ve test edilmiş
 - [x] Tek mağaza kuralı hem iş kuralı hem DB'de (`integration_id UNIQUE`)
-- [ ] Gerçek ödeme sağlayıcısı + webhook (2. aşama)
-- [ ] Admin paneli ve audit log
+- [x] Ödeme mimarisi + imzalı webhook + idempotency + iade/itiraz (mock ile uçtan uca)
+- [ ] iyzico sandbox anahtarlarıyla gerçek ödeme doğrulaması
+- [ ] Admin paneli ve audit UI
 - [ ] KVKK metinleri + hesap silme + veri dışa aktarma
 - [ ] Yedekten geri yükleme tatbikatı yapıldı
 - [x] DKIM/SPF/DMARC doğrulandı (`dkim=pass`, `spf=pass`, `dmarc=pass`)

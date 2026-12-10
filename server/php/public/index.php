@@ -29,6 +29,7 @@ require_once __DIR__ . '/../lib/verify.php';
 require_once __DIR__ . '/../lib/mail_events.php';
 require_once __DIR__ . '/../lib/throttle.php';
 require_once __DIR__ . '/../lib/subscription.php';
+require_once __DIR__ . '/../lib/billing.php';
 
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
@@ -195,6 +196,32 @@ if ($route === '/sifre-sifirla') {
     exit;
 }
 
+/* ---- Ödeme webhook (imzalı, oturumsuz) ---- */
+if ($route === '/webhook/odeme') {
+    if ($method !== 'POST') {
+        http_response_code(405);
+        exit;
+    }
+    $raw = (string)file_get_contents('php://input');
+    $res = billing_handle_webhook($db, payment_headers(), $raw);
+    http_response_code((int)($res['http'] ?? 200));
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['ok' => !empty($res['ok'])], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+/* ---- Ödeme dönüş / mock formu ---- */
+if ($route === '/odeme/sonuc') {
+    require_once __DIR__ . '/../app/pages/checkout.php';
+    app_payment_result($db);
+    exit;
+}
+if ($route === '/odeme/mock') {
+    require_once __DIR__ . '/../app/pages/checkout.php';
+    app_mock_pay_page($db);
+    exit;
+}
+
 if ($route === '/panel' || str_starts_with($route, '/panel/')) {
     require_once __DIR__ . '/../app/layout.php';
     require_once __DIR__ . '/../app/pages/dashboard.php';
@@ -215,6 +242,7 @@ if ($route === '/panel' || str_starts_with($route, '/panel/')) {
     require_once __DIR__ . '/../app/pages/alerts_entitlement.php';
     require_once __DIR__ . '/../app/pages/pricing_margin.php';
     require_once __DIR__ . '/../app/pages/subscription.php';
+    require_once __DIR__ . '/../app/pages/checkout.php';
     require_once __DIR__ . '/../app/pages/buybox.php';
     require_once __DIR__ . '/../app/pages/placeholder.php';
 
@@ -286,6 +314,10 @@ if ($route === '/panel' || str_starts_with($route, '/panel/')) {
     }
     if ($route === '/panel/abonelik') {
         app_subscription_page($db);
+        exit;
+    }
+    if ($route === '/panel/abonelik/satin-al') {
+        app_checkout_page($db);
         exit;
     }
     if ($route === '/panel/ayarlar') {

@@ -11,14 +11,14 @@ kontroller **salt okuma**dır. Gerçek ödeme alınmadı, canlı mağazada yazma
 
 | Tür | Dosya / araç | Kapsam |
 |---|---|---|
-| Birim | 29 `*.test.php` (1041 kontrol) | motor, kargo, iade, rapor, e-posta, güvenlik, **abonelik**, kampanya, tarife |
-| Entegrasyon | `order.test.php`, `sync.test.php`, `mail.test.php`, `auth_email.test.php`, `subscription.test.php` | uçtan uca sipariş/senkron/mail/hesap/abonelik |
+| Birim | 30 `*.test.php` (1139 kontrol) | motor, kargo, iade, rapor, e-posta, güvenlik, **abonelik**, **ödeme**, kampanya, tarife |
+| Entegrasyon | `order.test.php`, `sync.test.php`, `mail.test.php`, `auth_email.test.php`, `subscription.test.php`, `payment.test.php` | uçtan uca sipariş/senkron/mail/hesap/abonelik/ödeme |
 | Bağımsız finans | `audit-financial.php` (geçici) | 3.027 kontrol, motor fonksiyonlarını kullanmaz |
 | Tenant izolasyonu | `audit-tenant.php` (geçici) | 19 kontrol |
-| HTTP duman | `audit-perf.php`, `audit-security-http.php`, `audit-sub-http.php` | 24 sayfa + 5 güvenlik + 19 abonelik senaryosu |
-| Eşzamanlılık | `audit-concurrency.php`, `audit-sub-concurrency.php` | 4 paralel yazar / 4 paralel abonelik |
+| HTTP duman | `audit-perf.php`, `audit-security-http.php`, `audit-sub-http.php`, **`audit-pay-http.php`** | 24 sayfa + 5 güvenlik + 19 abonelik + 16 ödeme senaryosu |
+| Eşzamanlılık | `audit-concurrency.php`, `audit-sub-concurrency.php`, **`audit-pay-concurrency.php`** | yazar / abonelik / ödeme |
 | Gerçek SMTP | canlı gönderim + IMAP doğrulama | 6 şablon, DKIM/SPF/DMARC |
-| Regresyon | tüm suite, her düzeltmeden sonra | 29 dosya |
+| Regresyon | tüm suite, her düzeltmeden sonra | 30 dosya |
 
 > Geçici denetim betikleri `%TEMP%` altında tutuldu; depoya eklenmedi (tek seferlik denetim araçları).
 
@@ -73,10 +73,11 @@ php server/php/backup.php 14
 | **security (güncel)** | 26 | ✅ |
 | settings_recalc | 26 | ✅ |
 | **subscription (yeni)** | 73 | ✅ |
+| **payment (yeni)** | 98 | ✅ |
 | sync | 22 | ✅ |
 | tariff | 59 | ✅ |
 | view | 14 | ✅ |
-| **Toplam** | **1041** | **0 hata** |
+| **Toplam** | **1139** | **0 hata** |
 
 ### 3.2 Bağımsız finansal doğrulama
 
@@ -208,6 +209,55 @@ yeniden abonelik → 200
 genel IP (ör. 93.184.216.34) → kabul, port 443
 ```
 
+### 3.14 Ödeme altyapısı (98 kontrol)
+
+| Grup | Sonuç |
+|---|---|
+| Fiyat teklifi, yıllık/aylık, müşteriye özel fiyat | ✅ |
+| Kupon: yüzde/sabit, süre, limit, paket, tek kullanım | ✅ |
+| Checkout: profil zorunlu, sunucu tutarı, snapshot dondurma | ✅ |
+| Ödeme idempotency (aynı provider_payment_id) | ✅ |
+| Tutar/para birimi doğrulaması | ✅ |
+| İlk aktivasyon + yenileme dönem hesabı | ✅ |
+| Başarısız ödeme → past_due, sonra başarı → active | ✅ |
+| Webhook imzası (mock + iyzico 3 format) | ✅ |
+| Mükerrer / gecikmiş / sırası değişmiş olay | ✅ |
+| Kısmi iade (erişim sürer) / tam iade (erişim kapanır) | ✅ |
+| İtiraz → ödeme disputed + abonelik suspended | ✅ |
+| Plan yükseltme (anında) / düşürme (dönem sonu) | ✅ |
+| Fatura + e-posta 05/06/12 + dedupe | ✅ |
+| 07/08/13 cron e-postaları + dedupe | ✅ |
+| Admin servisleri (liste, geçmiş, fiyat, iade, mutabakat) | ✅ |
+| Legacy erişim / kota / rapor penceresi | ✅ |
+
+### 3.15 Ödeme HTTP akışı (16/16)
+
+```
+abonelik sayfası → checkout formu → mock ödeme → /odeme/sonuc "Ödeme alındı"
+abonelik active · fiyat snapshot · fatura
+geçersiz webhook 400 · geçerli webhook 200 (süre uzar) · mükerrer 200 (uzamaz)
+oturumsuz checkout → /giris
+```
+
+### 3.16 Eşzamanlı ödeme
+
+```
+2 paralel süreç, aynı provider_payment_id
+→ 1 ödeme · 1 fatura · 31 gün (çift uzatma yok) · integrity ok
+ikinci süreç: duplicate=true
+```
+
+### 3.17 Mock / gerçek sağlayıcı ayrımı
+
+| Alan | Mock | iyzico sandbox | iyzico canlı |
+|---|---|---|---|
+| Checkout | ✅ test | ❌ anahtar yok | ❌ |
+| Ödeme doğrulama | ✅ | ❌ | ❌ |
+| Webhook imzası | ✅ | ✅ birim | ❌ |
+| İade | ✅ mock | ⚠️ manuel | ❌ |
+
+> Gerçek kart çekilmedi, canlı ödeme alınmadı. iyzico adaptörü resmî dokümana göre yazıldı; sandbox anahtarı olmadığı için "doğrulandı" sayılmadı.
+
 ---
 
 ## 4. Düzeltme sonrası regresyon
@@ -221,9 +271,9 @@ Etkilenen akışlar ayrıca HTTP ile doğrulandı (tarife sayfası seçim/dışa
 
 | Alan | Neden |
 |---|---|
-| Abonelik, ödeme, fatura, 7 gün deneme | Altyapı yok — test edilecek kod yok |
-| Paket limitleri / tek mağaza iş kuralı | Kod yok |
-| Admin paneli / audit log | Kod yok |
+| **iyzico sandbox/canlı ödeme** | Anahtar yok — gerçek checkout/webhook provası yapılmadı |
+| Abonelik iadesi (iyzico otomatik) | Sağlayıcı panelden; adaptör manuel döner |
+| Admin paneli | Servis var, UI/yetkilendirme yok |
 | KVKK hesap silme / veri dışa aktarma | Kod yok |
 | Gerçek mobil cihaz (iOS/Android) | Yalnız CSS/media query ve masaüstü tarayıcı |
 | 100+ mağaza yük testi | Mevcut veri 3 mağaza / 16.731 sipariş |
@@ -231,14 +281,13 @@ Etkilenen akışlar ayrıca HTTP ile doğrulandı (tarife sayfası seçim/dışa
 | Yedekten geri yükleme | Prosedür yok, tatbikat yapılmadı |
 | Hostinger üretim ortamı | Deploy edilmedi |
 | Harici pentest / WAF | Kapsam dışı |
-| Ödeme webhook idempotency | Sağlayıcı yok |
 
 ---
 
 ## 6. Sonuç
 
-- Kod tabanının mevcut işlevleri **regresyonsuz**: 958 kontrol, 0 hata.
-- Finansal motor bağımsız hesaplayıcıyla doğrulandı.
-- Bu turda 2 kritik + 4 yüksek teknik açık kapatıldı ve her biri testle kanıtlandı.
-- Ticari lansman için gereken **abonelik/ödeme/KVKK/admin** alanları test edilemedi çünkü kod yok;
-  bu nedenle lansman onayı verilmedi (`LAUNCH_READINESS.md`).
+- Kod tabanının mevcut işlevleri **regresyonsuz**: 1139 kontrol, 0 hata.
+- Finansal motor bağımsız hesaplayıcıyla doğrulandı; abonelik/ödeme kapıları hesaplamayı değiştirmiyor.
+- Abonelik ve ödeme akışı (mock sağlayıcı) uçtan uca test edildi; webhook imzası ve idempotency kanıtlandı.
+- Ticari lansman için **iyzico sandbox doğrulaması**, **admin paneli** ve **KVKK** eksik;
+  bu nedenle lansman onayı verilmedi (`LAUNCH_READINESS.md`, `PAYMENT_AUDIT.md`).

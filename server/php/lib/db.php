@@ -859,6 +859,197 @@ function covisca_migrate(PDO $db): void {
         // Eski mükerrer kayıt varsa index kurulamaz; veri temizlenince kurulur.
     }
 
+    // ---- Ödeme altyapısı (sağlayıcıdan bağımsız) ----
+    $db->exec("CREATE TABLE IF NOT EXISTS payment_checkouts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        token TEXT NOT NULL UNIQUE,
+        user_id INTEGER NOT NULL,
+        integration_id INTEGER NOT NULL,
+        plan_id INTEGER NOT NULL,
+        billing_period TEXT NOT NULL DEFAULT 'monthly',
+        amount REAL NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'TRY',
+        discount REAL NOT NULL DEFAULT 0,
+        coupon_id INTEGER,
+        status TEXT NOT NULL DEFAULT 'pending',
+        provider TEXT NOT NULL DEFAULT 'mock',
+        provider_ref TEXT,
+        provider_payload TEXT,
+        price_snapshot TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        expires_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (integration_id) REFERENCES integrations(id) ON DELETE CASCADE
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_checkout_user ON payment_checkouts(user_id, status)');
+
+    $db->exec("CREATE TABLE IF NOT EXISTS payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        integration_id INTEGER NOT NULL,
+        subscription_id INTEGER,
+        checkout_id INTEGER,
+        provider TEXT NOT NULL,
+        provider_payment_id TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL DEFAULT 'first',
+        amount REAL NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'TRY',
+        status TEXT NOT NULL DEFAULT 'pending',
+        paid_at TEXT,
+        period_start TEXT,
+        period_end TEXT,
+        price_snapshot TEXT NOT NULL DEFAULT '{}',
+        contract_version TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id, paid_at)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_payments_store ON payments(integration_id, paid_at)');
+
+    // Değişmez olay defteri (webhook + iç olaylar). UPDATE/DELETE yok.
+    $db->exec("CREATE TABLE IF NOT EXISTS payment_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        provider TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        type TEXT NOT NULL,
+        payload TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'received',
+        error TEXT,
+        received_at TEXT NOT NULL DEFAULT (datetime('now')),
+        processed_at TEXT,
+        UNIQUE (provider, event_id)
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_payment_events_status ON payment_events(status, received_at)');
+
+    $db->exec("CREATE TABLE IF NOT EXISTS refunds (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        payment_id INTEGER NOT NULL,
+        amount REAL NOT NULL,
+        reason TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending',
+        provider_ref TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE CASCADE
+    )");
+
+    $db->exec("CREATE TABLE IF NOT EXISTS disputes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        payment_id INTEGER NOT NULL,
+        provider_ref TEXT,
+        status TEXT NOT NULL DEFAULT 'open',
+        amount REAL NOT NULL DEFAULT 0,
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE CASCADE
+    )");
+
+    $db->exec("CREATE TABLE IF NOT EXISTS invoices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        payment_id INTEGER NOT NULL UNIQUE,
+        number TEXT NOT NULL UNIQUE,
+        amount REAL NOT NULL,
+        vat REAL NOT NULL DEFAULT 0,
+        currency TEXT NOT NULL DEFAULT 'TRY',
+        issued_at TEXT NOT NULL DEFAULT (datetime('now')),
+        meta TEXT NOT NULL DEFAULT '{}',
+        FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE CASCADE
+    )");
+
+    $db->exec("CREATE TABLE IF NOT EXISTS coupons (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT NOT NULL UNIQUE,
+        type TEXT NOT NULL DEFAULT 'percent',
+        value REAL NOT NULL DEFAULT 0,
+        plan_code TEXT,
+        max_uses INTEGER NOT NULL DEFAULT 0,
+        used_count INTEGER NOT NULL DEFAULT 0,
+        starts_at TEXT,
+        ends_at TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS coupon_redemptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        coupon_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL,
+        payment_id INTEGER,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (coupon_id, user_id)
+    )");
+
+    // Müşteriye özel fiyat (kupon/kampanya dışı, kalıcı indirim).
+    $db->exec("CREATE TABLE IF NOT EXISTS customer_prices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        plan_id INTEGER NOT NULL,
+        price REAL NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (user_id, plan_id)
+    )");
+
+    // Admin işlem denetimi (fiyat, iade, plan değişimi…).
+    $db->exec("CREATE TABLE IF NOT EXISTS billing_audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        actor TEXT NOT NULL DEFAULT 'system',
+        action TEXT NOT NULL,
+        entity TEXT NOT NULL,
+        entity_id INTEGER NOT NULL DEFAULT 0,
+        before_json TEXT NOT NULL DEFAULT '{}',
+        after_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
+
+    $db->exec("CREATE TABLE IF NOT EXISTS reconciliation_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        provider TEXT NOT NULL,
+        from_at TEXT NOT NULL,
+        to_at TEXT NOT NULL,
+        checked INTEGER NOT NULL DEFAULT 0,
+        matched INTEGER NOT NULL DEFAULT 0,
+        mismatched INTEGER NOT NULL DEFAULT 0,
+        report_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
+
+    // Abonelik: fiyat/sözleşme dondurma, dönem tipi, sağlayıcı referansı, plan değişimi.
+    $subCols = array_column($db->query('PRAGMA table_info(subscriptions)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    foreach ([
+        'billing_period' => "TEXT NOT NULL DEFAULT 'monthly'",
+        'price_snapshot' => 'REAL',
+        'currency' => "TEXT NOT NULL DEFAULT 'TRY'",
+        'contract_version' => "TEXT NOT NULL DEFAULT ''",
+        'provider_subscription_ref' => 'TEXT',
+        'pending_plan_id' => 'INTEGER',
+        'pending_billing_period' => 'TEXT',
+    ] as $col => $type) {
+        if (!in_array($col, $subCols, true)) {
+            $db->exec("ALTER TABLE subscriptions ADD COLUMN {$col} {$type}");
+        }
+    }
+
+    $db->exec("CREATE TABLE IF NOT EXISTS payment_profiles (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL UNIQUE,
+        name TEXT NOT NULL DEFAULT '',
+        surname TEXT NOT NULL DEFAULT '',
+        gsm TEXT NOT NULL DEFAULT '',
+        identity_number TEXT NOT NULL DEFAULT '',
+        address TEXT NOT NULL DEFAULT '',
+        city TEXT NOT NULL DEFAULT '',
+        country TEXT NOT NULL DEFAULT 'Türkiye',
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )");
+
+    // Paket ↔ sağlayıcı plan referansı (admin panelinden doldurulur).
+    $planCols = array_column($db->query('PRAGMA table_info(plans)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    if (!in_array('provider_plan_ref', $planCols, true)) {
+        $db->exec('ALTER TABLE plans ADD COLUMN provider_plan_ref TEXT');
+    }
+
     // Şema işaretleri (tek seferlik veri geçişleri).
     $db->exec("CREATE TABLE IF NOT EXISTS schema_meta (
         key TEXT PRIMARY KEY,

@@ -129,6 +129,8 @@ kargo kaynağı kırılım raporunu bölüyor.
 - Kayıtlı 8.260 maliyeti tam siparişte kâr = bileşenlerinin toplamı; sapma yok.
 - Abonelik/paket kapıları **yalnızca erişimi** kısıtlar; hiçbir finansal formül, yuvarlama veya
   rapor toplamı değiştirilmedi. Yetki kapıları eklendikten sonra 1.041 kontrolün tamamı yeşil.
+- Ödeme katmanı kâr motorunu **hiç değiştirmez**: abonelik tutarları ayrı tablolarda, kuruş
+  yuvarlaması `round(...,2)`; ticari kâr hesabına girmez. Toplam suite 1.139 kontrol.
 - Bilinen tek fark, negatif yarım kuruşta **gösterim** düzeyinde 1 kuruşluk tutarsızlık (P3).
-- Finansal açıdan **kritik hata bulunmadı**; lansman engeli finans değil, ödeme sağlayıcısı ve
-  KVKK/admin kapsamıdır.
+- Finansal açıdan **kritik hata bulunmadı**; lansman engeli finans değil, iyzico sandbox doğrulaması,
+  admin paneli ve KVKK kapsamıdır.

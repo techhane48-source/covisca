@@ -375,6 +375,11 @@ function sub_activate(PDO $db, int $userId, int $integrationId, string $planCode
     $periodDays = $days !== null ? max(1, $days) : 30;
     $now = sub_now();
     $end = gmdate('Y-m-d H:i:s', time() + $periodDays * 86400);
+    $periodCode = $periodDays >= 300 ? 'yearly' : 'monthly';
+    $price = $periodCode === 'yearly' ? (float)$plan['price_yearly'] : (float)$plan['price_monthly'];
+    $currency = in_array(strtoupper((string)($plan['currency'] ?? 'TRY')), ['TRY', 'USD', 'EUR'], true)
+        ? strtoupper((string)$plan['currency']) : 'TRY';
+    $contractVersion = defined('COVISCA_CONTRACT_VERSION') ? COVISCA_CONTRACT_VERSION : '2026-12-v1';
 
     $slot = sub_store_limit_check($db, $userId, $plan, $integrationId);
     if (empty($slot['ok'])) return $slot;
@@ -392,16 +397,20 @@ function sub_activate(PDO $db, int $userId, int $integrationId, string $planCode
             if (empty($tr['ok'])) { $db->exec('ROLLBACK'); return $tr; }
             $db->prepare(
                 'UPDATE subscriptions SET plan_id = ?, provider = ?, provider_ref = ?,
-                        current_period_start = ?, current_period_end = ?, cancel_at_period_end = 0, updated_at = ?
+                        current_period_start = ?, current_period_end = ?, cancel_at_period_end = 0,
+                        billing_period = ?, price_snapshot = ?, currency = ?, contract_version = ?, updated_at = ?
                  WHERE id = ?'
-            )->execute([(int)$plan['id'], $provider, $providerRef, $now, $end, $now, (int)$cur['id']]);
+            )->execute([(int)$plan['id'], $provider, $providerRef, $now, $end,
+                        $periodCode, $price, $currency, $contractVersion, $now, (int)$cur['id']]);
             $subId = (int)$cur['id'];
         } else {
             $db->prepare(
                 "INSERT INTO subscriptions (user_id, integration_id, plan_id, status, provider, provider_ref,
-                        current_period_start, current_period_end, created_at, updated_at)
-                 VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)"
-            )->execute([$userId, $integrationId, (int)$plan['id'], $provider, $providerRef, $now, $end, $now, $now]);
+                        current_period_start, current_period_end, billing_period, price_snapshot, currency,
+                        contract_version, created_at, updated_at)
+                 VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            )->execute([$userId, $integrationId, (int)$plan['id'], $provider, $providerRef, $now, $end,
+                        $periodCode, $price, $currency, $contractVersion, $now, $now]);
             $subId = (int)$db->lastInsertId();
             $db->prepare(
                 'INSERT INTO subscription_events (subscription_id, from_status, to_status, reason, meta, created_at)

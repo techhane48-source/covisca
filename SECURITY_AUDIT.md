@@ -255,6 +255,27 @@ Aynı kullanıcının 2 mağazasından birinde abonelik varken diğeri **yetkisi
 
 ---
 
+### P1-10 — Ödeme güvenliği (YÜKSEK → kapatıldı)
+
+**Dosyalar:** `lib/payment.php`, `lib/payment_iyzico.php`, `lib/billing.php`, `public/index.php`
+
+| Kontrol | Uygulama | Test |
+|---|---|---|
+| Kart verisi saklama | Hiçbir kolon yok; barındırılan form | Şema testi |
+| Sağlayıcı sırları | Yalnız `server/.env`; git dışı | `git check-ignore` |
+| Webhook imzası | iyzico `X-IYZ-SIGNATURE-V3` (3 format) / mock HMAC | 4 imza testi |
+| Idempotency | `payment_events(provider,event_id)` + `payments.provider_payment_id` UNIQUE | mükerrer testleri |
+| Transaction | `BEGIN IMMEDIATE` + yarış kontrolü | 2 paralel → 1 kayıt |
+| Tutar doğrulama | Sunucu snapshot'ı; istemci tutarı yok sayılır | yanlış tutar/para birimi |
+| Tarayıcı callback | Süre uzatmaz; iyzico'da webhook şart | HTTP testi |
+| Gecikmiş/sırasız olay | `unmatched` + retry, geç hata yok sayılır | senaryo testleri |
+| Denetim izi | `billing_audit` + `payment_events` append-only | admin testi |
+| İade sınırı | Kalan tutarı aşamaz; tam iade erişimi kapatır | iade testleri |
+
+**Açık:** iyzico adaptörü canlı/sandbox anahtarla doğrulanmadı; abonelik iadesi iyzico'da manuel.
+
+---
+
 ## 3. Yapılan pozitif kontroller
 
 | Kontrol | Sonuç |
@@ -283,12 +304,12 @@ Aynı kullanıcının 2 mağazasından birinde abonelik varken diğeri **yetkisi
 | V3 Oturum | ⚠️ | Fixation/epoch koruması var; boşta zaman aşımı yok |
 | V4 Erişim kontrolü | ✅ | Sayfa + API + tenant filtreleri doğrulandı |
 | V5 Doğrulama/serialization | ✅ | Parametreli SQL, JSON şema kontrolü, dosya sınırı |
-| V6 Kriptografi | ✅ | AES-256-GCM, `password_hash`, rastgele token |
+| V6 Kriptografi | ✅ | AES-256-GCM, `password_hash`, rastgele token, webhook HMAC |
 | V7 Hata/log | ❌ | Merkezî log, korelasyon ID, alarm yok |
 | V8 Veri koruma | ❌ | KVKK saklama/silme politikası yok |
 | V9 İletişim | ✅ | TLS, DKIM/SPF/DMARC `pass` |
 | V10 Kötü amaçlı kod | ✅ | `eval`/`exec`/dinamik include yok |
-| V11 İş mantığı | ✅ | Abonelik durumları, paket yetkileri, deneme suistimali backend'de |
+| V11 İş mantığı | ✅ | Abonelik + ödeme durumları, paket yetkileri, deneme suistimali backend'de |
 | V12 Dosya | ✅ | Boyut/açılım sınırı, uzantı kontrolü |
 | V13 API | ✅ | Kimlik + CSRF + metot + paket yetkisi |
 | V14 Yapılandırma | ⚠️ | `.env` iyi; CSP ve güvenlik duvarı yok |
@@ -297,10 +318,11 @@ Aynı kullanıcının 2 mağazasından birinde abonelik varken diğeri **yetkisi
 
 ## 5. Açık risklerin öncelik sırası
 
-1. **Ödeme sağlayıcısı yok** — abonelik satın alınamıyor (iş riski).
-2. Admin paneli / audit log yokluğu (P1-4).
-3. KVKK hesap silme ve veri dışa aktarma yokluğu (P1-5).
-4. CSP yokluğu (P2-2) — XSS savunma derinliği eksik.
-5. Trendyol hız sınırı (P2-3) — 100 mağazada 429.
-6. Merkezî log/alarm yokluğu (V7) — olay müdahalesi yavaş.
-7. 2FA yokluğu — satıcı hesabı ele geçirilirse maliyet/fiyat verisi açığa çıkar.
+1. **iyzico sandbox/canlı doğrulama yok** — ödeme yolu gerçek anahtarla denenmedi (iş riski).
+2. Admin paneli / yetkilendirilmiş yönetim UI yok (P1-4).
+3. KVKK hesap silme ve veri dışa aktarma yok (P1-5).
+4. Abonelik iadesi iyzico'da otomatik değil (manuel) (P2-11).
+5. CSP yokluğu (P2-2).
+6. Trendyol hız sınırı (P2-3).
+7. Merkezî log/alarm yokluğu (V7).
+8. 2FA yokluğu.
