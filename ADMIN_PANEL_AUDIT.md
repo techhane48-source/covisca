@@ -127,3 +127,20 @@ php server/php/admin.php purge
 ```
 
 İlk girişte TOTP kurulumu zorunludur (`/admin/giris` → `/admin/guvenlik?setup=1`).
+
+---
+
+## 8. Aşama 1 — Admin panel sertleştirme kapanışı (10 Aralık 2026)
+
+- **Oturum:** 15 dk idle + 8 saat mutlak; en fazla 5 eşzamanlı oturum; `/admin/guvenlik` üzerinden listeleme ve sonlandırma.
+- **Oturum iptali:** rol değişimi, pasifleştirme, parola değişimi ve 2FA sıfırlama mevcut tüm oturumları geçersiz kılar.
+- **2FA:** TOTP replay engeli; tek kullanımlık hashli kurtarma kodları; 2FA/kurtarma hız sınırı; secret AES-256-GCM.
+- **Audit:** hash zinciri, append-only trigger, dış log, migration backfill, hassas veri redaksiyonu, bütünlük alarmı.
+- **CLI:** `admin.php create` parolayı argv’den almaz; Linux/Windows gizli giriş; `admin.php`/`audit.php` web’den 403.
+- **Endpoint matrisi:** `ADMIN_ENDPOINT_MATRIX.md` — tüm GET/POST, RBAC, CSRF, reauth, audit gereksinimleri.
+- **Rol testleri:** 4 rol (super_admin, tech_support, customer_support, sales) pozitif/negatif izin matrisi.
+- **GET güvenliği:** GET ile INSERT/UPDATE/DELETE yok; export’lar yalnızca okuma + audit kaydı.
+
+**Kanıt:** `php server/php/tests/admin.test.php` → 166 kontrol; `php server/php/tests/admin_security.test.php` → 79 kontrol.
+
+**Açık:** Gerçek HTTP tarayıcı otomasyonu ve canlı Hostinger/SMTP doğrulaması yapılmadı.

@@ -347,3 +347,74 @@ Aynı kullanıcının 2 mağazasından birinde abonelik varken diğeri **yetkisi
 7. Trendyol hız sınırı (P2-3).
 8. Merkezî log/alarm yokluğu (V7).
 9. 2FA yedek kodu yok.
+
+---
+
+## 8. Aşama 1 — Super Admin sertleştirme kapanışı (10 Aralık 2026)
+
+### 8.1 Oturum güvenliği
+
+| Kontrol | Uygulama | Durum |
+|---|---|---|
+| Boşta kalma | `ADMIN_IDLE_TTL = 900` (15 dk), her istekte `admin_session_touch()` | ✅ kod + test |
+| Mutlak süre | `ADMIN_ABSOLUTE_TTL = 28800` (8 saat) | ✅ kod + test |
+| Eşzamanlı oturum | `admin_sessions`, en fazla `ADMIN_MAX_SESSIONS = 5`; eski oturumlar `max_sessions` ile iptal | ✅ kod + test |
+| Oturum listeleme/sonlandırma | `/admin/guvenlik` aktif oturum tablosu + tek/tümünü sonlandır | ✅ kod + test |
+| Rol değişimi | `admin_user_update()` → `admin_session_revoke_all(role_changed)` | ✅ test |
+| Pasifleştirme | `admin_user_update(is_active=0)` → tüm oturumlar iptal | ✅ test |
+| Parola değişimi | `admin_user_update(password)` → tüm oturumlar iptal | ✅ test |
+| 2FA sıfırlama | `admin_twofa_reset()` → tüm oturumlar + kurtarma kodları iptal | ✅ test |
+| Session fixation | 2FA ve 2FA setup başarısında `session_regenerate_id(true)` | ✅ kod |
+| Çerezler | `HttpOnly`, `SameSite=Lax`, HTTPS’te `Secure`, `use_strict_mode`, `use_only_cookies`, `cookie_lifetime=0` | ✅ kod |
+| Zaman aşımı kapsamı | Tüm korumalı rotalar `admin_require()` → `admin_current()` → `admin_session_touch()` | ✅ statik + test |
+
+### 8.2 TOTP ve kurtarma kodları
+
+- Aynı TOTP adımı (`step`) ikinci kez kullanılamaz: `admin_totp_used` PK + `admin_totp_claim()`.
+- 10 eşzamanlı TOTP denemesinde yalnızca **1** başarılı oldu (`admin.test.php`).
+- Kurtarma kodları `password_hash()` ile saklanır, tek kullanımlıdır; 10 eşzamanlı denemede yalnızca **1** başarılı.
+- Yeniden üretim eski **kullanılmamış** kodları siler; eski kodlar geçersizdir.
+- TOTP secret `covisca_encrypt()` (AES-256-GCM) ile şifreli saklanır; düz metin DB’de yok.
+- 2FA/kurtarma denemeleri `admin_2fa` throttling ile sınırlanır (15 dk / 5 hata).
+
+### 8.3 Audit bütünlüğü
+
+- `admin_audit` satırları `prev_hash` + `row_hash` SHA-256 zinciri taşır.
+- `admin_audit` üzerinde `UPDATE`/`DELETE` engelleyen SQLite trigger’ları vardır (append-only).
+- Migration öncesi hash’siz kayıtlar `covisca_migrate()` sırasında geriye dönük zincire alınır ve doğrulanabilir.
+- Eşzamanlı yazımda çatallanmayı önlemek için `BEGIN IMMEDIATE` + retry kullanılır; iki ayrı bağlantıyla 10 yazım sonrası zincir doğrulandı.
+- Hassas anahtarlar (`password`, `secret`, `token`, `api_key`, `smtp_pass`, `card`, `cvv` …) audit JSON’unda `[redacted]` olur.
+- Zincir bozulursa `admin_audit_verify()` `admin.audit_integrity_failed` kritik olayı + bildirim üretir.
+- Dış kayıt: `data/audit/admin-audit.log` (append-only dosya).
+- Sunucudan bağımsız arşiv: `php audit.php snapshot [outDir]` → HMAC-SHA256 imzalı JSON + `.sig`; bu dosya S3/rclone/rsync/NFS ile başka sunucuya itilmelidir.
+
+**Dış log sınırlaması:** Aynı sunucudaki dosya, sunucu ele geçirilirse saldırgan tarafından silinebilir/değiştirilebilir. Bu yüzden tek başına delil sayılmaz; imzalı snapshot’ın **farklı bir güvenlik alanına** (başka hesap/sunucu, WORM/S3 Object Lock) kopyalanması zorunludur. Uygulama düzeyinde offsite yükleme yapılmaz; tasarım gereği operasyonel cron ile yapılır.
+
+### 8.4 Güvenlik bildirimleri
+
+| Olay | Kayıt | E-posta |
+|---|---|---|
+| Başarısız yönetici girişi | `admin_security_events` + audit | ✅ (yapılandırılmışsa) |
+| TOTP replay | ✅ | ✅ |
+| 2FA sıfırlama | ✅ | ✅ |
+| Rol değişikliği | ✅ | ✅ |
+| Yeni yönetici | ✅ | ✅ |
+| Kritik finansal işlem (iade, plan fiyatı) | ✅ | ✅ |
+| Audit bütünlüğü bozulması | ✅ kritik | ✅ |
+
+**Bombardıman koruması:** `ADMIN_NOTIFY_DEDUPE = 300`; aynı `kind` 5 dakika içinde tekrar ederse e-posta gönderilmez, olay yine kaydedilir.
+
+**Gerçek SMTP teslimi:** Hostinger SMTP yapılandırması mevcut olsa da bu denetimde canlı alıcıya güvenlik e-postası gönderimi **test edilmedi**. Kod yolu (`mail_config` + `smtp_send_mime`) mevcut; teslim kanıtı **harici bağımlılık bekliyor**.
+
+### 8.5 Hostinger / Linux uyumluluğu
+
+- `admin.php create <email> <ad-soyad> [rol]` parolayı **argv’den almaz**; Linux’ta TTY varsa `stty -echo`, Windows’ta PowerShell `Read-Host -AsSecureString` kullanır.
+- Parola shell geçmişine, process argümanlarına veya loglara yazılmaz.
+- `admin.php` ve `audit.php` web’den çağrılırsa `403` döner (`PHP_SAPI !== 'cli'`).
+- Hostinger gereksinimleri: **PHP 8.1+ (önerilen 8.4)**, `pdo_sqlite`, `sqlite3`, `openssl`, `mbstring`, `fileinfo` eklentileri; `data/` yazılabilir ve web kökü dışında; `data/.enc-key` yedeklenmeli; WAL için `data/` ve `data/backups/` disk alanı izlenmeli.
+
+### 8.6 Açık kalanlar
+
+1. Gerçek Hostinger Linux terminalinde interaktif parola akışının canlı çalıştırılması — **harici bağımlılık**.
+2. Gerçek SMTP güvenlik bildirimi teslimi — **harici bağımlılık**.
+3. Bağımsız harici pentest/WAF testi — **yapılmadı**.

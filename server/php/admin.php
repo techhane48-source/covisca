@@ -4,7 +4,7 @@ declare(strict_types=1);
 /*
  * covisca — Super Admin CLI.
  *
- *   php admin.php create <email> <parola> <ad> <rol>   → ilk/ek yönetici
+ *   php admin.php create <email> <ad-soyad> [rol]     → ilk/ek yönetici
  *   php admin.php list                                 → yöneticiler
  *   php admin.php reset2fa <id>                        → 2FA sıfırla
  *   php admin.php disable <id>                         → hesabı kapat
@@ -46,13 +46,26 @@ if ($cmd === 'create') {
         $ps2 = 'powershell -NoProfile -Command "$p = Read-Host \'Parola tekrar\' -AsSecureString; $b=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($p); try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }"';
         $pass2 = rtrim((string)shell_exec($ps2), "\r\n");
     } else {
-        fwrite(STDOUT, "Yönetici parolası: ");
-        if (shell_exec('command -v stty')) { shell_exec('stty -echo'); $pass = rtrim((string)fgets(STDIN), "\n"); shell_exec('stty echo'); fwrite(STDOUT, "\n"); }
-        else { $pass = rtrim((string)fgets(STDIN), "\n"); }
-        fwrite(STDOUT, "Parola tekrar: ");
-        if (shell_exec('command -v stty')) { shell_exec('stty -echo'); $pass2 = rtrim((string)fgets(STDIN), "\n"); shell_exec('stty echo'); fwrite(STDOUT, "\n"); }
-        else { $pass2 = rtrim((string)fgets(STDIN), "\n"); }
+        // Linux/Hostinger: TTY varsa stty ile echo kapatılır; yoksa parola boru hattından okunur.
+        $isTty = function_exists('stream_isatty') ? @stream_isatty(STDIN) : (function_exists('posix_isatty') && @posix_isatty(STDIN));
+        $readSecret = static function (string $label) use ($isTty): string {
+            fwrite(STDOUT, $label);
+            $echoOff = false;
+            if ($isTty) {
+                @shell_exec('stty -echo 2>/dev/null');
+                $echoOff = true;
+            }
+            $line = fgets(STDIN);
+            if ($echoOff) {
+                @shell_exec('stty echo 2>/dev/null');
+                fwrite(STDOUT, "\n");
+            }
+            return rtrim((string)$line, "\r\n");
+        };
+        $pass = $readSecret('Yönetici parolası: ');
+        $pass2 = $readSecret('Parola tekrar: ');
     }
+
     if ($pass === '' || $pass !== $pass2) { fwrite(STDERR, "Hata: parola boş veya eşleşmiyor.\n"); exit(1); }
     $r = admin_user_create($db, $email, $pass, $name, $role);
     $pass = $pass2 = '';
@@ -80,8 +93,10 @@ if ($cmd === 'reset2fa') {
 
 if ($cmd === 'disable') {
     $id = (int)($argv[2] ?? 0);
-    $db->prepare('UPDATE admin_users SET is_active = 0, updated_at = ? WHERE id = ?')->execute([gmdate('Y-m-d H:i:s'), $id]);
-    echo "Hesap kapatıldı: #$id\n";
+    if ($id <= 0) { fwrite(STDERR, "Kullanım: php admin.php disable <id>\n"); exit(2); }
+    $r = admin_user_update($db, $id, ['is_active' => false]);
+    if (empty($r['ok'])) { fwrite(STDERR, 'Hata: ' . ($r['error'] ?? '?') . "\n"); exit(1); }
+    echo "Hesap kapatıldı ve oturumları sonlandırıldı: #$id\n";
     exit(0);
 }
 
@@ -91,5 +106,5 @@ if ($cmd === 'purge') {
     exit(0);
 }
 
-echo "Kullanım:\n  php admin.php create <email> <parola> <ad> <rol>\n  php admin.php list\n  php admin.php reset2fa <id>\n  php admin.php disable <id>\n  php admin.php purge\n";
+echo "Kullanım:\n  php admin.php create <email> <ad-soyad> [rol]\n  php admin.php list\n  php admin.php reset2fa <id>\n  php admin.php disable <id>\n  php admin.php purge\n";
 exit(0);

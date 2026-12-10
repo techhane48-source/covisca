@@ -379,11 +379,13 @@ function admin_plans_page(PDO $db): void {
         if (!admin_can($db, $admin, 'plans.manage')) { http_response_code(403); exit; }
         if (!admin_csrf_valid($_POST['_csrf'] ?? null)) { $msg = 'CSRF hatası.'; }
         else {
+            admin_reauth_require($db);
             $action = (string)($_POST['action'] ?? '');
             if ($action === 'price') {
                 admin_reauth_require($db);
                 $r = admin_plan_price_update($db, (int)$_POST['plan_id'], (float)str_replace(',', '.', (string)$_POST['monthly']), (float)str_replace(',', '.', (string)$_POST['yearly']), (string)$admin['email']);
                 $msg = !empty($r['ok']) ? 'Fiyat güncellendi (mevcut aboneler etkilenmez).' : (string)($r['error'] ?? '');
+                if (!empty($r['ok'])) admin_notify_security($db, (int)$admin['id'], 'plan_price_changed', 'Paket fiyatı değişti', 'Plan #' . (int)$_POST['plan_id'] . ' • Aylık: ' . (string)($_POST['monthly'] ?? '') . ' • Yıllık: ' . (string)($_POST['yearly'] ?? ''));
             } elseif ($action === 'feature') {
                 $r = admin_plan_feature_set($db, (int)$_POST['plan_id'], (string)$_POST['feature'], !empty($_POST['enabled']), (string)$admin['email']);
                 $msg = !empty($r['ok']) ? 'Özellik güncellendi.' : (string)($r['error'] ?? '');
@@ -501,6 +503,7 @@ function admin_coupons_page(PDO $db): void {
         if (!admin_can($db, $admin, 'coupons.manage')) { http_response_code(403); exit; }
         if (!admin_csrf_valid($_POST['_csrf'] ?? null)) { $msg = 'CSRF hatası.'; }
         else {
+            admin_reauth_require($db);
             $action = (string)($_POST['action'] ?? '');
             if ($action === 'save') {
                 $r = admin_coupon_save($db, $_POST, (string)$admin['email']);

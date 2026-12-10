@@ -334,7 +334,8 @@ function admin_security_page(PDO $db): void {
     $sid = (string)($_SESSION['admin_sid'] ?? '');
     $sessions = admin_sessions_list($db, (int)$admin['id']);
     $recoveryLeft = admin_recovery_remaining($db, (int)$admin['id']);
-    $verify = admin_audit_verify($db, 2000);
+    $canAudit = admin_can($db, $admin, 'audit.view');
+    $verify = $canAudit ? admin_audit_verify($db, 2000) : [];
     admin_layout_start($db, $admin, 'Güvenlik', '/admin/guvenlik');
     ?>
     <div class="grid g3">
@@ -348,6 +349,7 @@ function admin_security_page(PDO $db): void {
           <button class="btn ghost" type="submit">Diğer tüm oturumları sonlandır</button>
         </form>
       </div>
+      <?php if ($canAudit): ?>
       <div class="card">
         <h2>Denetim bütünlüğü</h2>
         <?php if (!empty($verify['ok'])): ?>
@@ -366,6 +368,7 @@ function admin_security_page(PDO $db): void {
           <tr><td class="small"><?= admin_dt((string)$e['created_at']) ?></td><td class="small"><span class="adm-badge <?= $e['severity']==='warn'?'warn':'muted' ?>"><?= admin_e((string)$e['kind']) ?></span> <span class="muted"><?= admin_e((string)$e['ip']) ?></span></td></tr>
         <?php endforeach; ?>
         </tbody></table>
+      <?php endif; ?>
       </div>
     </div>
 
@@ -387,6 +390,7 @@ function admin_security_page(PDO $db): void {
       </tbody></table>
     </div>
 
+    <?php if ($canAudit): ?>
     <div class="card">
       <h2>Son yönetici işlemleri</h2>
       <table><thead><tr><th>Tarih</th><th>Yönetici</th><th>İşlem</th><th>Varlık</th></tr></thead><tbody>
@@ -396,6 +400,7 @@ function admin_security_page(PDO $db): void {
       <?php endforeach; ?>
       </tbody></table>
     </div>
+    <?php endif; ?>
     <?php
     admin_layout_end();
 }

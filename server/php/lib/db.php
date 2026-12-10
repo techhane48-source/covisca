@@ -1132,9 +1132,35 @@ function covisca_migrate(PDO $db): void {
     if (!in_array('row_hash', $auditCols, true)) {
         $db->exec("ALTER TABLE admin_audit ADD COLUMN row_hash TEXT NOT NULL DEFAULT ''");
     }
+    // Migration öncesi (hash'siz) audit kayıtlarını zincire dahil et ve doğrulanabilir yap.
+    $legacyAudit = (int)$db->query("SELECT COUNT(*) FROM admin_audit WHERE row_hash = ''")->fetchColumn();
+    if ($legacyAudit > 0) {
+        $db->exec('DROP TRIGGER IF EXISTS trg_admin_audit_no_update');
+        $db->exec('DROP TRIGGER IF EXISTS trg_admin_audit_no_delete');
+        $prev = '';
+        $upd = $db->prepare('UPDATE admin_audit SET prev_hash = ?, row_hash = ? WHERE id = ?');
+        foreach ($db->query('SELECT id, admin_id, admin_email, action, entity, entity_id, before_json, after_json, ip, created_at FROM admin_audit ORDER BY id ASC')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $payload = implode('|', [
+                $prev,
+                (string)$r['created_at'],
+                (string)(int)$r['admin_id'],
+                (string)$r['admin_email'],
+                (string)$r['action'],
+                (string)$r['entity'],
+                (string)(int)$r['entity_id'],
+                (string)$r['before_json'],
+                (string)$r['after_json'],
+                (string)$r['ip'],
+            ]);
+            $rowHash = hash('sha256', $payload);
+            $upd->execute([$prev, $rowHash, (int)$r['id']]);
+            $prev = $rowHash;
+        }
+    }
     // Append-only koruma: denetim kaydı güncellenemez/silinemez.
     $db->exec("CREATE TRIGGER IF NOT EXISTS trg_admin_audit_no_update BEFORE UPDATE ON admin_audit BEGIN SELECT RAISE(ABORT, 'admin_audit append-only'); END");
     $db->exec("CREATE TRIGGER IF NOT EXISTS trg_admin_audit_no_delete BEFORE DELETE ON admin_audit BEGIN SELECT RAISE(ABORT, 'admin_audit append-only'); END");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_admin_sessions_expiry ON admin_sessions(absolute_expires_at)');
 
     $db->exec("CREATE TABLE IF NOT EXISTS support_tickets (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

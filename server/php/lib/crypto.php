@@ -9,6 +9,10 @@ declare(strict_types=1);
  */
 
 function covisca_data_dir(): string {
+    $override = getenv('COVISCA_DATA_DIR');
+    if (is_string($override) && trim($override) !== '') {
+        return rtrim($override, '/\\');
+    }
     return dirname(__DIR__, 2) . '/data'; // server/php/lib -> server/data
 }
 

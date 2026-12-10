@@ -215,3 +215,37 @@ Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 - Gerçek mobil cihaz/emülatör testi yapılmadı; yalnız CSS/media query ve masaüstü tarayıcı doğrulandı.
 - 100+ mağaza ölçeğinde yük testi yapılmadı; mevcut veri 3 mağaza / 16.731 sipariş / 39.526 ürün.
 - Hostinger üretim ortamına bu turda deploy edilmedi; Apache davranışı `.htaccess` üzerinden statik olarak değerlendirildi.
+
+---
+
+## 9. Aşama 1 güncellemesi (10 Aralık 2026)
+
+### Tamamlananlar
+
+- Admin oturumları: 15 dk idle + 8 saat mutlak, sunucu tarafı kayıt, en fazla 5 eşzamanlı oturum, listeleme/sonlandırma.
+- TOTP replay engeli, tek kullanımlık hashli kurtarma kodları, 2FA hız sınırı, şifreli TOTP secret.
+- Rol/pasif/parola/2FA değişimlerinde oturum iptali.
+- Audit hash zinciri, append-only trigger, dış log, migration backfill, hassas veri redaksiyonu, bütünlük alarmı, imzalı offsite snapshot aracı (`audit.php`).
+- Güvenlik bildirimleri (başarısız giriş, TOTP replay, 2FA reset, rol değişimi, yeni admin, kritik finans, audit ihlali) + 5 dk dedupe.
+- Admin endpoint matrisi (`ADMIN_ENDPOINT_MATRIX.md`) ve 4 rol RBAC testleri.
+- Linux/Windows uyumlu, argv’siz admin CLI parola girişi.
+
+### Kanıt
+
+- `admin.test.php`: 166 kontrol ✅
+- `admin_security.test.php`: 79 kontrol ✅
+- Tam suite: 34 dosya / 1.384 kontrol / 0 hata ✅
+- `PHASE 1` için canlı veri/ödeme değiştirilmedi.
+
+### Aşama 1 kalan / harici bağımlılıklar
+
+| Madde | Durum |
+|---|---|
+| Hostinger Linux’ta interaktif `admin.php create` | ⏳ harici bağımlılık |
+| Gerçek SMTP güvenlik bildirimi teslimi | ⏳ harici bağımlılık |
+| Harici pentest/WAF | ⏳ yapılmadı |
+| Gerçek HTTP tarayıcı otomasyonu (rol bazlı) | ⏳ yapılmadı (fonksiyon düzeyi test var) |
+
+### Karar
+
+**Aşama 1 kod/test kapsamı tamamlandı.** Lansman onayı hâlâ verilmedi; Aşama 2 (gerçek iyzico sandbox), Aşama 3-5 ve Aşama 6 yük/mobil/rollback kanıtları bekliyor.

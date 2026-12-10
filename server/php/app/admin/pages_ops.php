@@ -36,6 +36,7 @@ function admin_finance_page(PDO $db): void {
         if (!admin_can($db, $admin, 'finance.manage')) { http_response_code(403); exit; }
         if (!admin_csrf_valid($_POST['_csrf'] ?? null)) { $msg = 'CSRF hatası.'; }
         else {
+            admin_reauth_require($db);
             $action = (string)($_POST['action'] ?? '');
             if ($action === 'expense') {
                 $r = admin_expense_add($db, $_POST, (string)$admin['email']);
@@ -47,6 +48,7 @@ function admin_finance_page(PDO $db): void {
                 admin_reauth_require($db);
                 $r = billing_refund($db, (int)$_POST['payment_id'], (float)str_replace(',', '.', (string)$_POST['amount']), (string)($_POST['reason'] ?? ''), (string)$admin['email']);
                 $msg = !empty($r['ok']) ? 'İade kaydedildi: ' . (string)($r['payment_status'] ?? '') : (string)($r['error'] ?? 'İade yapılamadı.');
+                if (!empty($r['ok'])) admin_notify_security($db, (int)$admin['id'], 'finance_refund', 'Kritik finansal işlem: iade', 'Payment #' . (int)$_POST['payment_id'] . ' • Tutar: ' . (string)($_POST['amount'] ?? ''));
             } elseif ($action === 'reconcile') {
                 $r = billing_reconcile($db, (string)($_POST['from'] ?? ''), (string)($_POST['to'] ?? ''));
                 $msg = 'Mutabakat: ' . $r['checked'] . ' işlem, ' . $r['mismatched'] . ' uyuşmazlık.';
@@ -228,6 +230,7 @@ function admin_email_page(PDO $db): void {
         if (!admin_can($db, $admin, 'email.manage')) { http_response_code(403); exit; }
         if (!admin_csrf_valid($_POST['_csrf'] ?? null)) { $msg = 'CSRF hatası.'; }
         else {
+            admin_reauth_require($db);
             $action = (string)($_POST['action'] ?? '');
             if ($action === 'test') {
                 $tpl = (string)$_POST['template'];
@@ -620,6 +623,7 @@ function admin_staff_page(PDO $db): void {
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if (!admin_csrf_valid($_POST['_csrf'] ?? null)) { $msg = 'CSRF hatası.'; }
         else {
+            admin_reauth_require($db);
             $action = (string)($_POST['action'] ?? '');
             if ($action === 'create') {
                 admin_reauth_require($db);
@@ -707,6 +711,7 @@ function admin_site_page(PDO $db): void {
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if (!admin_csrf_valid($_POST['_csrf'] ?? null)) { $msg = 'CSRF hatası.'; }
         else {
+            admin_reauth_require($db);
             $action = (string)($_POST['action'] ?? '');
             if ($action === 'settings') {
                 foreach (['site_name','support_email','maintenance_message','app_version'] as $k) {

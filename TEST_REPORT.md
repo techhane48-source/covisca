@@ -322,3 +322,78 @@ Etkilenen akışlar ayrıca HTTP ile doğrulandı (tarife sayfası seçim/dışa
 - Abonelik, ödeme (mock) ve Super Admin paneli uçtan uca test edildi.
 - Ticari lansman için **iyzico sandbox doğrulaması**, KVKK public metinleri ve admin impersonation eksik;
   bu nedenle lansman onayı verilmedi (`LAUNCH_READINESS.md`, `PAYMENT_AUDIT.md`, `ADMIN_PANEL_AUDIT.md`).
+
+---
+
+## 7. Aşama 1 — Güncel test sonuçları (10 Aralık 2026)
+
+**Komut:**
+```powershell
+Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php $_.FullName }
+```
+
+**Sonuç:** **34 dosya / 1.384 kontrol / 0 hata**
+
+| Test dosyası | Kontrol | Sonuç |
+|---|---:|---|
+| `admin.test.php` | 166 | ✅ |
+| `admin_security.test.php` | 79 | ✅ |
+| `api.test.php` | 10 | ✅ |
+| `auth_email.test.php` | 56 | ✅ |
+| `campaign_builder.test.php` | 28 | ✅ |
+| `campaign_excel.test.php` | 32 | ✅ |
+| `cargo.test.php` | 55 | ✅ |
+| `cost_missing.test.php` | 11 | ✅ |
+| `csv.test.php` | 16 | ✅ |
+| `engine.test.php` | 49 | ✅ |
+| `entitlement.test.php` | 35 | ✅ |
+| `extra_expense.test.php` | 19 | ✅ |
+| `finance.test.php` | 23 | ✅ |
+| `flash.test.php` | 5 | ✅ |
+| `foundation.test.php` | 46 | ✅ |
+| `import_settings.test.php` | 23 | ✅ |
+| `mail.test.php` | 206 | ✅ |
+| `map.test.php` | 48 | ✅ |
+| `margin_update.test.php` | 11 | ✅ |
+| `order.test.php` | 53 | ✅ |
+| `payment.test.php` | 98 | ✅ |
+| `plus.test.php` | 6 | ✅ |
+| `pricing.test.php` | 11 | ✅ |
+| `products.test.php` | 46 | ✅ |
+| `product_fields.test.php` | 16 | ✅ |
+| `reports.test.php` | 16 | ✅ |
+| `security.test.php` | 26 | ✅ |
+| `settings_recalc.test.php` | 26 | ✅ |
+| `subscription.test.php` | 73 | ✅ |
+| `sync.test.php` | 22 | ✅ |
+| `tariff.test.php` | 59 | ✅ |
+| `view.test.php` | 14 | ✅ |
+| `admin.test.php` (ek) | — | yukarıda |
+| `admin_security.test.php` (ek) | — | yukarıda |
+
+> Not: Toplam 34 dosya; `admin.test.php` 123 → 166’ya, yeni `admin_security.test.php` 79 kontrol ile eklendi. Önceki 1.262 kontrolün tamamı yeniden çalıştırıldı.
+
+### Yeni kapsam
+
+- 4 rol RBAC pozitif/negatif matrisi
+- Müşteri oturumunun admin’e karışamaması
+- Maksimum eşzamanlı oturum (≤5)
+- Aynı TOTP step 10 eşzamanlı istek → 1 başarı
+- Aynı kurtarma kodu 10 eşzamanlı istek → 1 başarı
+- Kurtarma kodu yeniden üretiminde eski kodların iptali
+- TOTP secret’ın şifreli saklanması
+- 2FA hız sınırı
+- Rol/pasif/parola/2FA değişiminde oturum iptali
+- Audit hassas veri redaksiyonu
+- Migration öncesi audit backfill + doğrulama
+- Eşzamanlı audit yazımında zincir bütünlüğü
+- Zincir bozulunca alarm kaydı
+- Admin endpoint statik güvenlik denetimi (`admin_security.test.php`)
+
+### Test edilmeyenler (başarılı sayılmadı)
+
+- Gerçek iyzico sandbox/canlı ödeme — **harici bağımlılık** (anahtar yok)
+- Gerçek Hostinger Linux terminalinde `admin.php create` — **harici bağımlılık**
+- Gerçek SMTP güvenlik e-postası teslimi — **harici bağımlılık**
+- Gerçek mobil cihaz doğrulaması — **ortam bağımlılığı**
+- 10/50/100/250 eşzamanlı yük testleri — Aşama 6’ya ait

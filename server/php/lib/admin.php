@@ -26,6 +26,9 @@ const ADMIN_ROLES = [
 const ADMIN_REAUTH_TTL = 600;
 const ADMIN_IDLE_TTL = 900;      // 15 dk
 const ADMIN_ABSOLUTE_TTL = 28800; // 8 saat
+const ADMIN_MAX_SESSIONS = 5;      // aynı anda en fazla aktif oturum
+const ADMIN_2FA_MAX_TRIES = 5;     // 15 dk içinde en fazla başarısız 2FA
+const ADMIN_NOTIFY_DEDUPE = 300;   // aynı olay için e-posta bombardımanı koruması (sn)
 
 /* ---- Oturum ---- */
 
@@ -34,11 +37,15 @@ function admin_session_start(): void {
         $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
             || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
         session_name('covisca_admin');
+        ini_set('session.use_only_cookies', '1');
+        ini_set('session.use_strict_mode', '1');
         session_start([
             'cookie_httponly' => true,
             'cookie_samesite' => 'Lax',
             'cookie_secure' => $https,
             'use_strict_mode' => true,
+            'use_only_cookies' => true,
+            'cookie_lifetime' => 0,
         ]);
     }
 }
@@ -62,6 +69,19 @@ function admin_session_issue(PDO $db, int $adminId): string {
     $abs = gmdate('Y-m-d H:i:s', admin_now_ts() + ADMIN_ABSOLUTE_TTL);
     $db->prepare('INSERT INTO admin_sessions (id, admin_id, created_at, last_seen_at, absolute_expires_at, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)')
         ->execute([$sid, $adminId, $now, $now, $abs, admin_client_ip(), admin_ua()]);
+    // Süresi geçmiş oturumları temizle ve eşzamanlı oturum sınırını uygula.
+    $db->prepare('UPDATE admin_sessions SET revoked_at = ?, revoke_reason = ? WHERE admin_id = ? AND revoked_at IS NULL AND absolute_expires_at <= ?')
+        ->execute([$now, 'expired', $adminId, $now]);
+    $st = $db->prepare('SELECT id FROM admin_sessions WHERE admin_id = ? AND revoked_at IS NULL ORDER BY created_at DESC, rowid DESC');
+    $st->execute([$adminId]);
+    $active = $st->fetchAll(PDO::FETCH_COLUMN);
+    if (count($active) > ADMIN_MAX_SESSIONS) {
+        $extra = array_slice($active, ADMIN_MAX_SESSIONS);
+        $rev = $db->prepare('UPDATE admin_sessions SET revoked_at = ?, revoke_reason = ? WHERE id = ? AND revoked_at IS NULL');
+        foreach ($extra as $oldSid) {
+            $rev->execute([$now, 'max_sessions', (string)$oldSid]);
+        }
+    }
     $_SESSION['admin_sid'] = $sid;
     $_SESSION['admin_last_seen'] = admin_now_ts();
     $_SESSION['admin_abs_expires'] = admin_now_ts() + ADMIN_ABSOLUTE_TTL;
@@ -286,6 +306,27 @@ function admin_throttle_clear(PDO $db, string $email, string $ip): void {
         ->execute([mb_strtolower($email), $ip]);
 }
 
+/** 2FA / kurtarma kodu denemeleri için hız sınırı (admin + IP). */
+function admin_2fa_throttle_check(PDO $db, int $adminId, string $ip): array {
+    $since = gmdate('Y-m-d H:i:s', time() - 900);
+    $st = $db->prepare("SELECT COUNT(*) FROM auth_throttle WHERE kind = 'admin_2fa' AND ident = ? AND ip = ? AND created_at >= ?");
+    $st->execute([(string)$adminId, $ip, $since]);
+    if ((int)$st->fetchColumn() >= ADMIN_2FA_MAX_TRIES) {
+        return ['ok' => false, 'error' => 'Çok fazla hatalı doğrulama. 15 dakika sonra tekrar deneyin.'];
+    }
+    return ['ok' => true];
+}
+
+function admin_2fa_throttle_fail(PDO $db, int $adminId, string $ip): void {
+    $db->prepare("INSERT INTO auth_throttle (kind, ident, ip, created_at) VALUES ('admin_2fa', ?, ?, ?)")
+        ->execute([(string)$adminId, $ip, gmdate('Y-m-d H:i:s')]);
+}
+
+function admin_2fa_throttle_clear(PDO $db, int $adminId, string $ip): void {
+    $db->prepare("DELETE FROM auth_throttle WHERE kind = 'admin_2fa' AND ident = ? AND ip = ?")
+        ->execute([(string)$adminId, $ip]);
+}
+
 /** Adım 1: e-posta + parola. 2FA gerekiyorsa pending döner. */
 function admin_login(PDO $db, string $email, string $password, string $ip): array {
     $thr = admin_throttle_check($db, $email, $ip);
@@ -322,17 +363,26 @@ function admin_login_2fa(PDO $db, string $code): array {
     $admin = admin_by_id($db, $id);
     if (!$admin || (int)$admin['is_active'] !== 1) return ['ok' => false, 'error' => 'Hesap bulunamadı.'];
 
+    $ip2fa = admin_client_ip();
+    $thr2fa = admin_2fa_throttle_check($db, $id, $ip2fa);
+    if (empty($thr2fa['ok'])) {
+        admin_security_event($db, $id, 'admin.2fa_throttled', 'warn', ['ip' => $ip2fa]);
+        return ['ok' => false, 'error' => (string)$thr2fa['error']];
+    }
+
     $secret = admin_twofa_secret($db, $id);
     $step = null;
     $ok = ($secret !== '' && admin_totp_verify($secret, $code, $step));
     if ($ok) {
         if ($step === null || !admin_totp_claim($db, $id, (int)$step)) {
             admin_security_event($db, $id, 'admin.2fa_replay', 'warn', []);
+            admin_notify_security($db, $id, 'admin_2fa_replay', 'TOTP tekrar kullanım girişimi', 'Admin #' . $id . ' • IP: ' . admin_client_ip());
             return ['ok' => false, 'error' => 'Bu doğrulama kodu zaten kullanıldı. Yeni kodu girin.'];
         }
     } else {
         // kurtarma kodu dene
         if (!admin_recovery_verify($db, $id, $code)) {
+            admin_2fa_throttle_fail($db, $id, $ip2fa);
             admin_security_event($db, $id, 'admin.2fa_failed', 'warn', []);
             admin_notify_security($db, $id, 'admin_2fa_failed', 'Başarısız 2FA doğrulaması', 'Admin ID: ' . $id . ' IP: ' . admin_client_ip());
             return ['ok' => false, 'error' => 'Doğrulama kodu hatalı.'];
@@ -341,6 +391,7 @@ function admin_login_2fa(PDO $db, string $code): array {
         admin_notify_security($db, $id, 'admin_recovery_used', 'Kurtarma kodu ile giriş', 'Admin ID: ' . $id . ' IP: ' . admin_client_ip());
     }
 
+    admin_2fa_throttle_clear($db, $id, $ip2fa);
     $db->prepare('UPDATE admin_users SET last_login_at = ? WHERE id = ?')->execute([gmdate('Y-m-d H:i:s'), $id]);
     session_regenerate_id(true);
     $_SESSION['admin_id'] = $id;
@@ -456,6 +507,22 @@ function admin_reauth_require(PDO $db): void {
 
 /* ---- Denetim ---- */
 
+function admin_audit_scrub($value) {
+    if (!is_array($value)) return $value;
+    $out = [];
+    foreach ($value as $k => $v) {
+        $key = mb_strtolower((string)$k);
+        if (preg_match('/(password|passwd|secret|token|api[_-]?key|authorization|smtp_pass|private[_-]?key|card|cvv|cvc)/i', $key)) {
+            $out[$k] = '[redacted]';
+        } elseif (is_array($v)) {
+            $out[$k] = admin_audit_scrub($v);
+        } else {
+            $out[$k] = $v;
+        }
+    }
+    return $out;
+}
+
 function admin_audit(PDO $db, string $action, string $entity = '', int $entityId = 0,
                      array $before = [], array $after = []): void {
     $admin = null;
@@ -463,19 +530,37 @@ function admin_audit(PDO $db, string $action, string $entity = '', int $entityId
     $now = gmdate('Y-m-d H:i:s');
     $adminId = $admin !== null ? (int)$admin['id'] : 0;
     $adminEmail = $admin !== null ? (string)$admin['email'] : 'system';
-    $beforeJson = json_encode($before, JSON_UNESCAPED_UNICODE);
-    $afterJson = json_encode($after, JSON_UNESCAPED_UNICODE);
+    $beforeJson = json_encode(admin_audit_scrub($before), JSON_UNESCAPED_UNICODE);
+    $afterJson = json_encode(admin_audit_scrub($after), JSON_UNESCAPED_UNICODE);
+    if ($beforeJson === false) $beforeJson = '{}';
+    if ($afterJson === false) $afterJson = '{}';
     $ip = admin_client_ip();
-    $prev = (string)($db->query('SELECT row_hash FROM admin_audit ORDER BY id DESC LIMIT 1')->fetchColumn() ?: '');
-    $payload = implode('|', [$prev, $now, (string)$adminId, $adminEmail, $action, $entity, (string)$entityId, $beforeJson, $afterJson, $ip]);
-    $rowHash = hash('sha256', $payload);
 
-    $db->prepare(
-        'INSERT INTO admin_audit (admin_id, admin_email, action, entity, entity_id, before_json, after_json, ip, created_at, prev_hash, row_hash)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    )->execute([$adminId, $adminEmail, $action, $entity, $entityId, $beforeJson, $afterJson, $ip, $now, $prev, $rowHash]);
+    // Hash zinciri: eşzamanlı yazımlarda çatallanmayı önlemek için IMMEDIATE tx.
+    $ownTx = !$db->inTransaction();
+    $prev = '';
+    $rowHash = '';
+    $attempt = 0;
+    while (true) {
+        try {
+            if ($ownTx) $db->exec('BEGIN IMMEDIATE');
+            $prev = (string)($db->query('SELECT row_hash FROM admin_audit ORDER BY id DESC LIMIT 1')->fetchColumn() ?: '');
+            $payload = implode('|', [$prev, $now, (string)$adminId, $adminEmail, $action, $entity, (string)$entityId, $beforeJson, $afterJson, $ip]);
+            $rowHash = hash('sha256', $payload);
+            $db->prepare(
+                'INSERT INTO admin_audit (admin_id, admin_email, action, entity, entity_id, before_json, after_json, ip, created_at, prev_hash, row_hash)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            )->execute([$adminId, $adminEmail, $action, $entity, $entityId, $beforeJson, $afterJson, $ip, $now, $prev, $rowHash]);
+            if ($ownTx) $db->exec('COMMIT');
+            break;
+        } catch (Throwable $e) {
+            if ($ownTx) { try { $db->exec('ROLLBACK'); } catch (Throwable $e2) {} }
+            $attempt++;
+            if ($attempt >= 4) throw $e;
+            usleep(20000 * $attempt);
+        }
+    }
 
-    // Dış bütünlük kaydı (append-only dosya). DB ile çapraz doğrulama için.
     admin_audit_external_append([
         'ts' => $now,
         'admin_id' => $adminId,
@@ -519,10 +604,13 @@ function admin_audit_verify(PDO $db, int $limit = 5000): array {
             (string)($r['ip'] ?? ''),
         ]);
         $expected = hash('sha256', $payload);
-        if ((string)($r['prev_hash'] ?? '') !== $prev) {
+        $isLegacy = ((string)($r['row_hash'] ?? '') === '');
+        if (!$isLegacy && (string)($r['prev_hash'] ?? '') !== $prev) {
+            admin_audit_alarm($db, 'prev_hash uyuşmazlığı', (int)$r['id']);
             return ['ok' => false, 'error' => 'prev_hash uyuşmazlığı', 'id' => (int)$r['id'], 'checked' => $ok];
         }
-        if ((string)($r['row_hash'] ?? '') !== $expected) {
+        if (!$isLegacy && (string)($r['row_hash'] ?? '') !== $expected) {
+            admin_audit_alarm($db, 'row_hash uyuşmazlığı', (int)$r['id']);
             return ['ok' => false, 'error' => 'row_hash uyuşmazlığı', 'id' => (int)$r['id'], 'checked' => $ok];
         }
         $prev = $expected;
@@ -531,6 +619,13 @@ function admin_audit_verify(PDO $db, int $limit = 5000): array {
     $log = admin_audit_log_path();
     $logLines = is_file($log) ? count(file($log, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: []) : 0;
     return ['ok' => true, 'checked' => $ok, 'external_lines' => $logLines, 'external_path' => $log];
+}
+
+function admin_audit_alarm(PDO $db, string $reason, int $rowId = 0): void {
+    try {
+        admin_security_event($db, 0, 'admin.audit_integrity_failed', 'critical', ['reason' => $reason, 'row_id' => $rowId]);
+        admin_notify_security($db, 0, 'audit_integrity_failed', 'Denetim bütünlüğü bozuldu', 'Neden: ' . $reason . ' • Kayıt #' . $rowId);
+    } catch (Throwable $e) { /* alarm kaydı ana akışı bozmasın */ }
 }
 
 /* ---- Güvenlik olayları / bildirim ---- */
@@ -545,6 +640,12 @@ function admin_security_event(PDO $db, int $adminId, string $kind, string $sever
 function admin_notify_security(PDO $db, int $adminId, string $kind, string $subject, string $body): void {
     // Kritik olaylar: audit + ops e-postası (yapılandırılmışsa) + outbox kaydı.
     admin_security_event($db, $adminId, $kind, 'warn', ['subject' => $subject, 'body' => $body]);
+    // Aynı olay türü kısa sürede tekrar ediyorsa e-posta gönderme (bombardıman koruması).
+    try {
+        $st = $db->prepare('SELECT COUNT(*) FROM admin_security_events WHERE kind = ? AND created_at >= ?');
+        $st->execute([$kind, gmdate('Y-m-d H:i:s', time() - ADMIN_NOTIFY_DEDUPE)]);
+        if ((int)$st->fetchColumn() > 1) return;
+    } catch (Throwable $e) { /* dedupe kontrolü başarısızsa devam */ }
     $to = '';
     try { $to = (string)sys_setting($db, 'security_notify_email', ''); } catch (Throwable $e) { $to = ''; }
     if ($to === '') {
@@ -584,7 +685,10 @@ function admin_user_create(PDO $db, string $email, string $password, string $nam
 
     $db->prepare('INSERT INTO admin_users (email, password_hash, name, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
         ->execute([$email, password_hash($password, PASSWORD_DEFAULT), mb_substr(trim($name), 0, 80), $role, gmdate('Y-m-d H:i:s'), gmdate('Y-m-d H:i:s')]);
-    return ['ok' => true, 'id' => (int)$db->lastInsertId()];
+    $newId = (int)$db->lastInsertId();
+    admin_audit($db, 'admin.created', 'admin', $newId, [], ['email' => $email, 'role' => $role]);
+    admin_notify_security($db, $newId, 'admin_created', 'Yeni yönetici hesabı', 'E-posta: ' . $email . ' • Rol: ' . $role);
+    return ['ok' => true, 'id' => $newId];
 }
 
 function admin_user_update(PDO $db, int $id, array $in): array {
@@ -604,13 +708,26 @@ function admin_user_update(PDO $db, int $id, array $in): array {
     $sets[] = 'updated_at = ?'; $args[] = gmdate('Y-m-d H:i:s');
     $args[] = $id;
     $db->prepare('UPDATE admin_users SET ' . implode(', ', $sets) . ' WHERE id = ?')->execute($args);
+
+    // Hassas değişikliklerde tüm mevcut oturumları geçersiz kıl.
+    $revoke = [];
+    if (array_key_exists('role', $in) && (string)$in['role'] !== (string)$admin['role']) $revoke[] = 'role_changed';
+    if (array_key_exists('is_active', $in) && empty($in['is_active'])) $revoke[] = 'deactivated';
+    if (array_key_exists('password', $in) && (string)$in['password'] !== '') $revoke[] = 'password_changed';
+    if ($revoke) {
+        admin_session_revoke_all($db, $id, implode(',', $revoke));
+        admin_notify_security($db, $id, 'admin_sessions_revoked', 'Yönetici oturumları kapatıldı', 'Admin #' . $id . ' • Neden: ' . implode(',', $revoke));
+    }
     return ['ok' => true];
 }
 
 function admin_twofa_reset(PDO $db, int $id, string $actor = 'system'): array {
     $db->prepare("UPDATE admin_users SET twofa_secret_enc = '', twofa_enabled = 0, twofa_confirmed_at = NULL, updated_at = ? WHERE id = ?")
         ->execute([gmdate('Y-m-d H:i:s'), $id]);
+    $db->prepare('DELETE FROM admin_recovery_codes WHERE admin_id = ?')->execute([$id]);
+    admin_session_revoke_all($db, $id, 'twofa_reset');
     admin_audit($db, 'admin.twofa_reset', 'admin', $id, [], ['actor' => $actor]);
+    admin_notify_security($db, $id, 'admin_2fa_reset', 'Yönetici 2FA sıfırlandı', 'Admin #' . $id . ' • İşlemi yapan: ' . $actor);
     return ['ok' => true];
 }
 
