@@ -198,6 +198,7 @@ function app_alerts_page(PDO $db): void {
  */
 function app_entitlement_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('reports.penalty_detail');
     $mk = 'trendyol';
     [$period, $fromSql, $toSql, $from] = app_report_period();
 

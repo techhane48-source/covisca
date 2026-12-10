@@ -10,6 +10,7 @@ require_once __DIR__ . '/reports.php';
 
 function app_orders_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('orders');
     $mk = 'trendyol';
 
     [$period, $fromSql, $toSql] = app_report_period();
@@ -71,6 +72,7 @@ function app_orders_page(PDO $db): void {
     $tot = $st->fetch(PDO::FETCH_ASSOC) ?: ['c' => 0, 's' => 0, 'p' => 0];
 
     if (isset($_GET['export'])) {
+        app_require_feature('export.excel');
         $st = $db->prepare("SELECT order_number, package_id, status, order_date, sale, cost, extra_expense, commission, cargo,
                                    service_fee, net_kdv, stopaj, profit, margin, cost_missing
                             FROM orders WHERE $whereSql ORDER BY $orderSql");

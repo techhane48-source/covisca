@@ -16,6 +16,7 @@ require_once __DIR__ . '/../../lib/xlsx_write.php';
 
 function app_star_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('promo.tools');
     $base = '/panel/promosyon/avantajli-urun-etiketi';
     $exportsDir = covisca_data_dir() . '/exports';
 
@@ -355,6 +356,7 @@ function app_star_page(PDO $db): void {
 
 function app_star_download(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('export.excel');
     $name = (string)($_GET['f'] ?? '');
     if ($name === '' || !preg_match('/^covisca-etiket-' . $uid . '-\d{14}\.xlsx$/', $name)) { http_response_code(404); exit; }
     $path = covisca_data_dir() . '/exports/' . $name;

@@ -51,6 +51,7 @@ function campaign_files_meta(?array $upload): array {
 
 function app_campaign_files_page(PDO $db, string $type = 'offers'): void {
     $uid = app_require_user();
+    app_require_feature('promo.tools');
     $type = $type === 'basket' ? 'basket' : 'offers';
     $base = campaign_files_base($type);
     $label = campaign_files_label($type);
@@ -142,6 +143,7 @@ function app_campaign_files_page(PDO $db, string $type = 'offers'): void {
 
     /* ---- Dışa aktarım ---- */
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '') === 'export') {
+        app_require_feature('export.excel');
         if (!csrf_valid($_POST['_csrf'] ?? null)) {
             flash_set('bad', 'Oturum doğrulaması başarısız.');
             header('Location: ' . $base);

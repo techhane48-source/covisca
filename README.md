@@ -14,6 +14,7 @@ Pazaryeri (Trendyol) net kâr analizi — PHP 8.4 + SQLite. Melontik ile **bireb
 - Kâr Marjı Listesi'nden onaylı TSF güncelleme (önce rapor indirme, max 1.000 ürün, stok korunur)
 - Promosyon ekranlarında (komisyon/plus/etiket/flash/indirim) kâr eşiğine göre toplu seçim
 - E-posta: 13 kurumsal şablon, doğrulama kodu, şifre sıfırlama, yeni cihaz uyarısı, günlük kâr raporu, bağlantı hatası bildirimi
+- Abonelik: mağaza başına paket, 7 gün deneme, durum yönetimi, backend paket yetkileri (ödeme sağlayıcısından bağımsız)
 
 ## Gereksinimler
 
@@ -123,6 +124,40 @@ Motor: `lib/mail.php` (render + MIME + kuyruk), `lib/mail_events.php` (olaylar),
 Kurallar: 6 haneli kod (baştaki sıfır korunur), 5 dakika, 5 yanlış deneme, 60 sn yeniden gönderim aralığı,
 tek kullanımlık; kodlar HMAC ile saklanır. Şifre sıfırlama token'ı 32 bayt, 30 dakika, yalnız SHA-256 özeti.
 Doğrulama kodu ve token **kuyruğa yazılmaz**, anında gönderilir. E-posta doğrulanmadan panel açılmaz.
+
+## Abonelik
+
+**Model:** her abonelik **tek mağaza** içindir (`subscriptions.integration_id` UNIQUE). Aynı hesap
+farklı mağazalar için ayrı abonelik alabilir. `integrations` tekilliği `(user_id, marketplace, seller_id)`.
+
+| Tablo | İçerik |
+|---|---|
+| `plans` | ad, aylık/yıllık fiyat, deneme günü, grace, public/aktif |
+| `plan_features` | özellik anahtarı → açık/kapalı (hardcode değil) |
+| `plan_limits` | `report_days`, `max_products`, `max_stores` (-1 sınırsız) |
+| `subscriptions` | durum, deneme/period tarihleri, sağlayıcı, iptal/askı |
+| `subscription_events` | değişmez durum geçiş kaydı |
+| `store_trials` | mağaza başına ömür boyu 1 deneme (hesaplar arası suistimal engeli) |
+
+**Durumlar:** `trialing`, `active`, `past_due`, `canceled`, `expired`, `suspended`.
+Geçişler `lib/subscription.php` içindeki `SUB_TRANSITIONS` matrisine tabidir; her geçiş
+`subscription_events`'e yazılır. Süre bitince veri silinmez, yalnız erişim kapanır;
+yeniden abonelikte erişim geri açılır.
+
+**Özellik kapıları backend'de:**
+- Sayfalar: `app_require_feature('reports.basic' | 'promo.tools' | 'export.excel' | …)`
+- API: `covisca_api_user_paid()` (tüm veri uçları)
+- İndirmeler: ürün Excel, promosyon/plus/star/flash/tarife, kampanya dışa aktarma
+- Rapor penceresi: deneme 7 gün · Başlangıç 30 gün · Pro 3650 gün
+
+Yetkisiz istek **403 + kurumsal premium ekranı** alır. Plan/fiyat/özellik değişikliği
+veritabanından yapılır (ileride admin paneli). Ödeme sağlayıcısı henüz bağlı değildir;
+aktivasyon `sub_activate()` üzerinden sağlayıcı webhook'una hazırdır.
+
+**Mevcut müşteriler:** migration, bu sürümden önceki her mağazaya `legacy` aktif abonelik (10 yıl)
+yazar; erişim kesilmez. Yeni mağazalar deneme/ödeme akışına girer.
+
+`/panel/abonelik`: durum, mağaza listesi, deneme başlatma, paketler ve abonelik geçmişi.
 
 ## Dizin yapısı
 

@@ -14,6 +14,7 @@ require_once __DIR__ . '/reports.php';
 
 function app_pricing_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('promo.tools');
     $mk = 'trendyol';
     $rates = cargo_rates_load($db, $uid, $mk);
 
@@ -171,6 +172,7 @@ function app_pricing_page(PDO $db): void {
 
 function app_margin_list_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('promo.tools');
     $mk = 'trendyol';
 
     $q = trim((string)($_GET['q'] ?? $_POST['q'] ?? ''));

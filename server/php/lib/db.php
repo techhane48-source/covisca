@@ -747,6 +747,118 @@ function covisca_migrate(PDO $db): void {
         // Mevcut mükerrer kayıt varsa index kurulamaz; veri temizlenince kurulur.
     }
 
+    // ---- Ticari abonelik çekirdeği ----
+    $db->exec("CREATE TABLE IF NOT EXISTS plans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        price_monthly REAL NOT NULL DEFAULT 0,
+        price_yearly REAL NOT NULL DEFAULT 0,
+        currency TEXT NOT NULL DEFAULT 'TRY',
+        trial_days INTEGER NOT NULL DEFAULT 7,
+        grace_days INTEGER NOT NULL DEFAULT 3,
+        is_public INTEGER NOT NULL DEFAULT 1,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS plan_features (
+        plan_id INTEGER NOT NULL,
+        feature_key TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        PRIMARY KEY (plan_id, feature_key)
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS plan_limits (
+        plan_id INTEGER NOT NULL,
+        limit_key TEXT NOT NULL,
+        limit_value INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (plan_id, limit_key)
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS subscriptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        integration_id INTEGER NOT NULL,
+        plan_id INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'trialing',
+        provider TEXT NOT NULL DEFAULT 'manual',
+        provider_ref TEXT,
+        trial_started_at TEXT,
+        trial_ends_at TEXT,
+        current_period_start TEXT,
+        current_period_end TEXT,
+        cancel_at_period_end INTEGER NOT NULL DEFAULT 0,
+        canceled_at TEXT,
+        suspended_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (integration_id),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (integration_id) REFERENCES integrations(id) ON DELETE CASCADE
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON subscriptions(user_id, status)');
+    $db->exec("CREATE TABLE IF NOT EXISTS subscription_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subscription_id INTEGER NOT NULL,
+        from_status TEXT NOT NULL,
+        to_status TEXT NOT NULL,
+        reason TEXT NOT NULL DEFAULT '',
+        meta TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        FOREIGN KEY (subscription_id) REFERENCES subscriptions(id) ON DELETE CASCADE
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_sub_events ON subscription_events(subscription_id, id)');
+    // Deneme defteri: mağaza başına ömür boyu 1 deneme (hesaplar arası suistimal engeli).
+    $db->exec("CREATE TABLE IF NOT EXISTS store_trials (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        marketplace TEXT NOT NULL,
+        seller_id TEXT NOT NULL,
+        user_id INTEGER NOT NULL,
+        first_trial_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (marketplace, seller_id)
+    )");
+
+    // Plan tohumları yalnız tablo boşsa eklenir (admin sonradan değiştirebilir).
+    if ((int)$db->query('SELECT COUNT(*) FROM plans')->fetchColumn() === 0) {
+        $seed = [
+            ['trial', 'Ücretsiz Deneme', 0.0, 0.0, 7, 3, 0, 10, [
+                'dashboard' => 1, 'orders' => 1, 'products' => 1,
+            ], ['report_days' => 7, 'max_products' => 500, 'max_stores' => -1]],
+            ['starter', 'Başlangıç', 499.90, 4999.00, 7, 3, 1, 20, [
+                'dashboard' => 1, 'orders' => 1, 'products' => 1, 'reports.basic' => 1,
+                'reports.penalty_detail' => 1, 'export.excel' => 1, 'promo.tools' => 1, 'api.access' => 1,
+            ], ['report_days' => 30, 'max_products' => 5000, 'max_stores' => 3]],
+            ['pro', 'Profesyonel', 999.90, 9999.00, 7, 5, 1, 30, [
+                'dashboard' => 1, 'orders' => 1, 'products' => 1, 'reports.basic' => 1, 'reports.advanced' => 1,
+                'reports.penalty_detail' => 1, 'export.excel' => 1, 'promo.tools' => 1, 'api.access' => 1,
+            ], ['report_days' => 3650, 'max_products' => -1, 'max_stores' => -1]],
+            ['legacy', 'Mevcut Müşteri', 0.0, 0.0, 0, 3650, 0, 99, [
+                'dashboard' => 1, 'orders' => 1, 'products' => 1, 'reports.basic' => 1, 'reports.advanced' => 1,
+                'reports.penalty_detail' => 1, 'export.excel' => 1, 'promo.tools' => 1, 'api.access' => 1,
+            ], ['report_days' => 3650, 'max_products' => -1, 'max_stores' => -1]],
+        ];
+        $insPlan = $db->prepare(
+            "INSERT INTO plans (code, name, price_monthly, price_yearly, trial_days, grace_days, is_public, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        );
+        $insFeat = $db->prepare('INSERT INTO plan_features (plan_id, feature_key, enabled) VALUES (?, ?, ?)');
+        $insLim = $db->prepare('INSERT INTO plan_limits (plan_id, limit_key, limit_value) VALUES (?, ?, ?)');
+        foreach ($seed as [$code, $name, $pm, $py, $trialDays, $grace, $public, $sort, $features, $limits]) {
+            $insPlan->execute([$code, $name, $pm, $py, $trialDays, $grace, $public, $sort]);
+            $pid = (int)$db->lastInsertId();
+            foreach ($features as $k => $v) $insFeat->execute([$pid, $k, (int)$v]);
+            foreach ($limits as $k => $v) $insLim->execute([$pid, $k, (int)$v]);
+        }
+    }
+
+    // Mağaza başına TEK abonelik; entegrasyon tekilliği (user, marketplace, seller_id).
+    $db->exec('DROP INDEX IF EXISTS idx_integrations_user_market');
+    try {
+        $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_integrations_store ON integrations(user_id, marketplace, seller_id)');
+    } catch (Throwable $e) {
+        // Eski mükerrer kayıt varsa index kurulamaz; veri temizlenince kurulur.
+    }
+
     // Şema işaretleri (tek seferlik veri geçişleri).
     $db->exec("CREATE TABLE IF NOT EXISTS schema_meta (
         key TEXT PRIMARY KEY,
@@ -758,6 +870,48 @@ function covisca_migrate(PDO $db): void {
         $db->exec("UPDATE users SET email_verified_at = COALESCE(created_at, datetime('now'))
                    WHERE email_verified_at IS NULL OR email_verified_at = ''");
         $db->exec("INSERT INTO schema_meta (key, value) VALUES ('email_verify_backfill', datetime('now'))");
+    }
+
+    // Tek seferlik: bu sürümden önceki mağazalar mevcut müşteri sayılır (erişim kesilmez).
+    if ($db->query("SELECT value FROM schema_meta WHERE key = 'subscription_legacy_backfill'")->fetchColumn() === false) {
+        $legacyId = (int)($db->query("SELECT id FROM plans WHERE code = 'legacy' LIMIT 1")->fetchColumn() ?: 0);
+        if ($legacyId > 0) {
+            $missing = $db->query(
+                "SELECT i.id, i.user_id, i.marketplace, i.seller_id FROM integrations i
+                 LEFT JOIN subscriptions s ON s.integration_id = i.id WHERE s.id IS NULL"
+            )->fetchAll(PDO::FETCH_ASSOC);
+            $now = gmdate('Y-m-d H:i:s');
+            $end = gmdate('Y-m-d H:i:s', time() + 3650 * 86400);
+            $insSub = $db->prepare(
+                "INSERT INTO subscriptions (user_id, integration_id, plan_id, status, provider,
+                        current_period_start, current_period_end, created_at, updated_at)
+                 VALUES (?, ?, ?, 'active', 'legacy', ?, ?, ?, ?)"
+            );
+            $insEv = $db->prepare(
+                "INSERT INTO subscription_events (subscription_id, from_status, to_status, reason, meta, created_at)
+                 VALUES (?, 'none', 'active', 'mevcut müşteri (geçiş)', '{}', ?)"
+            );
+            $insTrial = $db->prepare(
+                'INSERT OR IGNORE INTO store_trials (marketplace, seller_id, user_id, first_trial_at) VALUES (?, ?, ?, ?)'
+            );
+            foreach ($missing as $m) {
+                $insSub->execute([(int)$m['user_id'], (int)$m['id'], $legacyId, $now, $end, $now, $now]);
+                $sid = (int)$db->lastInsertId();
+                $insEv->execute([$sid, $now]);
+                $insTrial->execute([(string)$m['marketplace'], trim((string)$m['seller_id']), (int)$m['user_id'], $now]);
+            }
+        }
+        $db->exec("INSERT INTO schema_meta (key, value) VALUES ('subscription_legacy_backfill', datetime('now'))");
+    }
+
+    // Tek seferlik: deneme planında mağaza sayısı sınırsız (suistimal mağaza başına engellenir).
+    if ($db->query("SELECT value FROM schema_meta WHERE key = 'sub_trial_slots'")->fetchColumn() === false) {
+        $trialPlanId = (int)($db->query("SELECT id FROM plans WHERE code = 'trial' LIMIT 1")->fetchColumn() ?: 0);
+        if ($trialPlanId > 0) {
+            $db->prepare("UPDATE plan_limits SET limit_value = -1 WHERE plan_id = ? AND limit_key = 'max_stores'")
+                ->execute([$trialPlanId]);
+        }
+        $db->exec("INSERT INTO schema_meta (key, value) VALUES ('sub_trial_slots', datetime('now'))");
     }
 
     // Sorgu performansı için index'ler (100+ mağaza hedefi). Idempotent.

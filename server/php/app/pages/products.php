@@ -11,6 +11,7 @@ require_once __DIR__ . '/../../lib/import_settings.php';
 
 function app_products_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('products');
     $mk = 'trendyol';
     $rates = cargo_rates_load($db, $uid, $mk);
 
@@ -337,6 +338,7 @@ function app_products_template(PDO $db): void {
  */
 function app_products_export(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('export.excel');
     $mk = 'trendyol';
     $st = $db->prepare('SELECT barcode, model_code, stock_code, category, name, price, stock, cost, cost_vat,
                                desi, delivery_type, extra_expense_pct, extra_expense, color, size, brand

@@ -17,6 +17,7 @@ function campaigns_base_url(): string {
 
 function app_campaigns_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('promo.tools');
     [$period, $fromSql, $toSql] = app_report_period();
     $rep = campaign_report($db, $uid, $fromSql, $toSql);
     $rows = $rep['rows'];
@@ -99,6 +100,7 @@ function app_campaigns_page(PDO $db): void {
 
 function app_campaign_detail_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('reports.advanced');
     [$period, $fromSql, $toSql] = app_report_period();
     $name = trim((string)($_GET['kampanya'] ?? ''));
 

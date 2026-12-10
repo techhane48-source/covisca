@@ -31,6 +31,11 @@ function app_report_period(): array {
         if ($validDate($f) && $validDate($t) && $f <= $t) {
             $from = new DateTimeImmutable($f . ' 00:00:00', $tz);
             $to = (new DateTimeImmutable($t . ' 00:00:00', $tz))->modify('+1 day');
+            $customFloor = sub_report_floor();
+            if ($customFloor !== null && $from < $customFloor) {
+                $from = $customFloor;
+                $GLOBALS['covisca_period_clamped'] = true;
+            }
             return ['custom', $from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s'), $from];
         }
         $period = '30';
@@ -49,6 +54,12 @@ function app_report_period(): array {
         'prevprevmonth' => $now->modify('first day of -2 months')->setTime(0, 0),
         default => $now->modify('-29 days')->setTime(0, 0),
     };
+    // Paket penceresi: deneme 7 gün, ücretli 30 gün (pro sınırsız).
+    $floor = sub_report_floor();
+    if ($floor !== null && $from < $floor) {
+        $from = $floor;
+        $GLOBALS['covisca_period_clamped'] = true;
+    }
     $to = $now;
     if ($period === 'yesterday') $to = $now->setTime(0, 0);
     if ($period === 'prevmonth') $to = $now->modify('first day of this month')->setTime(0, 0);
@@ -121,6 +132,7 @@ function report_xlsx(string $filename, array $header, array $rows, string $sheet
 
 function app_report_products_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('reports.basic');
     $mk = 'trendyol';
     [$period, $fromSql, $toSql, $from] = app_report_period();
 
@@ -289,6 +301,7 @@ function app_report_products_page(PDO $db): void {
 
 function app_report_categories_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('reports.advanced');
     $mk = 'trendyol';
     [$period, $fromSql, $toSql] = app_report_period();
 
@@ -352,6 +365,7 @@ function app_report_categories_page(PDO $db): void {
 
 function app_report_returns_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('reports.basic');
     $mk = 'trendyol';
     [$period, $fromSql, $toSql] = app_report_period();
 

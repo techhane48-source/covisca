@@ -29,6 +29,7 @@ require_once __DIR__ . '/lib/mailer.php';
 require_once __DIR__ . '/lib/mail.php';
 require_once __DIR__ . '/lib/verify.php';
 require_once __DIR__ . '/lib/mail_events.php';
+require_once __DIR__ . '/lib/subscription.php';
 
 date_default_timezone_set('Europe/Istanbul');
 
@@ -70,6 +71,11 @@ foreach ($users as $u) {
 
     $s = settings_get($db, $uid);
     if ((int)$s['mail_daily'] !== 1 && !$force) {
+        $skipped++;
+        continue;
+    }
+    // Paket erişimi olmayan (deneme/abonelik bitmiş) kullanıcıya rapor gönderilmez.
+    if (!sub_can(sub_entitlements($db, $uid), 'dashboard')) {
         $skipped++;
         continue;
     }

@@ -58,6 +58,7 @@ function promo_band(array $item, int $band, ?array $product, array $settings, ar
 
 function app_promo_tariff_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('promo.tools');
     $mk = 'trendyol';
     $base = '/panel/promosyon/urun-komisyon-tarifesi';
     $exportsDir = covisca_data_dir() . '/exports';
@@ -1027,6 +1028,7 @@ function app_promo_tariff_page(PDO $db): void {
 /** Oluşturulan Excel'i indirir. */
 function app_promo_tariff_download(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('export.excel');
     covisca_session_start();
     $name = (string)($_GET['f'] ?? '');
     if ($name === '' || !preg_match('/^covisca-komisyon-' . $uid . '-\d{14}\.xlsx$/', $name)) {

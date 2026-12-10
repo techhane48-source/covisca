@@ -16,6 +16,7 @@ function campaign_builder_base(): string {
 
 function app_campaign_builder_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('promo.tools');
     $base = campaign_builder_base();
     $exportsDir = covisca_data_dir() . '/exports';
 

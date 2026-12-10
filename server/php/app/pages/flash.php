@@ -33,6 +33,7 @@ function flash_row_profit(PDO $db, int $uid, array $row, array $settings, array 
 
 function app_flash_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('promo.tools');
     $base = '/panel/promosyon/flash-urunler';
     $exportsDir = covisca_data_dir() . '/exports';
 
@@ -554,6 +555,7 @@ function app_flash_page(PDO $db): void {
 /** Oluşturulan flash Excel'ini indirir. */
 function app_flash_download(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('export.excel');
     covisca_session_start();
     $name = (string)($_GET['f'] ?? '');
     if ($name === '' || !preg_match('/^covisca-flash-' . $uid . '-\d{14}\.xlsx$/', $name)) {

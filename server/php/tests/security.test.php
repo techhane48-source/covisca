@@ -48,24 +48,29 @@ for ($i = 0; $i < 5; $i++) register_throttle_record($db, $ip3);
 ok('5 kayıttan sonra kayıt engellenir', empty(register_throttle_check($db, $ip3)['ok']));
 ok('başka IP etkilenmez', !empty(register_throttle_check($db, '192.0.2.45')['ok']));
 
-/* 4) Kullanıcı + pazaryeri başına tek entegrasyon (unique index) */
+/* 4) Mağaza tekilliği: aynı satıcı mükerrer olamaz, farklı mağaza eklenebilir */
 $db->exec("INSERT INTO users (email, password_hash) VALUES ('ent@covisca.com', 'x')");
 $uid = (int)$db->lastInsertId();
 $okSave = integration_save($db, $uid, 'trendyol', '111', 'k', 's');
 ok('ilk entegrasyon kaydı', !empty($okSave['ok']));
 $dupThrew = false;
 try {
-    $db->exec("INSERT INTO integrations (user_id, marketplace, seller_id, api_key_enc, api_secret_enc) VALUES ($uid, 'trendyol', '222', 'k2', 's2')");
+    $db->exec("INSERT INTO integrations (user_id, marketplace, seller_id, api_key_enc, api_secret_enc) VALUES ($uid, 'trendyol', '111', 'k2', 's2')");
 } catch (Throwable $e) {
     $dupThrew = true;
 }
-ok('ikinci entegrasyon DB seviyesinde reddedilir', $dupThrew);
-$upd = integration_save($db, $uid, 'trendyol', '333', 'k3', 's3');
-ok('upsert aynı kaydı günceller', !empty($upd['ok']));
-check('satır sayısı 1', (string)(int)$db->query("SELECT COUNT(*) FROM integrations WHERE user_id = $uid")->fetchColumn(), '1');
+ok('aynı mağaza DB seviyesinde reddedilir', $dupThrew);
 
-/* 5) CLI betikleri web erişimine kapalı */
-$root = dirname(__DIR__);
+$second = integration_save($db, $uid, 'trendyol', '222', 'k4', 's4');
+ok('farklı mağaza eklenebilir', !empty($second['ok']));
+check('iki mağaza satırı', (string)(int)$db->query("SELECT COUNT(*) FROM integrations WHERE user_id = $uid")->fetchColumn(), '2');
+
+$upd = integration_save($db, $uid, 'trendyol', '333', 'k3', 's3');
+ok('yeni mağaza upsert ile eklenir', !empty($upd['ok']));
+$again = integration_save($db, $uid, 'trendyol', '333', 'k5', 's5');
+check('aynı mağaza güncellenir (yeni satır açmaz)', (string)(int)$again['id'], (string)(int)$upd['id']);
+
+/* 5) CLI betikleri web erişimine kapalı */$root = dirname(__DIR__);
 $unguarded = [];
 foreach (glob($root . '/*.php') as $f) {
     $src = (string)file_get_contents($f);
@@ -90,6 +95,18 @@ $req = reset_request($db, 'ent@covisca.com', '192.0.2.1');
 $token = (string)($req['mail']['token'] ?? '');
 ok('token 64 hex', preg_match('/^[a-f0-9]{64}$/', $token) === 1);
 check('token düz metin saklanmaz', (string)(int)$db->query('SELECT COUNT(*) FROM password_resets WHERE token_hash = ' . $db->quote($token))->fetchColumn(), '0');
+
+/* 8) SSRF koruması: özel/ayrılmış adresler reddedilir, genel IP kabul */
+require_once __DIR__ . '/../lib/feed.php';
+ok('127.0.0.1 reddedilir', empty(feed_url_guard('http://127.0.0.1/feed.xml')['ok']));
+ok('169.254.169.254 reddedilir', empty(feed_url_guard('http://169.254.169.254/latest/meta-data')['ok']));
+ok('localhost reddedilir', empty(feed_url_guard('http://localhost/feed.xml')['ok']));
+ok('10.0.0.0/8 reddedilir', empty(feed_url_guard('http://10.1.2.3/feed.xml')['ok']));
+ok('192.168/16 reddedilir', empty(feed_url_guard('http://192.168.1.5/feed.xml')['ok']));
+ok('file:// reddedilir', empty(feed_url_guard('file:///etc/passwd')['ok']));
+ok('*.internal reddedilir', empty(feed_url_guard('http://db.internal/feed.xml')['ok']));
+$pub = feed_url_guard('https://93.184.216.34/feed.xml');
+ok('genel IP kabul edilir', !empty($pub['ok']) && (int)$pub['port'] === 443);
 
 echo $failed === 0
     ? "✔ PHP güvenlik testi geçti: {$passed} kontrol.\n"

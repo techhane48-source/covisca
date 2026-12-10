@@ -21,13 +21,14 @@ function integration_save(PDO $db, int $userId, string $marketplace, string $sel
     $keyEnc = covisca_encrypt($apiKey);
     $secretEnc = covisca_encrypt($apiSecret);
 
-    $st = $db->prepare('SELECT id FROM integrations WHERE user_id = ? AND marketplace = ?');
-    $st->execute([$userId, $marketplace]);
+    // Mağaza kimliği: aynı kullanıcı aynı pazaryerinde FARKLI satıcı mağazaları ekleyebilir.
+    $st = $db->prepare('SELECT id FROM integrations WHERE user_id = ? AND marketplace = ? AND seller_id = ?');
+    $st->execute([$userId, $marketplace, $sellerId]);
     $row = $st->fetch();
 
     if ($row) {
-        $up = $db->prepare("UPDATE integrations SET seller_id = ?, api_key_enc = ?, api_secret_enc = ?, store_name = ?, status = 'pending' WHERE id = ?");
-        $up->execute([$sellerId, $keyEnc, $secretEnc, $storeName, (int)$row['id']]);
+        $up = $db->prepare("UPDATE integrations SET api_key_enc = ?, api_secret_enc = ?, store_name = ?, status = 'pending' WHERE id = ?");
+        $up->execute([$keyEnc, $secretEnc, $storeName, (int)$row['id']]);
         return ['ok' => true, 'id' => (int)$row['id']];
     }
 
@@ -42,7 +43,7 @@ function integration_save(PDO $db, int $userId, string $marketplace, string $sel
  */
 function integration_credentials(PDO $db, int $userId, string $marketplace): ?array {
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
-    $st = $db->prepare('SELECT seller_id, api_key_enc, api_secret_enc FROM integrations WHERE user_id = ? AND marketplace = ?');
+    $st = $db->prepare('SELECT seller_id, api_key_enc, api_secret_enc FROM integrations WHERE user_id = ? AND marketplace = ? ORDER BY id LIMIT 1');
     $st->execute([$userId, $marketplace]);
     $row = $st->fetch();
     if (!$row) return null;

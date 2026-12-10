@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../lib/view.php';
 require_once __DIR__ . '/../lib/verify.php';
+require_once __DIR__ . '/../lib/subscription.php';
 
 /** Menü tanımı: [grup başlığı => [ [etiket, yol], ... ]]. */
 function app_nav(): array {
@@ -44,6 +45,7 @@ function app_nav(): array {
         ],
         'Yönetim' => [
             ['Ürün Ayarları', '/panel/urunler'],
+            ['Abonelik', '/panel/abonelik'],
             ['Ayarlar', '/panel/ayarlar'],
             ['Entegrasyon', '/panel/entegrasyon'],
         ],
@@ -80,6 +82,29 @@ function app_require_user(): int {
     }
 
     return $uid;
+}
+
+/**
+ * Paket yetkisi (backend). Yetki yoksa kurumsal premium ekranı basar ve çıkar.
+ * Süper admin / legacy planlar tüm özelliklere sahiptir (DB'de tanımlı).
+ */
+function app_require_feature(string $feature): void {
+    $db = $GLOBALS['db'] ?? null;
+    if (!$db instanceof PDO) return;
+
+    $uid = covisca_current_user();
+    if ($uid === null) {
+        header('Location: /giris');
+        exit;
+    }
+
+    $ent = sub_entitlements($db, $uid);
+    if (sub_can($ent, $feature)) return;
+
+    require_once __DIR__ . '/pages/subscription.php';
+    if (!headers_sent()) http_response_code(403);
+    app_premium_page($db, $feature);
+    exit;
 }
 
 /** Oturumdaki e-posta; yoksa veritabanından bir kez okunup oturuma yazılır. */
@@ -170,8 +195,7 @@ function app_layout_end(): void {
 }
 
 /** Sayfa içi kart başlığı. */
-function app_page_head(string $title, string $subtitle = '', string $actions = ''): void {
-    ?>
+function app_page_head(string $title, string $subtitle = '', string $actions = ''): void {    ?>
     <div class="page-head">
       <div>
         <h2><?= view_e($title) ?></h2>

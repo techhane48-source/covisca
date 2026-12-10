@@ -160,16 +160,25 @@ oluşabilirdi (tek mağaza kuralının da temeli).
 
 ---
 
-### P2-1 — `feed.php` üzerinden SSRF (ORTA, açık)
+### P2-1 — `feed.php` SSRF (ORTA → **kapatıldı**)
 
-**Dosya:** `server/php/lib/feed.php:21-44`
+**Dosya:** `server/php/lib/feed.php:21` (`feed_url_guard` + `feed_fetch`)
 
-**Açıklama:** `feed_url` kullanıcıdan geliyor ve sunucu tarafından çekiliyor. Şema http(s) ile
-sınırlı ve 20 MB/30 sn limit var; ancak `127.0.0.1`, `10.0.0.0/8`, `169.254.169.254` gibi iç adresler
-engellenmiyor. Kimlik doğrulamalı bir kullanıcı iç ağ servislerini yoklayabilir.
+**Yeniden değerlendirme (gerçek etki):** URL yalnız kimliği doğrulanmış kullanıcının kendi
+ayarından geliyor; yanıt ürün maliyet/stok alanlarına parse ediliyor. Bu nedenle etki
+"kör istek" düzeyindeydi: iç ağdaki servislerin varlığını yoklama, hata mesajı üzerinden kısmi
+bilgi sızıntısı ve yönlendirme ile kısıt atlatma. Kritik veri sızıntısı değil, **orta** risk.
 
-**Öneri:** Çözümlenen IP'yi `FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE` ile doğrula,
-yönlendirmeleri elle takip et ve her adımda kontrol et.
+**Düzeltme:**
+- Tüm A/AAAA kayıtları `FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE` ile doğrulanır
+  (127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, ::1, fc00::/7 reddedilir).
+- `localhost`, `*.internal` reddedilir.
+- `CURLOPT_FOLLOWLOCATION = false`; 3xx yanıt hata sayılır (redirect ile atlatma engellenir).
+- `CURLOPT_RESOLVE` ile çözümlenen IP sabitlenir (DNS rebinding engeli).
+- 20 MB / 30 sn sınırları korunur.
+
+**Kanıt:** `feed_url_guard` birim testleri (`security.test.php` + yeni kontroller) ve
+`http://127.0.0.1/...`, `http://169.254.169.254/...`, `http://localhost/...` reddi.
 
 ---
 
@@ -227,6 +236,25 @@ fark yalnız **gösterim** (`calc_format`) tarafında 1 kuruş. Kapatmak için `
 
 ---
 
+### P1-8 — Paket yetkileri yalnız frontend'de olabilirdi (YÜKSEK → kapatıldı)
+
+**Yeni dosyalar:** `lib/subscription.php`, `app/pages/subscription.php`
+
+**Kontrol noktaları:**
+- Sayfa: `app_require_feature()` — 20+ sayfa fonksiyonunda
+- API: `covisca_api_user_paid()` — tüm `/api/*` veri uçlarında
+- İndirme: ürün Excel, promosyon/plus/star/flash/tarife indirmeleri, kampanya dışa aktarma
+- Rapor penceresi: `sub_report_floor()` — deneme 7 gün, ücretli 30, pro 3650
+
+**Yetki atlatma testi (HTTP):** deneme kullanıcısı rapor/promosyon/hakediş/Excel/API uçlarında
+**403 + premium ekran**; abonelik aktive edilince aynı uçlar **200**. Süre bitince tekrar **403**.
+Aynı kullanıcının 2 mağazasından birinde abonelik varken diğeri **yetkisiz** kalıyor
+(`sub_entitlements_for_store`).
+
+**Sonuç:** İstemci tarafı gizleme tek savunma değil; karar sunucuda veriliyor.
+
+---
+
 ## 3. Yapılan pozitif kontroller
 
 | Kontrol | Sonuç |
@@ -260,18 +288,19 @@ fark yalnız **gösterim** (`calc_format`) tarafında 1 kuruş. Kapatmak için `
 | V8 Veri koruma | ❌ | KVKK saklama/silme politikası yok |
 | V9 İletişim | ✅ | TLS, DKIM/SPF/DMARC `pass` |
 | V10 Kötü amaçlı kod | ✅ | `eval`/`exec`/dinamik include yok |
-| V11 İş mantığı | ⚠️ | Abonelik/limit iş kuralları yok |
+| V11 İş mantığı | ✅ | Abonelik durumları, paket yetkileri, deneme suistimali backend'de |
 | V12 Dosya | ✅ | Boyut/açılım sınırı, uzantı kontrolü |
-| V13 API | ✅ | Kimlik + CSRF + metot kontrolü |
+| V13 API | ✅ | Kimlik + CSRF + metot + paket yetkisi |
 | V14 Yapılandırma | ⚠️ | `.env` iyi; CSP ve güvenlik duvarı yok |
 
 ---
 
 ## 5. Açık risklerin öncelik sırası
 
-1. Abonelik/ödeme olmadığı için **ücretsiz ve sınırsız** kullanım (iş riski).
-2. SSRF (P2-1) — iç ağ keşfi.
-3. CSP yokluğu (P2-2) — XSS savunma derinliği eksik.
-4. Trendyol hız sınırı (P2-3) — 100 mağazada 429.
-5. Merkezî log/alarm yokluğu (V7) — olay müdahalesi yavaş.
-6. 2FA yokluğu — satıcı hesabı ele geçirilirse maliyet/fiyat verisi açığa çıkar.
+1. **Ödeme sağlayıcısı yok** — abonelik satın alınamıyor (iş riski).
+2. Admin paneli / audit log yokluğu (P1-4).
+3. KVKK hesap silme ve veri dışa aktarma yokluğu (P1-5).
+4. CSP yokluğu (P2-2) — XSS savunma derinliği eksik.
+5. Trendyol hız sınırı (P2-3) — 100 mağazada 429.
+6. Merkezî log/alarm yokluğu (V7) — olay müdahalesi yavaş.
+7. 2FA yokluğu — satıcı hesabı ele geçirilirse maliyet/fiyat verisi açığa çıkar.

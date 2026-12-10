@@ -11,14 +11,14 @@ kontroller **salt okuma**dır. Gerçek ödeme alınmadı, canlı mağazada yazma
 
 | Tür | Dosya / araç | Kapsam |
 |---|---|---|
-| Birim | 28 `*.test.php` (958 kontrol) | motor, kargo, iade, rapor, e-posta, güvenlik, kampanya, tarife |
-| Entegrasyon | `order.test.php`, `sync.test.php`, `mail.test.php`, `auth_email.test.php` | uçtan uca sipariş/senkron/mail/hesap akışı |
+| Birim | 29 `*.test.php` (1041 kontrol) | motor, kargo, iade, rapor, e-posta, güvenlik, **abonelik**, kampanya, tarife |
+| Entegrasyon | `order.test.php`, `sync.test.php`, `mail.test.php`, `auth_email.test.php`, `subscription.test.php` | uçtan uca sipariş/senkron/mail/hesap/abonelik |
 | Bağımsız finans | `audit-financial.php` (geçici) | 3.027 kontrol, motor fonksiyonlarını kullanmaz |
 | Tenant izolasyonu | `audit-tenant.php` (geçici) | 19 kontrol |
-| HTTP duman | `audit-perf.php`, `audit-security-http.php` | 24 sayfa + 5 güvenlik senaryosu |
-| Eşzamanlılık | `audit-concurrency.php` | 4 paralel yazar × 150 kayıt |
+| HTTP duman | `audit-perf.php`, `audit-security-http.php`, `audit-sub-http.php` | 24 sayfa + 5 güvenlik + 19 abonelik senaryosu |
+| Eşzamanlılık | `audit-concurrency.php`, `audit-sub-concurrency.php` | 4 paralel yazar / 4 paralel abonelik |
 | Gerçek SMTP | canlı gönderim + IMAP doğrulama | 6 şablon, DKIM/SPF/DMARC |
-| Regresyon | tüm suite, her düzeltmeden sonra | 28 dosya |
+| Regresyon | tüm suite, her düzeltmeden sonra | 29 dosya |
 
 > Geçici denetim betikleri `%TEMP%` altında tutuldu; depoya eklenmedi (tek seferlik denetim araçları).
 
@@ -70,12 +70,13 @@ php server/php/backup.php 14
 | products | 46 | ✅ |
 | product_fields | 16 | ✅ |
 | reports | 16 | ✅ |
-| **security (yeni)** | 16 | ✅ |
+| **security (güncel)** | 26 | ✅ |
 | settings_recalc | 26 | ✅ |
+| **subscription (yeni)** | 73 | ✅ |
 | sync | 22 | ✅ |
 | tariff | 59 | ✅ |
 | view | 14 | ✅ |
-| **Toplam** | **958** | **0 hata** |
+| **Toplam** | **1041** | **0 hata** |
 
 ### 3.2 Bağımsız finansal doğrulama
 
@@ -161,6 +162,50 @@ WAL + `busy_timeout=5000` yeterli. (Not: 100 mağaza ölçeği test edilmedi.)
 kayıt → /dogrula · doğrulanmadan /panel → /dogrula
 kod → /panel · hoş geldin kuyruğa → gönderildi
 şifre sıfırlama: eski şifre reddedildi, yeni çalıştı, token tek kullanım
+```
+
+### 3.10 Abonelik çekirdeği (73 kontrol)
+
+| Grup | Sonuç |
+|---|---|
+| Planların DB'den gelmesi, fiyat değişiminin yansıması | ✅ |
+| 7 gün deneme, `trialing`, deneme defteri | ✅ |
+| Aynı mağaza farklı hesap → deneme reddi | ✅ |
+| Aynı mağaza tekrar deneme → red | ✅ |
+| Farklı mağaza → ayrı deneme | ✅ |
+| Durum geçiş matrisi (izinli/izinsiz) | ✅ |
+| Süre bitişi → `expired`, erişim kapanır, veri durur | ✅ |
+| `past_due` grace → `expired` | ✅ |
+| Dönem sonunda iptal | ✅ |
+| Yeniden abonelik → erişim geri | ✅ |
+| Mağazalar arası yetki ayrımı | ✅ |
+| Rapor penceresi (7 / 30 / 3650 gün) | ✅ |
+| Mağaza kotası (`max_stores`) | ✅ |
+| Aynı mağazaya ikinci abonelik satırı DB'de engelli | ✅ |
+
+### 3.11 Eşzamanlı abonelik oluşturma
+
+```
+4 paralel süreç, aynı mağaza → başarılı: 1
+subscriptions: 1 · store_trials: 1 · subscription_events: 1 · integrity: ok
+Diğer süreçler: "zaten aktif abonelik" veya "sistem yoğun" (500 yok)
+```
+
+### 3.12 Abonelik HTTP akışı (19 senaryo)
+
+```
+mağazasız panel 200 · ürün raporu 403 (premium)
+deneme başladı → panel 200 · ürün raporu/promosyon/hakediş/Excel/API 403
+starter aktif → aynı uçlar 200
+süre bitince → rapor ve panel 403 · veri korunuyor
+yeniden abonelik → 200
+```
+
+### 3.13 SSRF koruması (8 birim kontrol)
+
+```
+127.0.0.1 · 169.254.169.254 · localhost · 10.x · 192.168.x · file:// · *.internal → red
+genel IP (ör. 93.184.216.34) → kabul, port 443
 ```
 
 ---

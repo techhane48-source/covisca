@@ -28,6 +28,7 @@ require_once __DIR__ . '/../lib/mail.php';
 require_once __DIR__ . '/../lib/verify.php';
 require_once __DIR__ . '/../lib/mail_events.php';
 require_once __DIR__ . '/../lib/throttle.php';
+require_once __DIR__ . '/../lib/subscription.php';
 
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
@@ -125,6 +126,20 @@ function covisca_api_csrf(): void {
     }
 }
 
+/** API + paket yetkisi (backend'de uygulanır; frontend'e güvenilmez). */
+function covisca_api_user_paid(PDO $db): int {
+    $uid = covisca_api_user($db);
+    if (!sub_can(sub_entitlements($db, $uid), 'api.access')) {
+        http_response_code(403);
+        covisca_respond_json([
+            'ok' => false,
+            'error' => 'Bu özellik için aktif abonelik gerekli',
+            'upgrade' => '/panel/abonelik',
+        ]);
+    }
+    return $uid;
+}
+
 /** Yer tutucu (henüz yazılmamış) modül tanımı. */
 function covisca_placeholder_for(string $route): ?array {
     $map = [
@@ -199,6 +214,7 @@ if ($route === '/panel' || str_starts_with($route, '/panel/')) {
     require_once __DIR__ . '/../app/pages/ads_live.php';
     require_once __DIR__ . '/../app/pages/alerts_entitlement.php';
     require_once __DIR__ . '/../app/pages/pricing_margin.php';
+    require_once __DIR__ . '/../app/pages/subscription.php';
     require_once __DIR__ . '/../app/pages/buybox.php';
     require_once __DIR__ . '/../app/pages/placeholder.php';
 
@@ -266,6 +282,10 @@ if ($route === '/panel' || str_starts_with($route, '/panel/')) {
     }
     if ($route === '/panel/entegrasyon') {
         app_integration_page($db);
+        exit;
+    }
+    if ($route === '/panel/abonelik') {
+        app_subscription_page($db);
         exit;
     }
     if ($route === '/panel/ayarlar') {
@@ -382,46 +402,46 @@ try {
 
         case '/api/integration':
             if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_api_user($db);
+            $uid = covisca_api_user_paid($db);
             covisca_api_csrf();
             covisca_respond_json(handle_integration_save($db, $uid, covisca_json_input()));
 
         case '/api/products/cost':
             if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_api_user($db);
+            $uid = covisca_api_user_paid($db);
             covisca_api_csrf();
             covisca_respond_json(handle_product_set_cost($db, $uid, covisca_json_input()));
 
         case '/api/products/desi':
             if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_api_user($db);
+            $uid = covisca_api_user_paid($db);
             covisca_api_csrf();
             covisca_respond_json(handle_product_set_desi($db, $uid, covisca_json_input()));
 
         case '/api/products/desi/bulk':
             if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_api_user($db);
+            $uid = covisca_api_user_paid($db);
             covisca_api_csrf();
             covisca_respond_json(handle_product_set_desis_bulk($db, $uid, covisca_json_input()));
 
         case '/api/products':
             if ($method !== 'GET') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_api_user($db);
+            $uid = covisca_api_user_paid($db);
             covisca_respond_json(handle_products_list($db, $uid, covisca_json_input()));
 
         case '/api/dashboard':
             if ($method !== 'GET') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_api_user($db);
+            $uid = covisca_api_user_paid($db);
             covisca_respond_json(handle_dashboard($db, $uid, covisca_json_input()));
 
         case '/api/orders/summary':
             if ($method !== 'GET') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_api_user($db);
+            $uid = covisca_api_user_paid($db);
             covisca_respond_json(handle_orders_summary($db, $uid, covisca_json_input()));
 
         case '/api/orders':
             if ($method !== 'GET') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_api_user($db);
+            $uid = covisca_api_user_paid($db);
             covisca_respond_json(handle_orders_list($db, $uid, covisca_json_input()));
 
         default:

@@ -10,6 +10,7 @@ require_once __DIR__ . '/../../lib/reports.php';
 
 function app_dashboard_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('dashboard');
     $mk = 'trendyol';
 
     $intg = $db->prepare('SELECT status, last_error, last_sync_at, last_full_sync_at FROM integrations WHERE user_id = ? AND marketplace = ? ORDER BY id LIMIT 1');
@@ -38,6 +39,9 @@ function app_dashboard_page(PDO $db): void {
     if ($period === 'yesterday') $to = $now->setTime(0, 0);
     if ($period === 'prevmonth') $to = $now->modify('first day of this month')->setTime(0, 0);
     if ($period === 'prevprevmonth') $to = $now->modify('first day of last month')->setTime(0, 0);
+    // Paket penceresi (deneme 7 gün / ücretli 30 gün / pro sınırsız).
+    $dashFloor = sub_report_floor();
+    if ($dashFloor !== null && $from < $dashFloor) $from = $dashFloor;
     $fromSql = $from->format('Y-m-d H:i:s');
     $toSql = $to->format('Y-m-d H:i:s');
 

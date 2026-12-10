@@ -125,7 +125,10 @@ kargo kaynağı kırılım raporunu bölüyor.
 
 ## 6. Sonuç
 
-- Kâr motoru **matematiksel olarak doğru** ve bağımsız hesaplayıcıyla 3.027 kontrolde eşleşiyor.
+- Kâr motoru **matematiksel olarak doğru**; bağımsız hesaplayıcıyla 3.027 kontrolde eşleşiyor.
 - Kayıtlı 8.260 maliyeti tam siparişte kâr = bileşenlerinin toplamı; sapma yok.
+- Abonelik/paket kapıları **yalnızca erişimi** kısıtlar; hiçbir finansal formül, yuvarlama veya
+  rapor toplamı değiştirilmedi. Yetki kapıları eklendikten sonra 1.041 kontrolün tamamı yeşil.
 - Bilinen tek fark, negatif yarım kuruşta **gösterim** düzeyinde 1 kuruşluk tutarsızlık (P3).
-- Finansal açıdan **kritik hata bulunmadı**; lansman engeli finans değil, abonelik/ödeme kapsamıdır.
+- Finansal açıdan **kritik hata bulunmadı**; lansman engeli finans değil, ödeme sağlayıcısı ve
+  KVKK/admin kapsamıdır.

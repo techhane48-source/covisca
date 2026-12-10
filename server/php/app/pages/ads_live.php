@@ -18,6 +18,7 @@ require_once __DIR__ . '/../../lib/sync_run.php';
 
 function app_report_ads_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('reports.advanced');
     $mk = 'trendyol';
     [$period, $fromSql, $toSql, $from] = app_report_period();
 

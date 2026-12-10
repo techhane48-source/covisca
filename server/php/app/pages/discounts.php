@@ -58,6 +58,7 @@ function discount_price_text(float $p): string {
 
 function app_discounts_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('promo.tools');
     $base = discounts_base();
     $settings = settings_get($db, $uid);
 

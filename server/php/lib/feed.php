@@ -18,27 +18,80 @@ require_once __DIR__ . '/settings.php';
 
 const FEED_MAX_BYTES = 20 * 1024 * 1024;
 
+/**
+ * SSRF koruması: yalnız genel (public) IP'lere izin verir.
+ * Özel/ayrılmış aralıklar (127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, ::1, fc00::/7 …)
+ * reddedilir. Yönlendirme takibi kapalıdır (redirect ile atlatma engellenir).
+ * @return array{ok:bool, ip?:string, host?:string, port?:int, error?:string}
+ */
+function feed_url_guard(string $url): array {
+    $p = parse_url($url);
+    if (!is_array($p) || !in_array(strtolower((string)($p['scheme'] ?? '')), ['http', 'https'], true)) {
+        return ['ok' => false, 'error' => 'Adres http(s) ile başlamalı.'];
+    }
+    $host = (string)($p['host'] ?? '');
+    if ($host === '') return ['ok' => false, 'error' => 'Adres geçersiz.'];
+
+    $lower = strtolower($host);
+    if ($lower === 'localhost' || str_ends_with($lower, '.localhost') || str_ends_with($lower, '.internal')) {
+        return ['ok' => false, 'error' => 'Bu adres güvenlik nedeniyle kullanılamaz.'];
+    }
+
+    $port = (int)($p['port'] ?? (strtolower((string)$p['scheme']) === 'https' ? 443 : 80));
+
+    // IP doğrudan yazıldıysa DNS'e gerek yok.
+    if (filter_var($host, FILTER_VALIDATE_IP)) {
+        $ips = [$host];
+    } else {
+        $ips = [];
+        $v4 = @gethostbynamel($host);
+        if (is_array($v4)) $ips = $v4;
+        $v6 = @dns_get_record($host, DNS_AAAA);
+        if (is_array($v6)) {
+            foreach ($v6 as $rec) if (!empty($rec['ipv6'])) $ips[] = (string)$rec['ipv6'];
+        }
+    }
+    if (!$ips) return ['ok' => false, 'error' => 'Adres çözümlenemedi.'];
+
+    foreach ($ips as $ip) {
+        if (!filter_var($ip, FILTER_VALIDATE_IP)) return ['ok' => false, 'error' => 'Geçersiz IP.'];
+        $public = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+        if ($public === false) {
+            return ['ok' => false, 'error' => 'Yalnız herkese açık adresler kullanılabilir.'];
+        }
+    }
+
+    return ['ok' => true, 'ip' => $ips[0], 'host' => $host, 'port' => $port];
+}
+
 /** URL'den içerik indirir. @return array{ok:bool, body?:string, error?:string, http?:int} */
 function feed_fetch(string $url): array {
-    if (!preg_match('#^https?://#i', $url)) return ['ok' => false, 'error' => 'Adres http(s) ile başlamalı.'];
+    $guard = feed_url_guard($url);
+    if (empty($guard['ok'])) return ['ok' => false, 'error' => (string)($guard['error'] ?? 'Adres reddedildi.')];
+
     $ch = curl_init($url);
-    curl_setopt_array($ch, [
+    $opts = [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_MAXREDIRS => 5,
+        CURLOPT_FOLLOWLOCATION => false,   // redirect ile SSRF atlatmasını engelle
         CURLOPT_TIMEOUT => 30,
         CURLOPT_CONNECTTIMEOUT => 10,
         CURLOPT_USERAGENT => 'covisca-feed/1.0',
         CURLOPT_MAXFILESIZE => FEED_MAX_BYTES,
         CURLOPT_SSL_VERIFYPEER => true,
         CURLOPT_SSL_VERIFYHOST => 2,
-    ]);
+    ];
+    // DNS rebinding'e karşı: çözümlenen IP'yi sabitle (yalnız IPv4).
+    if (!empty($guard['ip']) && filter_var($guard['ip'], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+        $opts[CURLOPT_RESOLVE] = [$guard['host'] . ':' . $guard['port'] . ':' . $guard['ip']];
+    }
+    curl_setopt_array($ch, $opts);
     $body = curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     $err = curl_error($ch);
     curl_close($ch);
 
     if ($body === false) return ['ok' => false, 'error' => 'İndirilemedi: ' . $err, 'http' => $code];
+    if ($code >= 300 && $code < 400) return ['ok' => false, 'error' => 'Yönlendirme desteklenmiyor (HTTP ' . $code . ').', 'http' => $code];
     if ($code < 200 || $code >= 300) return ['ok' => false, 'error' => 'HTTP ' . $code, 'http' => $code];
     if (strlen((string)$body) > FEED_MAX_BYTES) return ['ok' => false, 'error' => 'Dosya çok büyük (20 MB üstü).'];
     return ['ok' => true, 'body' => (string)$body, 'http' => $code];

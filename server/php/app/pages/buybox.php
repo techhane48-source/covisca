@@ -13,6 +13,7 @@ require_once __DIR__ . '/../../lib/cargo.php';
 
 function app_buybox_page(PDO $db): void {
     $uid = app_require_user();
+    app_require_feature('promo.tools');
     $base = '/panel/buybox';
 
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && csrf_valid($_POST['_csrf'] ?? null)) {

@@ -34,6 +34,7 @@ require __DIR__ . '/lib/sync_run.php';
 require __DIR__ . '/lib/mail.php';
 require __DIR__ . '/lib/verify.php';
 require __DIR__ . '/lib/mail_events.php';
+require __DIR__ . '/lib/subscription.php';
 
 $mode = $argv[1] ?? 'auto';
 if (!in_array($mode, ['auto', 'fast', 'full'], true)) {
@@ -98,5 +99,10 @@ foreach ($integrations as $it) {
     $summary[$isFull ? 'full' : 'fast']++;
     if ($isFull) $fullDone++;
 }
+
+// Abonelik sürelerini sunucu tarafında tazele (deneme/period bitişi, grace).
+$subStats = sub_sync_all($db);
+$summary['subs_checked'] = (int)$subStats['checked'];
+$summary['subs_changed'] = (int)$subStats['changed'];
 
 echo json_encode($summary, JSON_UNESCAPED_UNICODE), "\n";

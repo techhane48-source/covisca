@@ -14,21 +14,24 @@
 | Finansal hesaplama motoru | ✅ 3.027 bağımsız kontrol, 0 açıklanamayan fark · 8.260 gerçek siparişte kimlik tutarlılığı %100 |
 | Multi-tenant izolasyon | ✅ 19/19 izolasyon testi geçti |
 | Veritabanı bütünlüğü | ✅ `integrity_check=ok`, 0 FK ihlali, 0 yetim satır |
-| Kimlik doğrulama | ⚠️ Temel akış sağlam; **brute-force koruması eklendi**, 2FA yok |
-| Yetkilendirme | ✅ Sayfa katmanı doğrulandı; **API katmanı bu denetimde sıkılaştırıldı** |
+| Kimlik doğrulama | ⚠️ Temel akış sağlam; brute-force koruması eklendi, 2FA yok |
+| Yetkilendirme | ✅ Sayfa + API + **paket yetkileri backend'de** uygulanıyor |
 | API entegrasyonu (Trendyol) | ⚠️ 429/5xx retry var; global hız sınırı/Retry-After yok |
 | E-posta (13 şablon) | ✅ 6 şablon bağlı ve canlı SMTP ile doğrulandı; 7 şablon altyapı bekliyor |
-| **Abonelik / ödeme / 7 gün deneme** | ❌ **YOK — lansman engelleyici** |
-| **Paket kısıtları / tek mağaza** | ❌ **YOK — lansman engelleyici** |
+| **Abonelik çekirdeği / 7 gün deneme** | ✅ **Yapıldı** (73 test) · sağlayıcıdan bağımsız |
+| **Paket kısıtları / tek mağaza** | ✅ **Yapıldı** — backend + API'de uygulanıyor |
+| **Ödeme sağlayıcısı** | ❌ **YOK — lansman engelleyici** (2. aşama) |
 | **Admin paneli / işlem kaydı** | ❌ **YOK — lansman engelleyici** |
 | **KVKK / hesap silme** | ❌ **YOK — lansman engelleyici** |
 | Yedekleme | ⚠️ Günlük yedek var; geri yükleme prosedürü test edilmemiş |
-| Performans | ✅ 24 sayfa < 300 ms; **1 sayfa 13,6 MB → 0,2 MB'a indirildi** |
-| Yük / eşzamanlılık | ⚠️ 4 eşzamanlı yazar, 600 kayıt, 0 hata (küçük ölçek) |
+| Performans | ✅ 24 sayfa < 300 ms; tarife sayfası 13,6 MB → 0,2 MB |
+| Yük / eşzamanlılık | ✅ 4 paralel abonelik oluşturma → tek kayıt; 600 kayıt 0 hata |
 
-### Karar: **LANSMA ONAYI VERİLMEDİ**
+### Karar: **LANSMA ONAYI VERİLMEDİ (koşullu)**
 
-Gerekçe: **ticari modelin çekirdeği (abonelik, ödeme, 7 gün deneme, paket kısıtı, tek mağaza) kod tabanında hiç yok.** Kâr motoru ve veri izolasyonu lansman kalitesinde; ancak ücretlendirme ve hesap yaşam döngüsü olmadan ticari SaaS olarak yayına alınamaz.
+Abonelik çekirdeği, deneme suistimal koruması ve paket yetkileri tamamlandı ve test edildi.
+Kalan engeller **ürün/entegrasyon** işidir: gerçek ödeme sağlayıcısı, admin paneli, KVKK/hesap silme,
+yedek geri yükleme tatbikatı. Bunlar tamamlanınca lansman kapısı açılabilir.
 
 > Not: Bu denetimde **2 kritik (P0) ve 4 yüksek (P1) teknik açık düzeltildi**; kalan P0/P1'ler ürün kapsamı işidir (bkz. §4 düzeltme planı).
 
@@ -38,27 +41,30 @@ Gerekçe: **ticari modelin çekirdeği (abonelik, ödeme, 7 gün deneme, paket k
 
 | ID | Önem | Bulgu | Durum |
 |---|---|---|---|
-| P0-1 | Kritik | 25 CLI betiği (`apply-costs.php`, `sync.php`, `notify.php` …) web'den çağrılabiliyordu; maliyet değiştirme/senkron tetikleme mümkündü | ✅ Düzeltildi |
-| P0-2 | Kritik | Abonelik, ödeme, 7 gün deneme, paket, tek-mağaza kısıtı yok | ❌ Açık (kapsam) |
-| P1-1 | Yüksek | `/api/*` uçları e-posta doğrulaması + oturum epoch + CSRF kontrolü yapmıyordu | ✅ Düzeltildi |
-| P1-2 | Yüksek | Giriş/kayıt için brute-force sınırı yoktu | ✅ Düzeltildi |
-| P1-3 | Yüksek | Ürün Komisyon Tarifesi sayfası 13,6 MB / 3,4 sn (mobilde kullanılamaz) | ✅ Düzeltildi (0,2 MB / 159 ms) |
-| P1-4 | Yüksek | Admin paneli ve değişmez işlem kaydı (audit log) yok | ❌ Açık |
-| P1-5 | Yüksek | KVKK: hesap silme, veri dışa aktarma, saklama süresi politikası yok | ❌ Açık |
-| P1-6 | Yüksek | Excel yüklemede boyut/açılım sınırı yoktu (bellek tükenmesi) | ✅ Düzeltildi |
-| P1-7 | Yüksek | `integrations` için (user, marketplace) tekillik DB'de garanti değildi | ✅ Düzeltildi |
-| P2-1 | Orta | `feed.php` kullanıcı URL'ini sunucudan çekiyor (SSRF — iç ağ erişimi) | ❌ Açık |
+| P0-1 | Kritik | 25 CLI betiği web'den çağrılabiliyordu | ✅ Düzeltildi |
+| P0-2 | Kritik | Abonelik, ödeme, 7 gün deneme, paket, tek-mağaza kısıtı yok | ✅ **Abonelik çekirdeği yapıldı** · ödeme sağlayıcısı açık |
+| P1-1 | Yüksek | `/api/*` doğrulama + epoch + CSRF eksikti | ✅ Düzeltildi |
+| P1-2 | Yüksek | Brute-force sınırı yoktu | ✅ Düzeltildi |
+| P1-3 | Yüksek | Tarife sayfası 13,6 MB / 3,4 sn | ✅ Düzeltildi (0,2 MB) |
+| P1-4 | Yüksek | Admin paneli ve değişmez işlem kaydı yok | ❌ Açık |
+| P1-5 | Yüksek | KVKK: hesap silme, veri dışa aktarma | ❌ Açık |
+| P1-6 | Yüksek | Excel yüklemede boyut sınırı yoktu | ✅ Düzeltildi |
+| P1-7 | Yüksek | Entegrasyon tekilliği DB'de garanti değildi | ✅ Düzeltildi (mağaza bazlı) |
+| P1-8 | Yüksek | Paket yetkileri backend'de yoktu | ✅ **Düzeltildi** (sayfa + API + indirme) |
+| P1-9 | Yüksek | Deneme suistimali (aynı mağaza, farklı hesap) | ✅ **Düzeltildi** (mağaza defteri) |
+| P2-1 | Orta | `feed.php` SSRF | ✅ **Düzeltildi** (özel IP + redirect + DNS pin) |
 | P2-2 | Orta | CSP yok; HSTS/Permissions-Policy eklendi | ⚠️ Kısmi |
-| P2-3 | Orta | Trendyol istemcisinde global hız sınırı ve `Retry-After` desteği yok | ❌ Açık |
-| P2-4 | Orta | Yedekten geri yükleme prosedürü yok/test edilmemiş; yedekler tek sunucuda | ❌ Açık |
-| P2-5 | Orta | Sağlık kontrolü (`/healthz`) ve metrik yok | ❌ Açık |
-| P2-6 | Orta | 4 siparişte `order_date = NULL` (tarih aralığı raporlarında görünmez) | ❌ Açık (tarihsel) |
-| P2-7 | Orta | `cargo_source` etiketleri tutarsız (`tarife` / `desi tarifesi`) | ❌ Açık |
-| P2-8 | Orta | Oturumda boşta kalma süresi / eşzamanlı oturum limiti yok | ❌ Açık |
-| P3-1 | Düşük | `calc_round2` ile `calc_order_round2` negatif yarım kuruşta farklı sonuç veriyor | ❌ Açık (1 kuruş, yalnız gösterim) |
-| P3-2 | Düşük | Ölü kod: `covisca_placeholder_for` haritası | ❌ Açık |
-| P3-3 | Düşük | Canlı DB'de test artığı kullanıcılar (`smoke@covisca.com`, uid 1/12) | ❌ Açık |
-| P3-4 | Düşük | Bazı hata mesajları iç istisna metnini kullanıcıya gösteriyor | ❌ Açık |
+| P2-3 | Orta | Trendyol global hız sınırı / `Retry-After` yok | ❌ Açık |
+| P2-4 | Orta | Yedekten geri yükleme prosedürü yok | ❌ Açık |
+| P2-5 | Orta | Sağlık ucu / metrik yok | ❌ Açık |
+| P2-6 | Orta | 4 siparişte `order_date` boş | ❌ Açık (tarihsel) |
+| P2-7 | Orta | `cargo_source` etiket tutarsızlığı | ❌ Açık |
+| P2-8 | Orta | Oturum boşta zaman aşımı yok | ❌ Açık |
+| P2-9 | Orta | Ödeme webhook'u / sağlayıcı entegrasyonu yok | ❌ Açık (2. aşama) |
+| P3-1 | Düşük | `calc_round2` negatif yarım kuruş farkı | ❌ Açık |
+| P3-2 | Düşük | Ölü placeholder haritası | ❌ Açık |
+| P3-3 | Düşük | Test artığı kullanıcılar | ❌ Açık |
+| P3-4 | Düşük | Bazı hata mesajları iç istisna metni gösteriyor | ❌ Açık |
 
 ---
 
@@ -72,9 +78,9 @@ Gerekçe: **ticari modelin çekirdeği (abonelik, ödeme, 7 gün deneme, paket k
 | 4 | Tahmini vs kesinleşmiş ayrımı | ⚠️ | `commission_estimated` rozeti ve `cargo_source` gösteriliyor; rapor toplamlarında "tahmini" payı ayrı satır değil |
 | 5 | Multi-tenant izolasyon | ✅ | 19/19 test; tüm rapor/sayfa sorguları `user_id` filtreli |
 | 6 | Kimlik doğrulama/yetkilendirme | ⚠️ | E-posta doğrulama + epoch + CSRF + throttle var; 2FA ve oturum zaman aşımı yok |
-| 7 | Abonelik/ödeme/7 gün deneme | ❌ | Kodda hiç yok |
-| 8 | Abonelik başına tek mağaza | ❌ | DB'de tekillik var, iş kuralı yok |
-| 9 | Paket kısıtlarının backend uygulaması | ❌ | Plan/limit kavramı yok |
+| 7 | Abonelik/ödeme/7 gün deneme | ⚠️ | Çekirdek + deneme tamam (73 test); **gerçek ödeme sağlayıcısı yok** |
+| 8 | Abonelik başına tek mağaza | ✅ | `subscriptions.integration_id UNIQUE`; kullanıcı çok mağaza aboneliği alabilir |
+| 9 | Paket kısıtlarının backend uygulaması | ✅ | `plan_features`/`plan_limits` DB'de; sayfa + API + indirme kapıları |
 | 10 | SMTP + 13 şablon | ✅/⚠️ | 6 şablon bağlı ve canlı doğrulandı; 7 şablon altyapı bekliyor |
 | 11 | OWASP ASVS | ⚠️ | `SECURITY_AUDIT.md` — kritikler kapalı, orta seviye açıklar var |
 | 12 | DB bütünlüğü/indeks/performans | ✅ | `integrity_check=ok`, WAL, FK açık, 0 yetim; indeksler sorgu planında kullanılıyor |
@@ -106,16 +112,70 @@ Gerekçe: **ticari modelin çekirdeği (abonelik, ödeme, 7 gün deneme, paket k
 7. **P2-2** — HSTS + Permissions-Policy başlıkları.
 
 ### Sıradaki (lansman öncesi zorunlu)
-1. **Abonelik çekirdeği** (P0-2): `plans`, `subscriptions`, `invoices`, `payment_events` tabloları; 7 gün deneme; plan limitleri; tek mağaza kuralı; iptal/yenileme.
-2. **Ödeme sağlayıcı** (P0-2): iyzico veya PayTR; imzalı webhook, idempotency, mutabakat.
-3. **Paket kısıtlarının backend'i** (P0-2): ürün/sipariş sayısı, kullanıcı sayısı, mağaza sayısı, rapor erişimi.
-4. **Admin paneli + audit log** (P1-4): kullanıcı/abonelik/ödeme görünümü, işlem geçmişi.
-5. **KVKK** (P1-5): hesap silme (30 gün gecikmeli), veri dışa aktarma, aydınlatma metinleri, saklama süresi.
-6. **7 şablonun bağlanması** (05–09, 12, 13): abonelik olayları hazır olunca.
-7. **Geri yükleme tatbikatı** (P2-4): yedekten restore + doğrulama prosedürü.
-8. **SSRF koruması** (P2-1): besleme URL'inde özel IP aralığı engeli.
-9. **Sağlık ucu + log** (P2-5/25): `/healthz` (DB + son senkron + kuyruk) ve yapılandırılmış log.
-10. **Yük testi** (19): 100 mağaza × 15.000 ürün sentetik veri ile senkron ve rapor süreleri.
+1. **Ödeme sağlayıcı** (P0): iyzico veya PayTR; imzalı webhook → `sub_activate()`, idempotency, mutabakat.
+2. **Admin paneli + audit log** (P1-4): kullanıcı/abonelik/ödeme görünümü, plan/fiyat düzenleme, işlem geçmişi.
+3. **KVKK** (P1-5): hesap silme (30 gün gecikmeli), veri dışa aktarma, aydınlatma metinleri, saklama süresi.
+4. **7 şablonun bağlanması** (05–09, 12, 13): ödeme olayları hazır olunca.
+5. **Geri yükleme tatbikatı** (P2-4): yedekten restore + doğrulama prosedürü.
+6. **Sağlık ucu + log** (P2-5): `/healthz` (DB + son senkron + kuyruk) ve yapılandırılmış log.
+7. **Trendyol hız sınırı** (P2-3): mağaza başına istek bütçesi + `Retry-After`.
+8. **Yük testi** (19): 100 mağaza × 15.000 ürün sentetik veri ile senkron ve rapor süreleri.
+
+> ✅ Bu turda tamamlananlar: CLI web erişimi (P0-1), API auth/CSRF (P1-1), brute-force (P1-2),
+> tarife sayfalama (P1-3), Excel boyut sınırı (P1-6), mağaza tekilliği (P1-7), paket yetkileri (P1-8),
+> deneme suistimali (P1-9), SSRF (P2-1), abonelik çekirdeği + 7 gün deneme (P0-2 çekirdek).
+
+---
+
+## 4b. Abonelik mimarisi (bu turda eklendi)
+
+**Model:** abonelik = tek mağaza (`integrations` satırı). Bir hesap, farklı mağazalar için ayrı
+abonelik alabilir. `subscriptions.integration_id` UNIQUE → mağaza başına tek abonelik.
+
+| Tablo | Amaç |
+|---|---|
+| `plans` | Paket adı, aylık/yıllık fiyat, deneme günü, grace günü, public/aktif |
+| `plan_features` | Özellik anahtarı → açık/kapalı (DB'de, hardcode değil) |
+| `plan_limits` | `report_days`, `max_products`, `max_stores` (-1 sınırsız) |
+| `subscriptions` | Durum, deneme/period tarihleri, sağlayıcı, iptal/askı |
+| `subscription_events` | Her durum geçişinin değişmez kaydı (from → to, sebep) |
+| `store_trials` | Mağaza başına ömür boyu 1 deneme (hesaplar arası suistimal engeli) |
+
+**Durum geçiş matrisi** (`lib/subscription.php` `SUB_TRANSITIONS`):
+
+```
+none      → trialing | active
+trialing  → active | expired | canceled | suspended
+active    → past_due | canceled | expired | suspended
+past_due  → active | expired | canceled | suspended
+canceled  → active | expired
+expired   → active
+suspended → active | canceled | expired
+```
+
+**Otomatik tazeleme:** okuma anında (`sub_refresh`) + saatlik cron (`sync.php` → `sub_sync_all`).
+Deneme biterse `expired`; dönem biterse `past_due` (grace), grace sonunda `expired`; iptal işaretliyse dönem sonunda `expired`.
+
+**Yetki matrisi (backend):**
+
+| Özellik | Deneme | Başlangıç | Pro | Legacy |
+|---|---|---|---|---|
+| Panel / sipariş listesi / ürünler | ✅ | ✅ | ✅ | ✅ |
+| 30 günlük kâr raporları | ❌ (7 gün) | ✅ (30) | ✅ (3650) | ✅ |
+| Detaylı ceza/iade giderleri (Hakediş) | ❌ | ✅ | ✅ | ✅ |
+| Promosyon araçları | ❌ | ✅ | ✅ | ✅ |
+| Excel dışa aktarma | ❌ | ✅ | ✅ | ✅ |
+| Gelişmiş analizler (kategori/reklam/kampanya/canlı) | ❌ | ❌ | ✅ | ✅ |
+| API erişimi | ❌ | ✅ | ✅ | ✅ |
+
+Kapılar hem sayfa fonksiyonlarında (`app_require_feature`), hem API'de (`covisca_api_user_paid`),
+hem indirme uçlarında uygulanır. Yetkisiz istek **403 + kurumsal premium ekranı** alır.
+
+**Mevcut müşteri koruması:** migration, bu sürümden önceki her mağazaya `legacy` aktif abonelik
+(10 yıl) yazar; erişim kesilmez, deneme hakkı tüketilmiş sayılır. Veriler silinmez.
+
+**Test:** `tests/subscription.test.php` (73 kontrol) + eşzamanlı oluşturma (4 süreç → 1 kayıt) +
+HTTP akışı (19 kontrol: deneme, yetki, süre bitişi, yeniden abonelik).
 
 ---
 
@@ -123,13 +183,14 @@ Gerekçe: **ticari modelin çekirdeği (abonelik, ödeme, 7 gün deneme, paket k
 
 Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 
-- [ ] Abonelik + ödeme + 7 gün deneme canlıda çalışıyor
-- [ ] Paket limitleri backend'de uygulanıyor ve test edilmiş
-- [ ] Tek mağaza kuralı hem iş kuralı hem DB'de
+- [x] Abonelik çekirdeği + 7 gün deneme canlı akışta çalışıyor (HTTP test)
+- [x] Paket limitleri backend'de uygulanıyor ve test edilmiş
+- [x] Tek mağaza kuralı hem iş kuralı hem DB'de (`integration_id UNIQUE`)
+- [ ] Gerçek ödeme sağlayıcısı + webhook (2. aşama)
 - [ ] Admin paneli ve audit log
 - [ ] KVKK metinleri + hesap silme + veri dışa aktarma
 - [ ] Yedekten geri yükleme tatbikatı yapıldı
-- [ ] DKIM/SPF/DMARC doğrulandı (✅ yapıldı: `dkim=pass`, `spf=pass`, `dmarc=pass`)
+- [x] DKIM/SPF/DMARC doğrulandı (`dkim=pass`, `spf=pass`, `dmarc=pass`)
 - [ ] Gerçek cihazda mobil kontrol (iOS Safari + Android Chrome)
 - [ ] Hostinger'da `php server/php/sync.php full` + cron'lar çalışıyor
 - [ ] `server/.env` izinleri `600`, `data/` web'den 403
