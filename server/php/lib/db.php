@@ -174,6 +174,45 @@ function covisca_migrate(PDO $db): void {
         )
         SQL,
         <<<SQL
+        CREATE TABLE IF NOT EXISTS settlement_lines (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            marketplace TEXT NOT NULL DEFAULT 'trendyol',
+            source_id TEXT NOT NULL,
+            transaction_type TEXT NOT NULL DEFAULT '',
+            transaction_date TEXT,
+            order_number TEXT NOT NULL DEFAULT '',
+            barcode TEXT,
+            shipment_package_id INTEGER,
+            debt REAL NOT NULL DEFAULT 0,
+            credit REAL NOT NULL DEFAULT 0,
+            commission_amount REAL NOT NULL DEFAULT 0,
+            commission_rate REAL,
+            commission_invoice_serial TEXT,
+            payment_date TEXT,
+            description TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE (user_id, marketplace, source_id),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+        SQL,
+        <<<SQL
+        CREATE TABLE IF NOT EXISTS cargo_invoice_lines (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            marketplace TEXT NOT NULL DEFAULT 'trendyol',
+            invoice_serial TEXT NOT NULL DEFAULT '',
+            parcel_unique_id INTEGER NOT NULL DEFAULT 0,
+            order_number TEXT NOT NULL DEFAULT '',
+            package_type TEXT NOT NULL DEFAULT '',
+            amount REAL NOT NULL DEFAULT 0,
+            desi INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE (user_id, marketplace, invoice_serial, parcel_unique_id, package_type),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+        SQL,
+        <<<SQL
         CREATE TABLE IF NOT EXISTS settings (
             user_id INTEGER PRIMARY KEY,
             data TEXT NOT NULL DEFAULT '{}',
@@ -603,4 +642,8 @@ function covisca_migrate(PDO $db): void {
     $db->exec('CREATE INDEX IF NOT EXISTS idx_promo_items_upload ON promo_items(upload_id)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_promo_items_barcode ON promo_items(barcode)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_promo_uploads_user ON promo_uploads(user_id, file_type)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_settlement_user_order ON settlement_lines(user_id, marketplace, order_number)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_settlement_user_date ON settlement_lines(user_id, marketplace, transaction_date)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_cargo_lines_user_order ON cargo_invoice_lines(user_id, marketplace, order_number)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_cargo_lines_user_parcel ON cargo_invoice_lines(user_id, marketplace, parcel_unique_id)');
 }

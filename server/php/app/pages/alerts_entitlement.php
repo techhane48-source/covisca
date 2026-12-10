@@ -10,6 +10,7 @@ require_once __DIR__ . '/reports.php';
 require_once __DIR__ . '/../../lib/cargo.php';
 require_once __DIR__ . '/../../lib/settings.php';
 require_once __DIR__ . '/../../lib/products.php';
+require_once __DIR__ . '/../../lib/entitlement.php';
 
 function app_alerts_page(PDO $db): void {
     $uid = app_require_user();
@@ -183,14 +184,39 @@ function app_alerts_page(PDO $db): void {
     app_layout_end();
 }
 
+/**
+ * Hakediş & Desi Kontrolü.
+ *
+ * Melontik'teki 3 hakediş kontrolü + desi kontrolü:
+ *   kargo   → Fazla Kargo Faturası      (fatura adedi > gerçek paket adedi)
+ *   komisyon→ Eksik İade Komisyon Faturası
+ *   satis   → Eksik Satış Bedeli
+ *   desi    → Trendyol desisi ürün desisinden büyük olan siparişler
+ *
+ * Ekstre (settlements) kapsamı yoksa kontroller "veri bekleniyor" der; yanlış
+ * pozitif üretmemek için sessizce atlanır.
+ */
 function app_entitlement_page(PDO $db): void {
     $uid = app_require_user();
     $mk = 'trendyol';
     [$period, $fromSql, $toSql, $from] = app_report_period();
 
-    $rates = cargo_rates_load($db, $uid, $mk);
+    $kontrol = (string)($_GET['kontrol'] ?? 'kargo');
+    if (!in_array($kontrol, ['kargo', 'komisyon', 'satis', 'desi'], true)) $kontrol = 'kargo';
 
-    // Sipariş bazında: ilk satırın barkodu + ürün desisi
+    $coverage = settlements_coverage($db, $uid, $mk);
+    $hasSettlement = (int)$coverage['rows'] > 0;
+
+    $extraCargo = [];
+    $missingSale = [];
+    $unmatched = [];
+    if ($hasSettlement) {
+        $extraCargo = entitlement_extra_cargo($db, $uid, $mk, $fromSql, $toSql);
+        $missingSale = entitlement_missing_sale($db, $uid, $mk, $fromSql, $toSql);
+        $unmatched = entitlement_unmatched_commission($db, $uid, $mk, $fromSql, $toSql);
+    }
+
+    // Desi kontrolü (mevcut mantık): Trendyol desisi > ürün desisi.
     $st = $db->prepare(
         "SELECT o.id, o.order_number, o.order_date, o.desi, o.cargo, o.cargo_base, o.cargo_source, o.invoice_expected, o.sale,
                 (SELECT l.barcode FROM order_lines l WHERE l.order_id = o.id LIMIT 1) AS barcode,
@@ -204,25 +230,8 @@ function app_entitlement_page(PDO $db): void {
     $st->execute([$uid, $mk, $fromSql, $toSql]);
     $orders = $st->fetchAll(PDO::FETCH_ASSOC);
 
-    $overCargo = [];
     $desiDiff = [];
     foreach ($orders as $o) {
-        // Gidiş (outbound) fatura tutarı ile beklenen tarife karşılaştırılır; iade bacağı hariç.
-        $fee = $o['cargo_base'] !== null ? (float)$o['cargo_base'] : (float)$o['cargo'];
-        // Melontik "fazla kargo faturası": fatura tutarı, kalemin KENDİ desisinin taşıyıcı
-        // tarifesinden yüksekse uyarı. (Ürün desisiyle kıyaslamak yanlış pozitif üretiyordu.)
-        $expected = $o['invoice_expected'] !== null ? (float)$o['invoice_expected'] : null;
-        if (($o['cargo_source'] ?? '') === 'fatura' && $expected !== null && $fee > $expected + 0.5) {
-            $overCargo[] = [
-                'order_number' => (string)$o['order_number'],
-                'order_date' => (string)$o['order_date'],
-                'barcode' => (string)($o['barcode'] ?? ''),
-                'desi' => $o['desi'] !== null ? (float)$o['desi'] : null,
-                'invoice' => $fee,
-                'estimate' => $expected,
-                'diff' => $fee - $expected,
-            ];
-        }
         if ($o['desi'] !== null && $o['pdesi'] !== null && (float)$o['desi'] > (float)$o['pdesi'] + 0.01) {
             $desiDiff[] = [
                 'order_number' => (string)$o['order_number'],
@@ -234,28 +243,44 @@ function app_entitlement_page(PDO $db): void {
             ];
         }
     }
-    usort($overCargo, static fn($a, $b) => $b['diff'] <=> $a['diff']);
     usort($desiDiff, static fn($a, $b) => $b['diff'] <=> $a['diff']);
 
-    $overTotal = 0.0;
-    foreach ($overCargo as $r) $overTotal += $r['diff'];
+    $extraTotal = 0.0;
+    foreach ($extraCargo as $r) $extraTotal += (float)$r['extra'];
+    $missingTotal = 0.0;
+    foreach ($missingSale as $r) $missingTotal += (float)$r['missing'];
 
     $email = app_user_email($db, $uid);
     app_layout_start('Hakediş & Desi Kontrolü', '/panel/hakedis-desi', ['email' => $email]);
     app_page_head('Hakediş & Desi Kontrolü', view_date_range($fromSql, $toSql));
     app_report_tabs('/panel/hakedis-desi', $period);
+
+    $tabs = [
+        'kargo' => ['Fazla Kargo Faturası', count($extraCargo)],
+        'komisyon' => ['Eksik İade Komisyonu', count($unmatched)],
+        'satis' => ['Eksik Satış Bedeli', count($missingSale)],
+        'desi' => ['Desi Kontrolü', count($desiDiff)],
+    ];
     ?>
 
+    <div class="tabs" style="margin-bottom:12px">
+      <?php foreach ($tabs as $key => [$label, $n]): ?>
+        <a class="tab<?= $kontrol === $key ? ' is-active' : '' ?>" href="<?= view_e(view_url('/panel/hakedis-desi', ['kontrol' => $key])) ?>">
+          <?= view_e($label) ?><?php if ($n > 0): ?> <span class="badge"><?= $n ?></span><?php endif; ?>
+        </a>
+      <?php endforeach; ?>
+    </div>
+
     <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-      <div class="kpi">
-        <div class="kpi-label">Fazla kargo faturası</div>
-        <div class="kpi-value"><?= count($overCargo) ?></div>
-        <div class="kpi-foot"><?= view_money($overTotal) ?> fazla kesilmiş</div>
+      <div class="kpi is-hero">
+        <div class="kpi-label"><?= view_e($tabs[$kontrol][0]) ?></div>
+        <div class="kpi-value"><?= $tabs[$kontrol][1] ?></div>
+        <div class="kpi-foot"><?= $kontrol === 'kargo' && $extraTotal > 0 ? view_money($extraTotal) . ' fazla kesilmiş' : 'dönem içinde' ?></div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Desi farkı</div>
-        <div class="kpi-value"><?= count($desiDiff) ?></div>
-        <div class="kpi-foot">Trendyol desisi ürün desisinden yüksek</div>
+        <div class="kpi-label">Ekstre kapsamı</div>
+        <div class="kpi-value" style="font-size:16px"><?= $hasSettlement ? view_date((string)$coverage['from'], false) . ' – ' . view_date((string)$coverage['to'], false) : '—' ?></div>
+        <div class="kpi-foot"><?= (int)$coverage['rows'] ?> cari hesap satırı</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">İncelenen sipariş</div>
@@ -264,50 +289,130 @@ function app_entitlement_page(PDO $db): void {
       </div>
     </div>
 
-    <div class="card" style="margin-bottom:14px">
-      <div class="card-head"><h3>Fazla Kargo Faturası</h3></div>
-      <div class="table-wrap">
-        <table class="data">
-          <thead><tr><th>Sipariş</th><th>Tarih</th><th>Barkod</th><th class="num">Desi</th><th class="num">Fatura</th><th class="num">Tahmin</th><th class="num">Fark</th></tr></thead>
-          <tbody>
-            <?php if (!$overCargo): ?><tr><td colspan="7" class="muted" style="padding:22px;text-align:center">Fazla kargo faturası bulunmuyor.</td></tr><?php endif; ?>
-            <?php foreach ($overCargo as $r): ?>
-              <tr>
-                <td class="mono"><?= view_e($r['order_number']) ?></td>
-                <td><?= view_date($r['order_date'], true) ?></td>
-                <td class="mono"><?= view_e($r['barcode']) ?></td>
-                <td class="num"><?= $r['desi'] !== null ? calc_format($r['desi']) : '—' ?></td>
-                <td class="num"><?= view_money($r['invoice']) ?></td>
-                <td class="num"><?= view_money($r['estimate']) ?></td>
-                <td class="num"><strong style="color:#9F1239"><?= view_money($r['diff']) ?></strong></td>
-              </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
+    <?php if (!$hasSettlement): ?>
+      <div class="card">
+        <div class="card-head"><h3>Veri bekleniyor</h3></div>
+        <div class="hint" style="padding:14px">
+          Hakediş kontrolleri Trendyol cari hesap ekstresiyle çalışır. Entegrasyon senkronu tamamlandığında
+          bu ekran otomatik dolacak. (Entegrasyon → <a href="/panel/entegrasyon">senkronu çalıştır</a>)
+        </div>
       </div>
-    </div>
+    <?php elseif ($kontrol === 'kargo'): ?>
+      <div class="card">
+        <div class="card-head"><h3>Fazla Kargo Faturası</h3></div>
+        <div class="hint" style="padding:0 14px 10px">
+          Siparişe ait “Gönderi Kargo Bedeli” adedi, ekstredeki gerçek paket adedinden fazlaysa listelenir.
+          Fark tutarı için Trendyol destek ekibine sipariş numarası ile kayıt açtırabilirsiniz.
+        </div>
+        <div class="table-wrap">
+          <table class="data">
+            <thead><tr><th>Sipariş</th><th>Tarih</th><th>Durum</th><th class="num">Paket</th><th class="num">Fatura</th><th class="num">Kargo</th><th class="num">Fazla</th><th class="num">İade kargo</th><th>Desiler</th></tr></thead>
+            <tbody>
+              <?php if (!$extraCargo): ?><tr><td colspan="9" class="muted" style="padding:26px;text-align:center">Fazla kargo faturası bulunmuyor.</td></tr><?php endif; ?>
+              <?php foreach ($extraCargo as $r): ?>
+                <tr>
+                  <td class="mono"><?= view_e($r['order_number']) ?></td>
+                  <td><?= view_date($r['order_date'], true) ?></td>
+                  <td><?= view_e($r['status']) ?></td>
+                  <td class="num"><?= (int)$r['packages'] ?></td>
+                  <td class="num"><?= (int)$r['invoices'] ?></td>
+                  <td class="num"><?= view_money((float)$r['total']) ?></td>
+                  <td class="num"><strong style="color:#9F1239"><?= view_money((float)$r['extra']) ?></strong></td>
+                  <td class="num"><?= (float)$r['return_cargo'] > 0 ? view_money((float)$r['return_cargo']) : '—' ?></td>
+                  <td class="mono small"><?= view_e($r['desis']) ?></td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      </div>
 
-    <div class="card">
-      <div class="card-head"><h3>Desi Farkı</h3></div>
-      <div class="table-wrap">
-        <table class="data">
-          <thead><tr><th>Sipariş</th><th>Tarih</th><th>Barkod</th><th class="num">Trendyol desi</th><th class="num">Ürün desi</th><th class="num">Fark</th></tr></thead>
-          <tbody>
-            <?php if (!$desiDiff): ?><tr><td colspan="6" class="muted" style="padding:22px;text-align:center">Desi farkı bulunmuyor.</td></tr><?php endif; ?>
-            <?php foreach ($desiDiff as $r): ?>
-              <tr>
-                <td class="mono"><?= view_e($r['order_number']) ?></td>
-                <td><?= view_date($r['order_date'], true) ?></td>
-                <td class="mono"><?= view_e($r['barcode']) ?></td>
-                <td class="num"><?= calc_format($r['trendyol']) ?></td>
-                <td class="num"><?= calc_format($r['product']) ?></td>
-                <td class="num"><strong><?= calc_format($r['diff']) ?></strong></td>
-              </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
+    <?php elseif ($kontrol === 'komisyon'): ?>
+      <div class="card">
+        <div class="card-head"><h3>Eksik İade Komisyon Faturası</h3></div>
+        <div class="hint" style="padding:0 14px 10px">
+          İade kabul edilmiş ama cari hesapta iade komisyonu (komisyon iadesi) yansımamış siparişler.
+          Tespit edilen tutar için Trendyol’dan komisyon iadesi talep edilir.
+        </div>
+        <div class="table-wrap">
+          <table class="data">
+            <thead><tr><th>Sipariş</th><th>Tarih</th><th>Durum</th><th class="num">İade adedi</th><th class="num">Geri ödenen komisyon</th><th>Sorun</th></tr></thead>
+            <tbody>
+              <?php if (!$unmatched): ?><tr><td colspan="6" class="muted" style="padding:26px;text-align:center">Eksik iade komisyonu bulunmuyor.</td></tr><?php endif; ?>
+              <?php foreach ($unmatched as $r): ?>
+                <tr>
+                  <td class="mono"><?= view_e($r['order_number']) ?></td>
+                  <td><?= view_date($r['order_date'], true) ?></td>
+                  <td><?= view_e($r['status']) ?></td>
+                  <td class="num"><?= (int)$r['returns'] ?></td>
+                  <td class="num"><?= view_money((float)$r['refunded_commission']) ?></td>
+                  <td><?= view_e($r['problem']) ?></td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
+
+    <?php elseif ($kontrol === 'satis'): ?>
+      <div class="card">
+        <div class="card-head"><h3>Eksik Satış Bedeli</h3></div>
+        <div class="hint" style="padding:0 14px 10px">
+          Cari hesaba yansıyan net satış (satış − iade − indirim − kupon) siparişin satışından düşükse listelenir.
+          Yalnızca ekstresi başlamış ve 30 günden eski siparişler kontrol edilir.
+        </div>
+        <div class="table-wrap">
+          <table class="data">
+            <thead><tr><th>Sipariş</th><th>Tarih</th><th>Durum</th><th class="num">Beklenen</th><th class="num">Yansıyan</th><th class="num">Eksik</th><th class="num">Satış</th><th class="num">İade</th><th class="num">İndirim</th><th class="num">Kupon</th></tr></thead>
+            <tbody>
+              <?php if (!$missingSale): ?><tr><td colspan="10" class="muted" style="padding:26px;text-align:center">Eksik satış bedeli bulunmuyor.</td></tr><?php endif; ?>
+              <?php foreach ($missingSale as $r): ?>
+                <tr>
+                  <td class="mono"><?= view_e($r['order_number']) ?></td>
+                  <td><?= view_date($r['order_date'], true) ?></td>
+                  <td><?= view_e($r['status']) ?></td>
+                  <td class="num"><?= view_money((float)$r['expected']) ?></td>
+                  <td class="num"><?= view_money((float)$r['settled']) ?></td>
+                  <td class="num"><strong style="color:#9F1239"><?= view_money((float)$r['missing']) ?></strong></td>
+                  <td class="num"><?= view_money((float)$r['sale']) ?></td>
+                  <td class="num"><?= (float)$r['return'] > 0 ? view_money((float)$r['return']) : '—' ?></td>
+                  <td class="num"><?= (float)$r['discount'] > 0 ? view_money((float)$r['discount']) : '—' ?></td>
+                  <td class="num"><?= (float)$r['coupon'] > 0 ? view_money((float)$r['coupon']) : '—' ?></td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    <?php else: ?>
+      <div class="card">
+        <div class="card-head"><h3>Desi Farkı</h3></div>
+        <div class="hint" style="padding:0 14px 10px">
+          Trendyol’un siparişte bildirdiği desi, ürün ayarlarındaki desiden büyükse listelenir.
+          Fazla kesilen desi kargosu için itiraz edebilirsiniz.
+        </div>
+        <div class="table-wrap">
+          <table class="data">
+            <thead><tr><th>Sipariş</th><th>Tarih</th><th>Barkod</th><th class="num">Trendyol desi</th><th class="num">Ürün desi</th><th class="num">Fark</th></tr></thead>
+            <tbody>
+              <?php if (!$desiDiff): ?><tr><td colspan="6" class="muted" style="padding:26px;text-align:center">Desi farkı bulunmuyor.</td></tr><?php endif; ?>
+              <?php foreach ($desiDiff as $r): ?>
+                <tr>
+                  <td class="mono"><?= view_e($r['order_number']) ?></td>
+                  <td><?= view_date($r['order_date'], true) ?></td>
+                  <td class="mono"><?= view_e($r['barcode']) ?></td>
+                  <td class="num"><?= calc_format($r['trendyol']) ?></td>
+                  <td class="num"><?= calc_format($r['product']) ?></td>
+                  <td class="num"><strong><?= calc_format($r['diff']) ?></strong></td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    <?php endif; ?>
+
     <?php
     app_layout_end();
 }

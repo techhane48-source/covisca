@@ -205,3 +205,37 @@ function cargo_fee_estimate(?float $desi, ?float $sale, ?string $carrier, array 
     }
     return cargo_fee_from_desi($desi, $key);
 }
+
+/**
+ * Kargo faturası kalemlerini (parça bazında) saklar — Hakediş ekranı "kaç ayrı
+ * gönderi kargo faturası kesilmiş" sorusunu buradan yanıtlar.
+ * @param array<int, array{shipmentPackageType?:string, package_type?:string, parcelUniqueId?:int,
+ *        parcel_unique_id?:int, orderNumber?:string, order_number?:string, amount?:float,
+ *        desi?:int, serial?:string, invoice_serial?:string}> $items
+ * @return int yazılan satır sayısı
+ */
+function cargo_lines_store(PDO $db, int $userId, string $marketplace, array $items): int {
+    $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
+    $up = $db->prepare(
+        "INSERT INTO cargo_invoice_lines (user_id, marketplace, invoice_serial, parcel_unique_id, order_number, package_type, amount, desi)
+         VALUES (?,?,?,?,?,?,?,?)
+         ON CONFLICT(user_id, marketplace, invoice_serial, parcel_unique_id, package_type) DO UPDATE SET
+             order_number = excluded.order_number,
+             amount = excluded.amount,
+             desi = excluded.desi"
+    );
+    $n = 0;
+    foreach ($items as $it) {
+        $type = (string)($it['shipmentPackageType'] ?? $it['package_type'] ?? '');
+        $order = (string)($it['orderNumber'] ?? $it['order_number'] ?? '');
+        if ($order === '' || $type === '') continue;
+        $parcel = (int)($it['parcelUniqueId'] ?? $it['parcel_unique_id'] ?? 0);
+        $serial = (string)($it['serial'] ?? $it['invoice_serial'] ?? '');
+        $up->execute([
+            $userId, $marketplace, $serial, $parcel, $order, $type,
+            (float)($it['amount'] ?? 0), (int)($it['desi'] ?? 0),
+        ]);
+        $n++;
+    }
+    return $n;
+}

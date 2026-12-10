@@ -12,6 +12,7 @@ require_once __DIR__ . '/map.php';
 require_once __DIR__ . '/sync.php';
 require_once __DIR__ . '/trendyol.php';
 require_once __DIR__ . '/finance.php';
+require_once __DIR__ . '/settlements.php';
 require_once __DIR__ . '/products.php';
 require_once __DIR__ . '/settings.php';
 require_once __DIR__ . '/tariff.php';
@@ -245,10 +246,16 @@ function sync_trendyol(PDO $db, int $userId, array $creds, int $integrationId, ?
 
     // Kargo faturalarını çek (tahmini kargonun yerine KESİN tutar) → gerçek kâr.
     $fin = ['items' => 0, 'stored' => 0];
+    $settle = ['stored' => 0];
     if ($doInvoices) {
         sync_cargo_invoices($db, $userId, ['seller_id' => $sellerId, 'api_key' => $apiKey, 'api_secret' => $apiSecret], $getFn);
         // Finans defteri: reklam + ceza + diğer faturalar (gerçek net kâr için).
         $fin = sync_finance_items($db, $userId, 'trendyol', ['seller_id' => $sellerId, 'api_key' => $apiKey, 'api_secret' => $apiSecret], $getFn);
+        // Cari hesap ekstresi: Hakediş Kontrolü (fazla kargo / eksik satış / iade komisyonu).
+        // İlk senkronda 120 gün geriye; sonrasında yalnızca son 45 gün (hızlı artımlı).
+        $cov = settlements_coverage($db, $userId, 'trendyol');
+        $settleDays = (int)$cov['rows'] > 0 ? 45 : 120;
+        $settle = settlements_sync($db, $userId, 'trendyol', ['seller_id' => $sellerId, 'api_key' => $apiKey, 'api_secret' => $apiSecret], $settleDays, $getFn);
     }
 
     $isFull = $doProducts && $windows >= COVISCA_ORDER_WINDOWS;
@@ -261,7 +268,7 @@ function sync_trendyol(PDO $db, int $userId, array $creds, int $integrationId, ?
     }
 
     return ['ok' => true, 'products' => $pu['upserted'], 'orders' => $so['stored'],
-            'finance' => $fin['stored'], 'mode' => $isFull ? 'full' : 'fast'];
+            'finance' => $fin['stored'], 'settlements' => $settle['stored'], 'mode' => $isFull ? 'full' : 'fast'];
 }
 
 /**
@@ -312,13 +319,19 @@ function sync_cargo_invoices(PDO $db, int $userId, array $creds, ?callable $get 
             $r = $getFn($base, $sellerId, $apiKey, $apiSecret, trendyol_cargo_invoice_path($sellerId, $serial), ['page' => $page, 'size' => 500]);
             if (!$r['ok']) break;
             $chunk = map_cargo_invoice_items($r['body']);
-            $items = array_merge($items, $chunk);
+            foreach ($chunk as $c) {
+                $c['serial'] = (string)$serial;
+                $items[] = $c;
+            }
             $totalPages = (int)($r['body']['totalPages'] ?? 1);
             $page++;
             if (!$chunk || $page >= $totalPages || $page > 100) break;
         }
     }
 
+    if (function_exists('cargo_lines_store')) {
+        cargo_lines_store($db, $userId, 'trendyol', $items);
+    }
     $rec = reconcile_cargo_invoices($db, $userId, 'trendyol', $items);
     return ['items' => count($items), 'serials' => count($serials)] + $rec;
 }
