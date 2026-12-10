@@ -11,14 +11,14 @@ kontroller **salt okuma**dır. Gerçek ödeme alınmadı, canlı mağazada yazma
 
 | Tür | Dosya / araç | Kapsam |
 |---|---|---|
-| Birim | 31 `*.test.php` (1242 kontrol) | motor, kargo, iade, rapor, e-posta, güvenlik, **abonelik**, **ödeme**, **admin**, kampanya, tarife |
+| Birim | 32 `*.test.php` (1.427 kontrol) | motor, kargo, iade, rapor, e-posta, güvenlik, **abonelik**, **ödeme**, **admin**, kampanya, tarife |
 | Entegrasyon | `order.test.php`, `sync.test.php`, `mail.test.php`, `auth_email.test.php`, `subscription.test.php`, `payment.test.php`, `admin.test.php` | uçtan uca sipariş/senkron/mail/hesap/abonelik/ödeme/admin |
 | Bağımsız finans | `audit-financial.php` (geçici) | 3.027 kontrol, motor fonksiyonlarını kullanmaz |
 | Tenant izolasyonu | `audit-tenant.php` (geçici) | 19 kontrol |
 | HTTP duman | `audit-perf.php`, `audit-security-http.php`, `audit-sub-http.php`, `audit-pay-http.php`, **`audit-admin-http.php`**, **`audit-maintenance.php`** | 24 sayfa + güvenlik + abonelik + ödeme + 32 admin senaryosu + bakım modu |
 | Eşzamanlılık | `audit-concurrency.php`, `audit-sub-concurrency.php`, `audit-pay-concurrency.php` | yazar / abonelik / ödeme |
 | Gerçek SMTP | canlı gönderim + IMAP doğrulama | 6 şablon, DKIM/SPF/DMARC |
-| Regresyon | tüm suite, her düzeltmeden sonra | 31 dosya |
+| Regresyon | tüm suite, her düzeltmeden sonra | 32 dosya |
 
 > Geçici denetim betikleri `%TEMP%` altında tutuldu; depoya eklenmedi (tek seferlik denetim araçları).
 
@@ -210,7 +210,11 @@ yeniden abonelik → 200
 genel IP (ör. 93.184.216.34) → kabul, port 443
 ```
 
-### 3.14 Ödeme altyapısı (98 kontrol)
+### 3.14 Ödeme altyapısı (141 kontrol)
+
+Aşama 2 ekleri (mock): checkout TTL, sağlayıcı-kapalı red, başarısız ödeme → past_due + 09,
+iade webhook'ları (kısmi/aşırı/tam), itiraz webhook, tanınmayan olay, tutar/para birimi toleransları,
+iade korumaları, tarayıcı dönüşü sözleşmesi. Ayrıntı: `PAYMENT_SCENARIO_MATRIX.md`.
 
 | Grup | Sonuç |
 |---|---|
@@ -317,7 +321,7 @@ Etkilenen akışlar ayrıca HTTP ile doğrulandı (tarife sayfası seçim/dışa
 
 ## 6. Sonuç
 
-- Kod tabanının mevcut işlevleri **regresyonsuz**: 1242 kontrol, 0 hata.
+- Kod tabanının mevcut işlevleri **regresyonsuz**: 1.427 kontrol, 0 hata.
 - Finansal motor bağımsız hesaplayıcıyla doğrulandı; abonelik/ödeme/admin kapıları hesaplamayı değiştirmiyor.
 - Abonelik, ödeme (mock) ve Super Admin paneli uçtan uca test edildi.
 - Ticari lansman için **iyzico sandbox doğrulaması**, KVKK public metinleri ve admin impersonation eksik;
@@ -332,7 +336,7 @@ Etkilenen akışlar ayrıca HTTP ile doğrulandı (tarife sayfası seçim/dışa
 Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php $_.FullName }
 ```
 
-**Sonuç:** **34 dosya / 1.384 kontrol / 0 hata**
+**Sonuç:** **32 dosya / 1.427 kontrol / 0 hata**
 
 | Test dosyası | Kontrol | Sonuç |
 |---|---:|---|
@@ -356,7 +360,7 @@ Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php
 | `map.test.php` | 48 | ✅ |
 | `margin_update.test.php` | 11 | ✅ |
 | `order.test.php` | 53 | ✅ |
-| `payment.test.php` | 98 | ✅ |
+| `payment.test.php` | 141 | ✅ |
 | `plus.test.php` | 6 | ✅ |
 | `pricing.test.php` | 11 | ✅ |
 | `products.test.php` | 46 | ✅ |
@@ -371,7 +375,7 @@ Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php
 | `admin.test.php` (ek) | — | yukarıda |
 | `admin_security.test.php` (ek) | — | yukarıda |
 
-> Not: Toplam 34 dosya; `admin.test.php` 123 → 166’ya, yeni `admin_security.test.php` 79 kontrol ile eklendi. Önceki 1.262 kontrolün tamamı yeniden çalıştırıldı.
+> Not: Toplam 32 dosya; `admin.test.php` 123 → 166’ya, yeni `admin_security.test.php` 79 kontrol ile eklendi. Önceki 1.262 kontrolün tamamı yeniden çalıştırıldı.
 
 ### Yeni kapsam
 
@@ -397,3 +401,64 @@ Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php
 - Gerçek SMTP güvenlik e-postası teslimi — **harici bağımlılık**
 - Gerçek mobil cihaz doğrulaması — **ortam bağımlılığı**
 - 10/50/100/250 eşzamanlı yük testleri — Aşama 6’ya ait
+
+---
+
+## 8. Aşama 2 — Ödeme denetimi sonuçları (10 Aralık 2026)
+
+**Değişiklikler:**
+- `lib/billing.php`: Sağlayıcı iade webhook'u (`billing_process_refund_event`) artık `billing_refund()`
+  hatasını yutmuyor; aşırı/işlenemez iade olayı `payment_events.status='error'` kalır, HTTP 500 döner, admin görür.
+- `tests/payment.test.php`: 98 → **141 kontrol** (Aşama 2 senaryo bloğu; aşağıdaki tablo).
+- Yeni `server/php/payment_sandbox.php`: iyzico sandbox hazırlık kontrolü (`check`) + sentetik imza
+  öz-testi (`signature-selftest`). Gerçek ödeme **yapmaz**; mock sonuçları gerçek sağlayıcı testi sayılmaz.
+
+### Yeni kapsam (Aşama 2, mock motor — izole DB)
+
+| Senaryo | Kanıt |
+|---|---|
+| Checkout TTL 30 dk | ✅ |
+| Sağlayıcı yapılandırılmadıysa checkout reddi | ✅ |
+| Başarısız mock ödeme → past_due + 09 e-posta | ✅ |
+| Webhook kısmi iade → partially_refunded, erişim sürer | ✅ |
+| Webhook aşırı iade → HTTP 500, olay `error`, ödeme değişmez | ✅ |
+| Webhook tam iade → refunded, abonelik expired | ✅ |
+| Webhook itiraz → disputed + abonelik suspended | ✅ |
+| Tanınmayan olay → kayıt + processed, işlem yok | ✅ |
+| provider_payment_id boş / eşleşmeyen ödeme reddi | ✅ |
+| Tutar ±1 kuruş tolerans, ±2 kuruş red; para birimi kontrolü | ✅ |
+| Başarısız/olmayan ödemeye iade reddi | ✅ |
+| iyzico: plan ref yok / fatura eksik → checkout reddi (ağ yok) | ✅ |
+| iyzico iadesi otomatik değil (manuel) | ✅ |
+| Tarayıcı dönüşü `billing_apply_payment` çağırmaz (kaynak sözleşmesi) | ✅ |
+
+
+**Komut + sonuç:** `php server/php/tests/payment.test.php` → ✔ 141 kontrol.
+**Tam suite:** 32 dosya / 1.427 kontrol / 0 hata.
+
+**Sandbox hazırlık durumu** (`php payment_sandbox.php check`, izole geçici veri dizini, canlı DB'ye dokunmaz):
+
+```
+ready_for_real_sandbox: false   (exit 3)
+keys_present: api_key=false, secret_key=false, merchant_id=false
+payment_provider: mock
+plans_missing_provider_ref: starter, pro
+```
+`signature-selftest` (sentetik secret): ok (ağ çağrısı yok).
+
+**Gerçek sağlayıcı testleri — HARİCİ BAĞIMLILIK BEKLİYOR:**
+
+| Senaryo | Durum | Engel |
+|---|---|---|
+| iyzico sandbox checkout formu | ⏳ harici bağımlılık | IYZICO_* anahtarları yok |
+| Gerçek ilk ödeme + aktivasyon | ⏳ harici bağımlılık | anahtar + `provider_plan_ref` yok |
+| Gerçek yenileme / başarısız ödeme webhook'u | ⏳ harici bağımlılık | anahtar yok |
+| Gerçek iade (panel/özel servis) | ⏳ harici bağımlılık | anahtar yok |
+| Gerçek itiraz/chargeback bildirimi | ⏳ harici bağımlılık | anahtar yok |
+| Sağlayıcı ekstre mutabakatı | ⏳ harici bağımlılık | raporlama API bağlanmadı |
+
+**Sınırlar:**
+- Mock testleri gerçek sağlayıcı testi sayılmaz.
+- `refundAmount` içermeyen iade olayı orijinal tutarı dener; kısmi iadeli ödemede bu hataya düşer ve
+  manuel işlem gerekir (bilinçli güvenli davranış: sessiz aşırı iade yok).
+- Yükseltmede proration yok (yeni dönem başlatılır) — bilinen P2 limiti.

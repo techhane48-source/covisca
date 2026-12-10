@@ -710,8 +710,12 @@ function billing_process_refund_event(PDO $db, string $provider, array $data): a
     $st->execute([$provider, $ppid]);
     $pay = $st->fetch(PDO::FETCH_ASSOC);
     if (!$pay) return ['ok' => true, 'unmatched' => true];
-    billing_refund($db, (int)$pay['id'], $amount ?? (float)$pay['amount'], 'sağlayıcı iade bildirimi', 'provider');
-    return ['ok' => true];
+    $res = billing_refund($db, (int)$pay['id'], $amount ?? (float)$pay['amount'], 'sağlayıcı iade bildirimi', 'provider');
+    if (empty($res['ok'])) {
+        // Aşırı/işlenemez iade olayı sessizce "başarılı" sayılmaz: olay hata durumunda kalır, admin görür.
+        return ['ok' => false, 'error' => (string)($res['error'] ?? 'iade olayı işlenemedi'), 'payment_id' => (int)$pay['id']];
+    }
+    return ['ok' => true, 'payment_id' => (int)$pay['id'], 'payment_status' => (string)($res['payment_status'] ?? '')];
 }
 
 function billing_process_dispute_event(PDO $db, string $provider, array $data): array {

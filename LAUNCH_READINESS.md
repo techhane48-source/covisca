@@ -234,7 +234,7 @@ Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 
 - `admin.test.php`: 166 kontrol ✅
 - `admin_security.test.php`: 79 kontrol ✅
-- Tam suite: 34 dosya / 1.384 kontrol / 0 hata ✅
+- Tam suite: 32 dosya / 1.427 kontrol / 0 hata ✅
 - `PHASE 1` için canlı veri/ödeme değiştirilmedi.
 
 ### Aşama 1 kalan / harici bağımlılıklar
@@ -249,3 +249,31 @@ Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 ### Karar
 
 **Aşama 1 kod/test kapsamı tamamlandı.** Lansman onayı hâlâ verilmedi; Aşama 2 (gerçek iyzico sandbox), Aşama 3-5 ve Aşama 6 yük/mobil/rollback kanıtları bekliyor.
+
+---
+
+## 10. Aşama 2 güncellemesi (10 Aralık 2026)
+
+### Tamamlananlar
+- Ödeme motoru düzeltmesi: sağlayıcı iade webhook hatası artık sessizce "başarılı" sayılmaz
+  (`payment_events` → `error`, HTTP 500; ödeme/abonelik değişmez, admin görür).
+- Ödeme testi 98 → 141 kontrol: başarısız ödeme akışı, iade webhook'ları (kısmi/aşırı/tam), itiraz webhook,
+  tanınmayan olay, tutar/para birimi toleransları, iade korumaları, tarayıcı dönüşü sözleşmesi.
+- Yeni `payment_sandbox.php`: iyzico sandbox hazırlık kontrolü + sentetik imza öz-testi (ödeme yapmaz).
+
+### Kanıt
+- `payment.test.php`: **141 kontrol** ✅ (mock motor, izole DB; gerçek sağlayıcı testi değildir)
+- Tam suite: **32 dosya / 1.427 kontrol / 0 hata** ✅
+- `payment_sandbox.php check` (izole geçici veri dizini): `ready_for_real_sandbox=false` —
+  IYZICO anahtarları ve plan `provider_plan_ref` değerleri eksik; `PAYMENT_PROVIDER=mock`.
+
+### Harici bağımlılıklar (başarılı sayılmadı)
+| Madde | Durum |
+|---|---|
+| Gerçek iyzico sandbox ödeme (checkout → webhook → iade) | ⏳ anahtar + plan ref bekliyor |
+| Sağlayıcı ekstre mutabakatı | ⏳ raporlama API bekliyor |
+| Gerçek SMTP teslimi | ⏳ yapılandırma/teslim kanıtı bekliyor |
+
+### Karar
+Aşama 2'nin kod/test kapsamı tamamlandı. Gerçek iyzico doğrulaması anahtarlar + plan referansları
+sağlanana kadar **harici bağımlılık bekliyor**. Lansman onayı hâlâ verilmedi.

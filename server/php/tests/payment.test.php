@@ -360,6 +360,118 @@ check('legacy rapor penceresi', (string)sub_report_days($legacyEnt), '3650');
 ok('legacy mağaza sahipliği', sub_owns_store($db, $legacyUser, $legacyStore));
 ok('legacy mağazada deneme tüketilmemiş', !sub_trial_used($db, 'trendyol', 'LEGACY-1'));
 
+/* ---- 15) Aşama 2: mock senaryo matrisi + sağlayıcı ön koşulları ---- */
+
+// 15.1 Checkout TTL ve sağlayıcı kapalı kapısı
+$d = mk_user($db, 'pay-d@covisca.com', '900004');
+billing_profile_save($db, $d['uid'], ['name' => 'Deniz', 'surname' => 'Kaya', 'gsm' => '+905551112244',
+    'identity_number' => '12345678902', 'address' => 'Test Mah. 2', 'city' => 'Ankara']);
+$coD = billing_checkout_create($db, $d['uid'], $d['store'], 'starter', 'monthly');
+ok('senaryo checkout oluştu', !empty($coD['ok']));
+$coDRow = billing_checkout_by_token($db, (string)$coD['token']);
+$ttl = sub_ts((string)$coDRow['expires_at']) - sub_ts((string)$coDRow['created_at']);
+ok('checkout TTL 30 dk', $ttl >= 1750 && $ttl <= 1850);
+
+putenv('PAYMENT_MOCK_ENABLED=0'); $_ENV['PAYMENT_MOCK_ENABLED'] = '0';
+ok('sağlayıcı kapalıyken payment_ready false', !payment_ready());
+ok('sağlayıcı kapalıyken checkout reddedilir', empty(billing_checkout_create($db, $d['uid'], $d['store'], 'starter', 'monthly')['ok']));
+putenv('PAYMENT_MOCK_ENABLED=1'); $_ENV['PAYMENT_MOCK_ENABLED'] = '1';
+ok('sağlayıcı yeniden hazır', payment_ready());
+
+// 15.2 Başarısız ödeme: aktif abonelik past_due + 09 e-posta
+sub_activate($db, $d['uid'], $d['store'], 'starter', 'manual', 'T');
+$failD = billing_mock_complete($db, (string)$coD['token'], 'failure');
+ok('mock başarısız ödeme işlendi', !empty($failD['ok']));
+check('başarısız ödeme sonrası past_due', (string)sub_for_integration($db, $d['store'])['status'], 'past_due');
+check('09 başarısız ödeme e-postası', (string)(int)$db->query("SELECT COUNT(*) FROM mail_outbox WHERE user_id = {$d['uid']} AND template = '09-odeme-basarisiz'")->fetchColumn(), '1');
+
+// 15.3 İade webhook'ları: kısmi, aşırı, tam
+$e = mk_user($db, 'pay-e@covisca.com', '900005');
+billing_profile_save($db, $e['uid'], ['name' => 'Ece', 'surname' => 'Demir', 'gsm' => '+905551112255',
+    'identity_number' => '12345678903', 'address' => 'Test Mah. 3', 'city' => 'İzmir']);
+$coE = billing_checkout_create($db, $e['uid'], $e['store'], 'starter', 'monthly');
+ok('E checkout oluştu', !empty($coE['ok']));
+$doneE = billing_mock_complete($db, (string)$coE['token'], 'success');
+ok('E ödemesi uygulandı', !empty($doneE['ok']));
+$payE = $db->query("SELECT * FROM payments WHERE integration_id = {$e['store']} ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+ok('E ödemesi paid', $payE !== false && (string)$payE['status'] === 'paid');
+$ppE = (string)$payE['provider_payment_id'];
+
+$wR = $webhook(['event_id' => 'evt-refund-partial', 'type' => 'payment.refund',
+    'paymentId' => $ppE, 'refundAmount' => 50.0]);
+$rR = billing_handle_webhook($db, $wR['headers'], $wR['body']);
+ok('kısmi iade webhook kabul', !empty($rR['ok']));
+check('kısmi iade sonrası partially_refunded', (string)$db->query('SELECT status FROM payments WHERE id = ' . (int)$payE['id'])->fetchColumn(), 'partially_refunded');
+check('kısmi iade erişimi bozmaz', (string)sub_for_integration($db, $e['store'])['status'], 'active');
+ok('sıfır iade reddedilir', empty(billing_refund($db, (int)$payE['id'], 0.0, 'sıfır')['ok']));
+
+$wOver = $webhook(['event_id' => 'evt-refund-over', 'type' => 'payment.refund',
+    'paymentId' => $ppE, 'refundAmount' => 9999.0]);
+$rOver = billing_handle_webhook($db, $wOver['headers'], $wOver['body']);
+ok('aşırı iade webhook hata döner', empty($rOver['ok']) && (int)$rOver['http'] === 500);
+check('aşırı iade ödeme durumunu bozmaz', (string)$db->query('SELECT status FROM payments WHERE id = ' . (int)$payE['id'])->fetchColumn(), 'partially_refunded');
+check('aşırı iade olayı error kalır', (string)$db->query("SELECT status FROM payment_events WHERE event_id = 'evt-refund-over'")->fetchColumn(), 'error');
+
+$wFull = $webhook(['event_id' => 'evt-refund-full', 'type' => 'payment.refund',
+    'paymentId' => $ppE, 'refundAmount' => round((float)$payE['amount'] - 50.0, 2)]);
+$rFull = billing_handle_webhook($db, $wFull['headers'], $wFull['body']);
+ok('tam iade webhook kabul', !empty($rFull['ok']));
+check('tam iade sonrası refunded', (string)$db->query('SELECT status FROM payments WHERE id = ' . (int)$payE['id'])->fetchColumn(), 'refunded');
+check('tam iade erişimi kapatır', (string)sub_for_integration($db, $e['store'])['status'], 'expired');
+check('iki iade kaydı', (string)(int)$db->query('SELECT COUNT(*) FROM refunds WHERE payment_id = ' . (int)$payE['id'])->fetchColumn(), '2');
+
+// 15.4 İtiraz webhook'u
+$f = mk_user($db, 'pay-f@covisca.com', '900006');
+billing_profile_save($db, $f['uid'], ['name' => 'Fırat', 'surname' => 'Şahin', 'gsm' => '+905551112266',
+    'identity_number' => '12345678904', 'address' => 'Test Mah. 4', 'city' => 'Bursa']);
+$coF = billing_checkout_create($db, $f['uid'], $f['store'], 'starter', 'monthly');
+$doneF = billing_mock_complete($db, (string)$coF['token'], 'success');
+ok('F ödemesi uygulandı', !empty($doneF['ok']));
+$payF = $db->query("SELECT * FROM payments WHERE integration_id = {$f['store']} ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+$wDisp = $webhook(['event_id' => 'evt-dispute-1', 'type' => 'payment.dispute',
+    'paymentId' => (string)$payF['provider_payment_id'], 'amount' => 100.0, 'disputeId' => 'disp-1']);
+$rDisp = billing_handle_webhook($db, $wDisp['headers'], $wDisp['body']);
+ok('itiraz webhook kabul', !empty($rDisp['ok']));
+check('itiraz sonrası disputed', (string)$db->query('SELECT status FROM payments WHERE id = ' . (int)$payF['id'])->fetchColumn(), 'disputed');
+check('itiraz aboneliği askıya alır', (string)sub_for_integration($db, $f['store'])['status'], 'suspended');
+
+// 15.5 Tanınmayan olay: kayıt tutulur, işlem yapılmaz
+$wUnknown = $webhook(['event_id' => 'evt-unknown-1', 'type' => 'some.unknown.event']);
+$rUnknown = billing_handle_webhook($db, $wUnknown['headers'], $wUnknown['body']);
+ok('bilinmeyen olay kabul', !empty($rUnknown['ok']));
+check('bilinmeyen olay processed', (string)$db->query("SELECT status FROM payment_events WHERE event_id = 'evt-unknown-1'")->fetchColumn(), 'processed');
+
+// 15.6 Ödeme çekirdek koruma testleri
+ok('sağlayıcı işlem kimliği zorunlu', empty(billing_apply_payment($db, ['provider' => 'mock', 'provider_payment_id' => '', 'amount' => 1.0, 'currency' => 'TRY'])['ok']));
+$unmatched = billing_apply_payment($db, ['provider' => 'mock', 'provider_payment_id' => 'orphan-pay-a2', 'amount' => 10.0, 'currency' => 'TRY']);
+ok('eşleşmeyen ödeme unmatched', empty($unmatched['ok']) && !empty($unmatched['unmatched']));
+ok('tutar tam eşleşir', payment_amount_matches(100.0, 100.0, 'TRY', 'TRY'));
+ok('tutar 1 kuruş toleransı', payment_amount_matches(100.0, 100.01, 'TRY', 'TRY'));
+ok('tutar 2 kuruş sapması reddedilir', !payment_amount_matches(100.0, 100.02, 'TRY', 'TRY'));
+ok('para birimi harf duyarsız', payment_amount_matches(100.0, 100.0, 'try', 'TRY'));
+ok('para birimi uyuşmazlığı reddedilir', !payment_amount_matches(100.0, 100.0, 'TRY', 'USD'));
+$db->prepare("INSERT INTO payments (user_id, integration_id, subscription_id, provider, provider_payment_id, kind, amount, currency, status, price_snapshot, contract_version, created_at, updated_at)
+              VALUES (?, ?, ?, 'mock', 'failed-pay-a2', 'renewal', 10, 'TRY', 'failed', '{}', '', ?, ?)")
+    ->execute([(int)$payF['user_id'], (int)$payF['integration_id'], (int)$payF['subscription_id'], billing_now(), billing_now()]);
+$failedPayId = (int)$db->lastInsertId();
+ok('başarısız ödeme iade reddedilir', empty(billing_refund($db, $failedPayId, 5.0, 'failed')['ok']));
+ok('olmayan ödeme iade reddedilir', empty(billing_refund($db, 999999, 5.0, 'yok')['ok']));
+
+// 15.7 iyzico adaptör ön koşulları (ağ çağrısı yok)
+$iyz2 = new IyzicoPaymentProvider();
+ok('iyzico plan ref yoksa checkout reddedilir', empty($iyz2->createCheckout(['token' => 't'], ['plan' => ['provider_plan_ref' => ''], 'profile' => ['identity_number' => '1', 'gsm' => '5'], 'callback_url' => 'https://x'])['ok']));
+ok('iyzico fatura eksikse checkout reddedilir', empty($iyz2->createCheckout(['token' => 't'], ['plan' => ['provider_plan_ref' => 'ref'], 'profile' => [], 'callback_url' => 'https://x'])['ok']));
+ok('iyzico iade otomatik değil (manuel)', empty($iyz2->refund('p', 10.0, 'r')['ok']));
+
+// 15.8 Tarayıcı dönüşü süre uzatmaz (kaynak sözleşmesi)
+$checkoutSrc = (string)file_get_contents(__DIR__ . '/../app/pages/checkout.php');
+$p1 = strpos($checkoutSrc, 'function app_payment_result(');
+$p2 = strpos($checkoutSrc, 'function app_mock_pay_page(');
+$resultBody = ($p1 !== false && $p2 !== false) ? substr($checkoutSrc, $p1, $p2 - $p1) : '';
+ok('tarayıcı dönüşü billing_apply_payment çağırmaz', $resultBody !== '' && !str_contains($resultBody, 'billing_apply_payment'));
+ok('tarayıcı dönüşü yalnız abonelik ref eşler', str_contains($resultBody, 'provider_subscription_ref'));
+ok('mock ödeme formu CSRF doğrular', str_contains($checkoutSrc, 'csrf_valid'));
+
 echo $failed === 0
     ? "✔ Ödeme altyapısı testi geçti: {$passed} kontrol.\n"
     : "✗ {$failed} kontrol başarısız, {$passed} geçti.\n";

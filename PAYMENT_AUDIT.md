@@ -125,7 +125,7 @@ Tümü mevcut kuyruk üzerinden gider; mükerrer gönderim dedupe anahtarıyla e
 
 | Test | Sonuç |
 |---|---|
-| `tests/payment.test.php` | **98 kontrol** (fiyat, kupon, checkout, idempotency, yenileme, iade, itiraz, plan, e-posta, imza, admin, mutabakat, legacy) |
+| `tests/payment.test.php` | **141 kontrol** (Aşama 2 ekleri dahil) (fiyat, kupon, checkout, idempotency, yenileme, iade, itiraz, plan, e-posta, imza, admin, mutabakat, legacy) |
 | Ödeme HTTP akışı | **16/16** (form → mock ödeme → sonuç → webhook → mükerrer) |
 | Eşzamanlı ödeme | 2 paralel süreç → **1 ödeme, 1 fatura, 31 gün** (çift uzatma yok) |
 | Webhook imzası | mock HMAC + iyzico abonelik/HPP/direkt formülleri (birim, ağ yok) |
@@ -186,3 +186,53 @@ Admin paneli bir sonraki adımdır.
 - Abonelik yaşam döngüsü (ilk ödeme, yenileme, başarısız ödeme, iade, itiraz, plan değişimi) uçtan uca çalışıyor.
 - **Canlı lansman için tek zorunlu adım:** iyzico sandbox anahtarlarıyla uçtan uca doğrulama
   (checkout → webhook → iade) ve admin paneli.
+
+---
+
+## 10. Aşama 2 — Ödeme denetimi kapanışı (10 Aralık 2026)
+
+### 10.1 Bulunan ve giderilen kusur
+
+- **Kusur:** `billing_process_refund_event()` sağlayıcı iade webhook'unda `billing_refund()` sonucunu
+  yok sayıyordu; kalan tutardan büyük (aşırı) iade olayı **sessizce `processed`** işaretleniyordu ve
+  hiçbir yerde görünmüyordu.
+- **Düzeltme:** Hata durumunda olay `payment_events.status='error'` kalır, HTTP 500 döner, ödeme ve
+  abonelik durumu değişmez. Kanıt: `evt-refund-over` senaryosu (HTTP 500 + durum `error` + ödeme
+  `partially_refunded` kalır).
+
+### 10.2 Yeni senaryo kapsamı (`tests/payment.test.php`: 98 → 141)
+
+Checkout TTL; sağlayıcı-kapalı red; başarısız mock ödeme → `past_due` + 09 e-posta; webhook iade
+(kısmi → erişim sürer, tam → abonelik `expired`); aşırı iade red; itiraz webhook → `disputed` +
+`suspended`; tanınmayan olay; `provider_payment_id` boş/eşleşmeyen ödeme reddi; tutar ±1 kuruş
+tolerans / ±2 kuruş red; para birimi harf-duyarsızlık ve uyuşmazlık red; başarısız/olmayan ödemeye
+iade reddi; iyzico ön koşulları (plan ref, fatura, manuel iade — ağ çağrısı yok); tarayıcı dönüşünün
+`billing_apply_payment` çağırmadığının kaynak sözleşmesi.
+
+### 10.3 Sandbox hazırlık aracı
+
+`server/php/payment_sandbox.php`:
+- `check` → anahtar, sandbox URL, `PAYMENT_PROVIDER`, plan `provider_plan_ref` raporu; hazır değilse
+  exit 3. İzole geçici `COVISCA_DATA_DIR` ile çalıştırılabilir; canlı DB'ye dokunmaz, ödeme yapmaz.
+- `signature-selftest` → yapılandırılmış secret ile sentetik webhook imza doğrulaması (ağ çağrısı yok).
+
+### 10.4 Gerçek sağlayıcı doğrulaması — harici bağımlılık bekliyor
+
+Engeller: IYZICO_API_KEY / IYZICO_SECRET_KEY / IYZICO_MERCHANT_ID yok; `plans.provider_plan_ref`
+boş (starter, pro); `PAYMENT_PROVIDER=mock`. Anahtarlar geldiğinde yapılacaklar:
+1. iyzico panelinde abonelik planları oluştur; referansları admin panelinden `provider_plan_ref`'e yaz.
+2. `PAYMENT_PROVIDER=iyzico`, `IYZICO_BASE_URL=https://sandbox-api.iyzipay.com`.
+3. Sandbox kartla ilk ödeme → abonelik aktif + fiyat snapshot doğrulaması.
+4. Sandbox'ta yenileme/başarısız ödeme webhook provası → `payment_events` akışı.
+5. Panel iade → `refunds` + ödeme durumu; itiraz bildirimi provası.
+6. Ekstre mutabakatı (raporlama API) bağlanınca genişletilecek.
+
+### 10.5 Bilinen kalan riskler
+
+| # | Konu | Not |
+|---|---|---|
+| 1 | Gerçek sandbox/canlı test | P0 — anahtar/ref bekliyor |
+| 2 | `refundAmount`'sız iade olayı | Kısmi iadeli ödemede hata → manuel işlem (güvenli) |
+| 3 | iyzico iadesi otomatik değil | Panel/özel servis; `pending_manual` |
+| 4 | Yükseltmede proration yok | Yeni dönem başlatılır; P2 |
+| 5 | Sağlayıcı ekstre mutabakatı | Raporlama API bağlanınca |
