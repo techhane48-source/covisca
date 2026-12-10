@@ -1238,6 +1238,12 @@ function covisca_migrate(PDO $db): void {
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )");
     $db->exec('CREATE INDEX IF NOT EXISTS idx_consents_user ON consents(user_id, kind)');
+    $db->exec("CREATE TABLE IF NOT EXISTS beta_invites (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        email TEXT NOT NULL UNIQUE,
+        invited_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )");
 
     /* Hukuki metinler: uzman onayı bekleyen TASLAK sürümler (reviewed=0). */
     $legalSeeds = [
@@ -1264,6 +1270,20 @@ function covisca_migrate(PDO $db): void {
             "TASLAK — hukuki uzman onayı bekliyor.\n\nİptal ve iade politikası taslağı: iptal eden müşteri "
             . "dönem sonuna kadar erişir; tam iade erişimi kapatır, kısmi iade erişimi etkilemez. "
             . "Koşullar uzman onayı sonrası kesinleşecektir."],
+        'cookie' => ['2026-12-draft',
+            "TASLAK — hukuki uzman onayı bekliyor.\n\nÇerez politikası taslağı: oturum çerezi (zorunlu), "
+            . "güvenlik çerezleri, çerez türleri ve yönetimi. Reklam/izleme çerezi kullanılmaz; pazarlama "
+            . "izni ayrıdır. Kesin metin uzman onayı sonrası yayınlanır."],
+        'distance_sales' => ['2026-12-draft',
+            "TASLAK — hukuki uzman onayı bekliyor.\n\nMesafeli satış sözleşmesi taslağı (dijital abonelik "
+            . "hizmeti): taraflar, hizmet tanımı, fiyat/ödeme, teslim (dijital erişim), cayma hakkı, "
+            . "abonelik iptali, uyuşmazlık çözümü. Şirket bilgileri ve kesin hükümler uzman onayı sonrası "
+            . "tamamlanır. Ön bilgilendirme formu bu sözleşmeyle birlikte sunulur."],
+        'digital_delivery' => ['2026-12-draft',
+            "TASLAK — hukuki uzman onayı bekliyor.\n\nDijital hizmet teslimat koşulları taslağı: hizmet "
+            . "abonelik aktif olduğunda anında dijital erişimle teslim edilir; fiziksel teslim yoktur. "
+            . "Erişim süreleri, dönem sonu erişimi, teknik gereksinimler ve hizmet düzeyi uzman onayı "
+            . "sonrası kesinleşir."],
     ];
     foreach ($legalSeeds as $kind => [$version, $body]) {
         $st = $db->prepare('SELECT id FROM legal_versions WHERE kind = ? LIMIT 1');
@@ -1307,6 +1327,9 @@ function covisca_migrate(PDO $db): void {
         value TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )");
+    /* Yayın modu varsayılanı: PRE_LAUNCH (iyzico incelemesi / kontrollü kabul). */
+    $db->prepare("INSERT OR IGNORE INTO system_settings (key, value, updated_at) VALUES ('launch_mode', 'PRE_LAUNCH', ?)")
+        ->execute([gmdate('Y-m-d H:i:s')]);
     $db->exec("CREATE TABLE IF NOT EXISTS expenses (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         category TEXT NOT NULL,

@@ -17,10 +17,136 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/subscription.php';
 
-const COVISCA_LEGAL_KINDS = ['privacy', 'kvkk', 'terms', 'subscription', 'refund'];
+const COVISCA_LEGAL_KINDS = ['privacy', 'kvkk', 'terms', 'subscription', 'refund', 'cookie', 'distance_sales', 'digital_delivery'];
 
 /** Hesap silme talebi sonrası veri tasfiyesi gecikmesi (gün). Yedek rotasyonuna da sinyal. */
 const COVISCA_DELETE_GRACE_DAYS = 14;
+
+/** Yayın modları: PRE_LAUNCH (inceleme/kontrollü) → BETA (davetli) → PRODUCTION (açık + gerçek ödeme). */
+const COVISCA_LAUNCH_MODES = ['PRE_LAUNCH', 'BETA', 'PRODUCTION'];
+
+/** iyzico üye iş yeri başvurusunda İletişim sayfasında zorunlu şirket alanları. */
+const COVISCA_COMPANY_KEYS = [
+    'company_title' => 'Ticari unvan',
+    'company_address' => 'Merkez adresi',
+    'company_tax_office' => 'Vergi dairesi',
+    'company_tax_no' => 'Vergi numarası',
+    'company_registry_no' => 'MERSİS / ticari sicil no',
+    'company_phone' => 'Telefon',
+    'company_kep' => 'KEP adresi (varsa)',
+];
+
+
+/* ---- Sistem ayarları (admin.php'den bağımsız yerel yardımcılar) ---- */
+
+function exp_setting(PDO $db, string $key, string $default = ''): string {
+    try {
+        $st = $db->prepare('SELECT value FROM system_settings WHERE key = ?');
+        $st->execute([$key]);
+        $v = $st->fetchColumn();
+        return $v === false ? $default : (string)$v;
+    } catch (Throwable $e) {
+        return $default;
+    }
+}
+
+function exp_setting_set(PDO $db, string $key, string $value): void {
+    try {
+        $db->prepare("INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)")
+            ->execute([$key, $value, gmdate('Y-m-d H:i:s')]);
+    } catch (Throwable $e) { /* ayar yazılamazsa akış bozulmaz */ }
+}
+
+
+/* ---- Yayın modu ---- */
+
+function launch_mode(PDO $db): string {
+    $m = (string)exp_setting($db, 'launch_mode', 'PRE_LAUNCH');
+    return in_array($m, COVISCA_LAUNCH_MODES, true) ? $m : 'PRE_LAUNCH';
+}
+
+function launch_mode_set(PDO $db, string $mode): array {
+    if (!in_array($mode, COVISCA_LAUNCH_MODES, true)) return ['ok' => false, 'error' => 'Geçersiz yayın modu.'];
+    exp_setting_set($db, 'launch_mode', $mode);
+    return ['ok' => true];
+}
+
+/** Kayıt kabulü: PRODUCTION açık; PRE_LAUNCH/BETA yalnız beta davetlisi/beta üyesi e-postalar. */
+function registration_open(PDO $db, string $email): array {
+    $mode = launch_mode($db);
+    if ($mode === 'PRODUCTION') return ['ok' => true, 'mode' => $mode];
+    $email = mb_strtolower(trim($email));
+    if ($email === '') return ['ok' => false, 'mode' => $mode, 'error' => 'E-posta gerekli.'];
+    $st = $db->prepare('SELECT 1 FROM beta_invites WHERE email = ?');
+    $st->execute([$email]);
+    if ($st->fetchColumn()) return ['ok' => true, 'mode' => $mode];
+    $st = $db->prepare('SELECT id FROM users WHERE email = ?');
+    $st->execute([$email]);
+    $uid = $st->fetchColumn();
+    if ($uid && function_exists('beta_member_is') && beta_member_is($db, (int)$uid)) return ['ok' => true, 'mode' => $mode];
+    return ['ok' => false, 'mode' => $mode, 'error' => 'Kayıt şu anda davet/beta ile sınırlı (' . $mode . ').'];
+}
+
+/* ---- Beta davetleri ---- */
+
+function beta_invite_add(PDO $db, string $email, string $by = ''): array {
+    $email = mb_strtolower(trim($email));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return ['ok' => false, 'error' => 'Geçersiz e-posta.'];
+    $db->prepare('INSERT OR IGNORE INTO beta_invites (email, invited_by, created_at) VALUES (?, ?, ?)')
+        ->execute([$email, $by, gmdate('Y-m-d H:i:s')]);
+    return ['ok' => true];
+}
+
+function beta_invite_remove(PDO $db, string $email): void {
+    $db->prepare('DELETE FROM beta_invites WHERE email = ?')->execute([mb_strtolower(trim($email))]);
+}
+
+function beta_invites_list(PDO $db, int $limit = 100): array {
+    return $db->query('SELECT * FROM beta_invites ORDER BY id DESC LIMIT ' . max(1, $limit))->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/* ---- Ödeme kapıları (backend; URL/API bypass olamaz) ---- */
+
+/**
+ * Gerçek (iyzico) ödeme yalnız PRODUCTION modda + sağlayıcı yapılandırılmışsa açılır.
+ * Mock sağlayıcı yalnız PAYMENT_MOCK_ENABLED=1 ile çalışır (geliştirme/test; üretimde kapalı).
+ */
+function real_payment_enabled(PDO $db): bool {
+    if (launch_mode($db) !== 'PRODUCTION') return false;
+    $provider = function_exists('payment_provider') ? payment_provider()->code() : 'mock';
+    if ($provider === 'mock') return false;
+    return function_exists('payment_ready') ? payment_ready() : false;
+}
+
+function auto_renewal_enabled(PDO $db): bool {
+    if (launch_mode($db) !== 'PRODUCTION') return false;
+    return (string)exp_setting($db, 'auto_renewal', '1') === '1';
+}
+
+/* ---- Şirket bilgileri (iyzico İletişim gereksinimi) ---- */
+
+function company_info(PDO $db): array {
+    $out = [];
+    foreach (array_keys(COVISCA_COMPANY_KEYS) as $k) {
+        $out[$k] = (string)exp_setting($db, $k);
+    }
+    return $out;
+}
+
+function company_missing(PDO $db): array {
+    $missing = [];
+    foreach (COVISCA_COMPANY_KEYS as $k => $label) {
+        if (trim((string)exp_setting($db, $k)) === '') $missing[$k] = $label;
+    }
+    return $missing;
+}
+
+function company_info_set(PDO $db, array $in): void {
+    foreach (array_keys(COVISCA_COMPANY_KEYS) as $k) {
+        if (array_key_exists($k, $in)) exp_setting_set($db, $k, trim((string)$in[$k]));
+    }
+}
+
 
 /* ---- Hukuki metinler ---- */
 
@@ -344,8 +470,8 @@ function onboarding_state(PDO $db, int $userId, int $integrationId = 0): array {
     $steps = [
         ['key' => 'email', 'label' => 'E-posta doğrulama', 'done' => $verified,
          'detail' => $verified ? 'Doğrulandı.' : 'Doğrulama kodunu girin (/dogrula).', 'href' => '/dogrula'],
-        ['key' => 'store', 'label' => 'Trendyol API bağlantısı', 'done' => $store !== null && (string)$store['status'] === 'active',
-         'detail' => $store === null ? 'Mağaza bağlamadınız.' : ((string)$store['status'] === 'active' ? 'Bağlı: ' . (string)$store['store_name'] : 'Bağlantı bekliyor: ' . (string)$store['last_error']),
+        ['key' => 'store', 'label' => 'Trendyol API bağlantısı', 'done' => $store !== null && (string)$store['status'] === 'ok',
+         'detail' => $store === null ? 'Mağaza bağlamadınız.' : ((string)$store['status'] === 'ok' ? 'Bağlı: ' . (string)$store['store_name'] : 'Bağlantı bekliyor: ' . (string)$store['last_error']),
          'href' => '/panel/entegrasyon'],
         ['key' => 'sync', 'label' => 'İlk senkronizasyon', 'done' => $orderCount > 0 || ($store !== null && (string)$store['last_sync_at'] !== ''),
          'detail' => $orderCount > 0

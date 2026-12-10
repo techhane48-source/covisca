@@ -689,6 +689,42 @@ function admin_founder_page(PDO $db): void {
                 admin_audit($db, 'founder.manual_demo', 'subscription', (int)($r['subscription_id'] ?? 0), [],
                     ['user_id' => (int)$_POST['user_id'], 'integration_id' => (int)$_POST['integration_id'], 'days' => (int)$_POST['days'], 'ok' => !empty($r['ok'])]);
                 $msg = !empty($r['ok']) ? 'Manuel demo oluşturuldu (bitiş: ' . admin_e((string)$r['trial_ends_at']) . ' UTC).' : (string)($r['error'] ?? '');
+            } elseif ($action === 'launch_mode') {
+                $mode = (string)($_POST['mode'] ?? '');
+                if ($mode === 'PRODUCTION' && (string)($_POST['confirm'] ?? '') !== 'PRODUCTION') {
+                    $msg = 'PRODUCTION modu için onay kutusuna PRODUCTION yazılmalı.';
+                } else {
+                    $before = launch_mode($db);
+                    $r = launch_mode_set($db, $mode);
+                    admin_audit($db, 'founder.launch_mode', 'setting', 0,
+                        ['mode' => $before], ['mode' => $mode, 'confirm_typed' => (string)($_POST['confirm'] ?? '') !== '']);
+                    $msg = !empty($r['ok']) ? 'Yayın modu güncellendi: ' . admin_e($mode) : (string)($r['error'] ?? '');
+                }
+            } elseif ($action === 'company_info') {
+                company_info_set($db, $_POST);
+                admin_audit($db, 'founder.company_info', 'setting', 0, [], ['keys' => implode(',', array_keys($_POST))]);
+                $msg = 'Şirket bilgileri kaydedildi.';
+            } elseif ($action === 'beta_invite') {
+                $r = beta_invite_add($db, (string)($_POST['email'] ?? ''), (string)$admin['email']);
+                admin_audit($db, 'founder.beta_invite', 'invite', 0, [], ['email' => (string)($_POST['email'] ?? ''), 'ok' => !empty($r['ok'])]);
+                $msg = !empty($r['ok']) ? 'Davet eklendi.' : (string)($r['error'] ?? '');
+            } elseif ($action === 'beta_invite_remove') {
+                beta_invite_remove($db, (string)($_POST['email'] ?? ''));
+                admin_audit($db, 'founder.beta_invite_remove', 'invite', 0, [], ['email' => (string)($_POST['email'] ?? '')]);
+                $msg = 'Davet kaldırıldı.';
+            } elseif ($action === 'reviewer') {
+                if ((string)($_POST['op'] ?? 'provision') === 'revoke') {
+                    $r = reviewer_revoke($db, (string)$admin['email']);
+                    admin_audit($db, 'founder.reviewer_revoke', 'user', 0, [], ['ok' => !empty($r['ok'])]);
+                    $msg = !empty($r['ok']) ? 'İnceleme hesabı iptal edildi (demo verisiyle birlikte silindi).' : (string)($r['error'] ?? '');
+                } else {
+                    $r = reviewer_provision($db, (string)$admin['email']);
+                    admin_audit($db, 'founder.reviewer_provision', 'user', 0, [], ['ok' => !empty($r['ok'])]);
+                    if (!empty($r['ok'])) {
+                        $msg = 'İnceleme hesabı oluşturuldu — ŞİFRE (bu ekran dışında gösterilmez): '
+                            . admin_e((string)$r['password']) . ' · E-posta: iyzico-review@covisca.com';
+                    } else { $msg = (string)($r['error'] ?? ''); }
+                }
             } elseif ($action === 'announce_email') {
                 $r = announcement_email_send($db, (int)$_POST['id'], (string)$admin['email']);
                 admin_audit($db, 'founder.announce_email', 'announcement', (int)$_POST['id'], [], [
@@ -707,9 +743,90 @@ function admin_founder_page(PDO $db): void {
     $behavior = founder_behavior_summary($db);
     $actions = founder_action_center($db);
 
+    $launch = founder_launch_status($db);
+    $invites = beta_invites_list($db, 30);
+    $reviewerAt = (string)sys_setting($db, 'reviewer_provisioned_at', '');
     admin_layout_start($db, $admin, 'Kurucu merkezi', '/admin/kurucu');
     if ($msg !== '') echo '<div class="alert ok">' . $msg . '</div>';
     ?>
+    <div class="card">
+      <h2>Lansman ve Ödeme Durumu</h2>
+      <div class="grid g4">
+        <div class="kpi"><div class="l">Yayın modu</div><div class="v"><?= admin_e((string)$launch['mode']) ?></div><div class="f"><?= $launch['mode'] === 'PRODUCTION' ? 'herkese açık + gerçek ödeme' : 'kontrollü kabul' ?></div></div>
+        <div class="kpi"><div class="l">Üyelik</div><div class="v"><?= $launch['registration'] === 'open' ? 'açık' : 'davetli' ?></div><div class="f">beta davet: <?= (int)$launch['beta_invites'] ?></div></div>
+        <div class="kpi"><div class="l">Gerçek ödeme</div><div class="v"><?= $launch['real_payment'] === 'enabled' ? 'AÇIK' : 'KAPALI' ?></div><div class="f">sağlayıcı: <?= admin_e((string)$launch['provider']) ?><?= $launch['iyzico_sandbox_url'] ? ' (sandbox URL)' : '' ?></div></div>
+        <div class="kpi"><div class="l">Otomatik yenileme</div><div class="v"><?= $launch['auto_renewal'] === 'enabled' ? 'açık' : 'kapalı' ?></div><div class="f">iyzico panel plan ayarı ile uyumlu olmalı</div></div>
+        <div class="kpi"><div class="l">Webhook (24s)</div><div class="v"><?= (int)$launch['webhook_events_24h'] ?></div><div class="f">son: <?= admin_e($launch['webhook_last_received'] !== '' ? $launch['webhook_last_received'] : '—') ?></div></div>
+        <div class="kpi"><div class="l">Son başarılı ödeme</div><div class="v"><?= $launch['last_paid_payment'] ? admin_money((float)$launch['last_paid_payment']['amount']) : '—' ?></div><div class="f"><?= $launch['last_paid_payment'] ? admin_e((string)$launch['last_paid_payment']['email']) . ' · ' . admin_e((string)$launch['last_paid_payment']['paid_at']) : 'kayıt yok' ?></div></div>
+        <div class="kpi"><div class="l">Son başarısız ödeme</div><div class="v"><?= $launch['last_failed_payment'] ? admin_e((string)$launch['last_failed_payment']['paid_at'] ?? (string)$launch['last_failed_payment']['created_at']) : '—' ?></div><div class="f"><?= $launch['last_failed_payment'] ? admin_e((string)$launch['last_failed_payment']['email']) : 'kayıt yok' ?></div></div>
+        <div class="kpi"><div class="l">SMTP</div><div class="v"><?= $launch['smtp'] === 'configured' ? 'bağlı' : 'eksik' ?></div><div class="f">teslim kanıtı ayrıdır (harici)</div></div>
+      </div>
+      <h3 style="margin-top:12px">Yayın modu değiştir</h3>
+      <form method="post" action="/admin/kurucu" class="row">
+        <?= admin_csrf_field() ?><input type="hidden" name="action" value="launch_mode">
+        <div><label>Mod</label><select name="mode">
+          <?php foreach (['PRE_LAUNCH', 'BETA', 'PRODUCTION'] as $m): ?><option value="<?= $m ?>" <?= $launch['mode'] === $m ? 'selected' : '' ?>><?= $m ?></option><?php endforeach; ?>
+        </select></div>
+        <div><label>PRODUCTION için onay (yazın)</label><input name="confirm" placeholder="PRODUCTION"></div>
+        <div><button class="btn" type="submit">Uygula</button></div>
+      </form>
+      <p class="hint">Mod değişimi reauth + audit ile korunur. PRODUCTION'a geçişte onay kutusuna PRODUCTION yazılmalı; gerçek ödeme yalnız bu modda açılır.</p>
+      <h3 style="margin-top:10px">Hukuki metin durumu</h3>
+      <p class="small">
+        <?php foreach ($launch['legal'] as $k => $v): ?>
+          <span class="adm-badge <?= $v === 'reviewed' ? 'ok' : ($v === 'draft' ? 'muted' : 'bad') ?>"><?= admin_e((string)$k) ?>: <?= $v === 'reviewed' ? 'onaylı' : ($v === 'draft' ? 'TASLAK' : 'yok') ?></span>
+        <?php endforeach; ?>
+      </p>
+      <h3 style="margin-top:10px">Açık lansman engelleri</h3>
+      <ul class="small">
+        <?php foreach ($launch['open_blockers'] as $bk): if ($bk === null) continue; ?><li><?= admin_e((string)$bk) ?></li><?php endforeach; ?>
+        <?php if ($launch['company_missing']): ?><li>Şirket bilgileri eksik: <?= admin_e(implode(', ', array_values($launch['company_missing']))) ?></li><?php endif; ?>
+      </ul>
+    </div>
+
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card">
+        <h2>Şirket bilgileri (iyzico İletişim gereksinimi)</h2>
+        <form method="post" action="/admin/kurucu">
+          <?= admin_csrf_field() ?><input type="hidden" name="action" value="company_info">
+          <?php foreach (COVISCA_COMPANY_KEYS as $k => $label): ?>
+            <div class="f"><label><?= admin_e($label) ?></label>
+              <input name="<?= admin_e((string)$k) ?>" value="<?= admin_e((string)sys_setting($db, (string)$k)) ?>"></div>
+          <?php endforeach; ?>
+          <button class="btn sm" type="submit">Kaydet</button>
+        </form>
+        <?php if ($launch['company_missing']): ?><p class="hint">Eksik: <?= admin_e(implode(', ', array_values($launch['company_missing']))) ?></p><?php endif; ?>
+      </div>
+
+      <div class="card">
+        <h2>Beta davetleri (BETA mod kayıt listesi)</h2>
+        <form method="post" action="/admin/kurucu" class="row">
+          <?= admin_csrf_field() ?><input type="hidden" name="action" value="beta_invite">
+          <div><label>E-posta</label><input name="email" type="email" required></div>
+          <div><button class="btn sm" type="submit">Davet ekle</button></div>
+        </form>
+        <table style="margin-top:10px"><thead><tr><th>E-posta</th><th>Tarih</th><th></th></tr></thead><tbody>
+        <?php foreach ($invites as $iv): ?>
+          <tr><td class="small"><?= admin_e((string)$iv['email']) ?></td><td class="small muted"><?= admin_e((string)$iv['created_at']) ?></td>
+              <td><form method="post" action="/admin/kurucu"><?= admin_csrf_field() ?><input type="hidden" name="action" value="beta_invite_remove"><input type="hidden" name="email" value="<?= admin_e((string)$iv['email']) ?>"><button class="btn ghost sm" type="submit">kaldır</button></form></td></tr>
+        <?php endforeach; ?>
+        </tbody></table>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h2>iyzico inceleme hesabı</h2>
+      <p class="small">Sınırlı yetkili inceleme hesabı: sentetik demo mağazası + gerçek motorla hesaplanmış demo raporlar.
+        Gerçek müşteri verisine erişemez (veri kullanıcı bazlıdır), admin paneline giremez (/admin → 302),
+        gerçek ödeme yapamaz (PRE_LAUNCH/BETA ödeme kapıları). İptal edildiğinde demo verisiyle birlikte silinir.</p>
+      <form method="post" action="/admin/kurucu" style="display:flex;gap:10px;align-items:center">
+        <?= admin_csrf_field() ?><input type="hidden" name="action" value="reviewer">
+        <input type="hidden" name="op" value="<?= $reviewerAt !== '' ? 'revoke' : 'provision' ?>">
+        <button class="btn <?= $reviewerAt !== '' ? 'ghost' : '' ?>" type="submit"><?= $reviewerAt !== '' ? 'İnceleme hesabını iptal et' : 'İnceleme hesabı oluştur' ?></button>
+        <span class="small muted"><?= $reviewerAt !== '' ? 'oluşturuldu: ' . admin_e($reviewerAt) . ' UTC' : 'henüz oluşturulmadı' ?></span>
+      </form>
+    </div>
+
     <div class="grid g4">
       <div class="kpi"><div class="l">Bugün gelir</div><div class="v"><?= admin_money($today['revenue']) ?></div><div class="f">ödenmiş</div></div>
       <div class="kpi"><div class="l">Bugün yeni üye</div><div class="v"><?= (int)$today['new_members'] ?></div><div class="f">kayıt</div></div>

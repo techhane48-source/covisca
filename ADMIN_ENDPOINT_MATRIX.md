@@ -109,3 +109,15 @@ Kanıt: `admin_security.test.php` (4 rol × pozitif/negatif), `admin.test.php` (
 | Oturum zaman aşımı tüm endpointlerde | ✅ (`admin_require` → `admin_current` → `admin_session_touch`) |
 | Hostinger Linux CLI parola gizleme | ✅ (kod) — canlı Hostinger’da çalıştırma **harici bağımlılık** |
 | Gerçek SMTP bildirim teslimi | ⏳ yapılandırma/anahtar bekliyor |
+
+
+---
+
+## 6. Aşama 6: GERÇEK HTTP kanıtı
+
+`php server/php/audit-final-http.php` (izole temp veri dizini + gerçek php -S + curl):
+14 rota × 4 rol = **56/56** gerçek HTTP isteği (izinli → 200, izinsiz → 403);
+RBAC negatif POST → 403; reauth yokken kritik POST → 302; reauth confirm → mutasyon kabul + audit;
+müşteri oturumu → `/admin*` 302 (izolasyon); public + `/healthz` 200.
+Bu kanıt §2-3'teki statik/fonksiyon düzeyi kontrolün üstüne GEÇER; "gerçek HTTP rol testleri" sınırlaması
+bu aşamayla birlikte fonksiyon+HTTP düzeyine yükseldi (tarayıcı otomasyonu hâlâ yok).

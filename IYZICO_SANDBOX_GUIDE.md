@@ -1,0 +1,95 @@
+# covisca — iyzico Sandbox Rehberi
+
+**Kural:** Sandbox ve production **kesin olarak ayrıdır**. Farklı hesaplar, farklı anahtarlar,
+farklı plan referansları, farklı `.env`. Production anahtarları asla sandbox'a (ve tersine) girilmez.
+
+---
+
+## 1. Sizin yapacaklarınız (adım adım)
+
+### 1.1 Sandbox hesabı açın
+1. https://sandbox-merchant.iyzipay.com/auth/register → kayıt ol (gerçek şirket belgesi gerekmez; sandbox bağımsızdır).
+2. E-posta doğrulamasını tamamlayın.
+
+### 1.2 Abonelik ürününü sandbox'ta etkinleştirin
+1. Sandbox merchant paneline giriş yapın.
+2. **Eklentiler** bölümünden **Abonelik Yönetimi**'ni etkinleştirin.
+   (Üretimde: İlk 3 ay ücretsiz, sonrası 199 TL/ay — resmî dokümantasyon; sandbox'ta ücretlendirme olmaz.)
+3. Abonelik eklentisi ayrı bir üründür: **kart saklama** eklentisini almaya gerek yoktur (docs.iyzico.com/urunler/abonelik).
+
+### 1.3 Sandbox'ta abonelik planları oluşturun (iyzico paneli → Abonelik → Ürün/Planlar)
+| Plan | İsim (örnek) | Periyot | Fiyat | Deneme |
+|---|---|---|---|---|
+| Starter aylık | covisca-starter-m | 1 ay | 499,90 TL | — |
+| Starter yıllık | covisca-starter-y | 1 yıl | 4.999 TL | — |
+| Pro aylık | covisca-pro-m | 1 ay | 999,90 TL | — |
+| Pro yıllık | covisca-pro-y | 1 yıl | 9.999 TL | — |
+
+> Plan fiyataları `/fiyat` sayfasındaki DB değerleriyle **birebir aynı** olmalı; iyzico aboneliği
+> sağlayıcı taraf fiyatıyla işler, tutar uyuşmazlığı uygulama tarafında reddedilir.
+
+### 1.4 Bize iletmeniz gereken bilgiler (güvenli kanalla)
+**Panel referansları (gizli değil):**
+- [ ] 4 planın `pricingPlanReferenceCode` değerleri (örn. `b0c8b3a1-...`)
+
+**Sandbox API kimlik bilgileri (gizli):**
+- [ ] `IYZICO_API_KEY` (sandbox)
+- [ ] `IYZICO_SECRET_KEY` (sandbox)
+- [ ] `IYZICO_MERCHANT_ID` (sandbox)
+
+> ⚠️ Bu değerleri GitHub'a, kaynak koda, e-posta ekinde düz metin olarak GİRMEYİN. Sunucuda
+> SSH ile `server/.env` dosyasına girin veya güvenli parola paylaşım aracı kullanın. Bu repo yalnızca
+> `.env.example` şablonu içerir; gerçek değerler git dışıdır.
+
+---
+
+## 2. Bizim yapacaklarımız (kod tarafı — sandbox anahtarları geldiğinde)
+
+1. `.env` (sunucuda, git dışı):
+```
+PAYMENT_PROVIDER=iyzico
+IYZICO_BASE_URL=https://sandbox-api.iyzipay.com
+IYZICO_API_KEY=<sandbox>
+IYZICO_SECRET_KEY=<sandbox>
+IYZICO_MERCHANT_ID=<sandbox>
+```
+2. `plans.provider_plan_ref` güncelleme: admin panel `/admin/paketler` → her pakete referans kodu.
+3. Hazırlık kontrolü: `php server/php/payment_sandbox.php check` → `ready_for_real_sandbox: true` beklenir.
+4. Webhook adresini iyzico sandbox paneline girin: `https://<domain>/webhook/odeme` (POST).
+
+---
+
+## 3. Sandbox'ta doğrulanacak senaryolar (sıra ile)
+
+| # | Senaryo | Nasıl | Beklenen sonuç |
+|---|---|---|---|
+| 1 | Sandbox bağlantı kontrolü | `payment_sandbox.php check` | ready=true, sandbox URL |
+| 2 | İmza öz-test | `payment_sandbox.php signature-selftest` | ok (ağ yok) |
+| 3 | Aylık abonelik satın alma | Test kullanıcı → `/panel/abonelik/satin-al` → iyzico sandbox formu | checkout formu + `payment_checkouts` kaydı |
+| 4 | Yıllık abonelik satın alma | aynı (yıllık) | aynı |
+| 5 | Başarılı ödeme | Sandbox test kartı | `subscriptions.status=active`, fiyat snapshot, fatura |
+| 6 | Başarısız ödeme | Reddedilen kart / form iptal | checkout failed; abonelik yok |
+| 7 | Abonelik yenileme | İyzico panelinden veya zaman geçişi + webhook | `subscription.order.success` → dönem uzar, tek ödeme |
+| 8 | Abonelik iptali | İyzico paneli | webhook event kaydı; dönem sonuna kadar erişim |
+| 9 | Tam iade | İyzico panelinden iade | `refunds` + `refunded` + abonelik `expired` |
+| 10 | Kısmi iade | Kısmi tutar | `partially_refunded` + erişim sürer |
+| 11 | Webhook imza doğrulaması | Geçerli/bozuk imzalı istek | geçerli işlenir; bozuk 400 |
+| 12 | Mükerrer webhook | Aynı event_id 2 kez | ikincisi `duplicate`, süre uzamaz |
+| 13 | Paket aktivasyonu | Ödeme sonrası panel abonelik ekranı | doğru paket + dönem bitişi |
+| 14 | Abonelik başına tek mağaza | İkinci checkout aynı mağaza | "zaten aktif abonelik var" red |
+| 15 | Kupon/özel fiyat | Kuponlu checkout | indirimli snapshot; iyzico planı = liste fiyat; fark kuponlardan |
+| 16 | E-posta bildirimleri | Ödeme sonrası | 05/06/12 şablonları kuyruğa + SMTP ile teslim |
+| 17 | Admin ödeme kayıtları | `/admin/musteri` + `/admin/finans` | ödeme/fatura/olay görünür |
+| 18 | Mutabakat | `/admin/finans` → mutabakat + `billing_reconcile` | 0 uyumsuzluk (ekstre karşılaştırma API'si bağlanınca genişler) |
+
+**Kanıt:** her senaryo için ekran görüntüsü + `payment_events` kaydı; `PAYMENT_AUDIT.md`'e gerçek bölümü işlenir.
+**Sınırlar:** mock testleri gerçek sandbox testi SAYILMAZ; iyzico iadesi panel/özel servisten yürür (adaptör manuel döner — bilinçli tasarım).
+
+---
+
+## 4. Production'a geçiş (ayrı liste — GO_LIVE_CHECKLIST.md)
+
+- Production API anahtarları + production plan referansları (production panelde yeniden oluşturulur)
+- `IYZICO_BASE_URL=https://api.iyzipay.com`
+- `launch_mode=PRODUCTION` değişikliği yalnız Super Admin + reauth + yazılı onay + audit
+- İlk canlı ödemenin izlemesi: `/admin/finans` + iyzico kontrol paneli ekstre karşılaştırması

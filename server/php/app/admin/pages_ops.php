@@ -532,8 +532,7 @@ function admin_system_page(PDO $db): void {
       </tbody></table>
       <p class="hint" style="margin-top:8px">Sorun durumunda kurucuya ops.health bildirimi gönderilir: <code>php ops.php notify</code>. Kuyruk işleme: <code>php ops.php queue 5</code>.</p>
     </div>
-    <?php } catch (Throwable $e) { /* resilience tabloları yoksa panel bozulmasın */ } ?>
-
+    <?php } catch (Throwable $e) { /* resilience tabloları yoksa panel bozulmasın */ }
     admin_layout_end();
 }
 
@@ -819,7 +818,7 @@ function admin_site_page(PDO $db): void {
         <h2>Sözleşme sürümleri</h2>
         <form method="post" action="/admin/site">
           <?= admin_csrf_field() ?><input type="hidden" name="action" value="legal">
-          <div class="f"><label>Tür</label><select name="kind"><option value="kvkk">KVKK</option><option value="privacy">Gizlilik</option><option value="terms">Kullanım Şartları</option><option value="subscription">Abonelik Sözleşmesi</option><option value="refund">İptal/İade Politikası</option></select></div>
+          <div class="f"><label>Tür</label><select name="kind"><option value="kvkk">KVKK</option><option value="privacy">Gizlilik</option><option value="terms">Kullanım Şartları</option><option value="subscription">Abonelik Sözleşmesi</option><option value="refund">İptal/İade Politikası</option><option value="cookie">Çerez Politikası</option><option value="distance_sales">Mesafeli Satış Sözleşmesi</option><option value="digital_delivery">Teslimat Koşulları</option></select></div>
           <div class="f"><label>Sürüm</label><input name="version" placeholder="2026-12" required></div>
           <div class="f"><label>Metin</label><textarea name="body" rows="3" required></textarea></div>
           <label style="font-weight:400"><input type="checkbox" name="reviewed" value="1" style="width:auto"> hukuki uzman onaylandı (taslak değil)</label>

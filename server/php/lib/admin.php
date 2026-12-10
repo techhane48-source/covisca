@@ -1028,7 +1028,7 @@ function admin_help_save(PDO $db, string $slug, string $title, string $body, str
 }
 
 function admin_legal_save(PDO $db, string $kind, string $version, string $body, bool $reviewed = false): array {
-    $legalKinds = defined('COVISCA_LEGAL_KINDS') ? COVISCA_LEGAL_KINDS : ['kvkk', 'privacy', 'terms', 'subscription', 'refund'];
+    $legalKinds = defined('COVISCA_LEGAL_KINDS') ? COVISCA_LEGAL_KINDS : ['kvkk', 'privacy', 'terms', 'subscription', 'refund', 'cookie', 'distance_sales', 'digital_delivery'];
     if (!in_array($kind, $legalKinds, true)) return ['ok' => false, 'error' => 'Geçersiz tür.'];
     $version = trim($version);
     if ($version === '' || trim($body) === '') return ['ok' => false, 'error' => 'Sürüm ve metin zorunlu.'];

@@ -234,7 +234,7 @@ Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 
 - `admin.test.php`: 166 kontrol ✅
 - `admin_security.test.php`: 79 kontrol ✅
-- Tam suite: 35 dosya / 1.602 kontrol / 0 hata ✅
+- Tam suite: 36 dosya / 1.638 kontrol / 0 hata ✅
 - `PHASE 1` için canlı veri/ödeme değiştirilmedi.
 
 ### Aşama 1 kalan / harici bağımlılıklar
@@ -263,7 +263,7 @@ Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 
 ### Kanıt
 - `payment.test.php`: **141 kontrol** ✅ (mock motor, izole DB; gerçek sağlayıcı testi değildir)
-- Tam suite: **35 dosya / 1.602 kontrol / 0 hata** ✅
+- Tam suite: **36 dosya / 1.638 kontrol / 0 hata** ✅
 - `payment_sandbox.php check` (izole geçici veri dizini): `ready_for_real_sandbox=false` —
   IYZICO anahtarları ve plan `provider_plan_ref` değerleri eksik; `PAYMENT_PROVIDER=mock`.
 
@@ -295,7 +295,7 @@ sağlanana kadar **harici bağımlılık bekliyor**. Lansman onayı hâlâ veril
 
 ### Kanıt
 - `experience.test.php`: **71 kontrol** ✅
-- Tam suite: **35 dosya / 1.602 kontrol / 0 hata** ✅
+- Tam suite: **36 dosya / 1.638 kontrol / 0 hata** ✅
 - HTTP smoke: public sayfalar 200, bilinmeyen hukuki tür 404, panel 302.
 
 ### Lansman engelleri (değişmedi)
@@ -317,7 +317,7 @@ sağlanana kadar **harici bağımlılık bekliyor**. Lansman onayı hâlâ veril
 
 ### Kanıt
 - `resilience.test.php`: **49 kontrol** ✅ (gerçek Trendyol API'sine istek ATILMADI)
-- Tam suite: **35 dosya / 1.602 kontrol / 0 hata** ✅
+- Tam suite: **36 dosya / 1.638 kontrol / 0 hata** ✅
 - CLI tatbikatları izole temp dizinde doğrulandı; canlı DB değiştirilmedi.
 
 ### Harici bağımlılıklar (başarılı sayılmadı)
@@ -344,10 +344,33 @@ sağlanana kadar **harici bağımlılık bekliyor**. Lansman onayı hâlâ veril
 
 ### Kanıt
 - `founder.test.php`: **53 kontrol** ✅
-- Tam suite: **35 dosya / 1.602 kontrol / 0 hata** ✅
+- Tam suite: **36 dosya / 1.638 kontrol / 0 hata** ✅
 
 ### Harici bağımlılıklar
 | Madde | Durum |
 |---|---|
 | Gerçek SMTP duyuru teslimi | ⏳ |
 | Manuel demo'nun sağlayıcı tarafı etkisi | ⏳ iyzico anahtarı (bilinçli: sağlayıcı aboneliği oluşturmaz) |
+
+---
+
+## 14. Aşama 6 — Final lansman denetimi (10 Aralık 2026)
+
+**Kanıt:** `FINAL_LAUNCH_REPORT.md` + `DEPLOYMENT_CHECKLIST.md` + `audit-final-http.php` + `audit-load.php` + `final.test.php` (36).
+
+- Gerçek HTTP admin denetimi: 14 rota × 4 rol = **56/56**; RBAC/reauth/müşteri izolasyonu HTTP düzeyinde doğrulandı.
+- Yakalanan ve giderilen gerçek bug: `/admin/destek` 500 (HTML/PHP modu kayması) — HTTP denetimi `php -l`'in göremediği hatayı buldu.
+- E2E müşteri akışı + menü/responsive sözleşme + kesiştirilmiş işlem bütünlüğü: 36 kontrol ✅.
+- Gizli bilgi taraması: 0; bağımlılık: üçüncü parti paket yok.
+- Yük testi: 10/50/100/250 eşzamanlı, salt okuma uçlar — **yerel ölçüm; Hostinger kapasitesini temsil etmez**.
+
+## 15. LANSMAN KARARI
+
+⛔ **Onay VERİLMEDİ.** Kod/test tarafında bilinen kritik açık yok (36 dosya / 1.638 kontrol / 0 hata + HTTP denetimi),
+ancak lansman için şu engeller kapalanmalı:
+1. Gerçek iyzico sandbox doğrulaması (harici bağımlılık)
+2. Gerçek SMTP teslim kanıtı (harici bağımlılık)
+3. Hukuki metinlerin uzman onayı (harici bağımlılık)
+4. Hostinger üretim doğrulaması: paket limitleri, cron, RPO/RTO, offsite yedek (harici bağımlılık)
+5. Gerçek cihaz/emülasyon görünüm turu (test edilmedi)
+6. Oturumlu müşteri paneli tıklama-düzeyi E2E (test edilmedi; fonksiyon + HTTP sözleşmesi kapsandı)

@@ -53,7 +53,7 @@ $reg = handle_register($db, ['email' => 'exp-a@covisca.com', 'password' => 'paro
 ok('kayıt başarılı', !empty($reg['ok']));
 $uidA = (int)$reg['id'];
 $consA = consents_of($db, $uidA);
-check('kayıtta 4 rıza (refund hariç)', (string)count($consA), '4');
+check('kayıtta ' . (string)(count(COVISCA_LEGAL_KINDS) - 1) . ' rıza (refund hariç)', (string)count($consA), (string)(count(COVISCA_LEGAL_KINDS) - 1));
 ok('rıza sürümü kayıtlı', (string)($consA[0]['version'] ?? '') !== '' && str_contains((string)($consA[0]['version'] ?? ''), 'draft'));
 ok('pazarlama izni varsayılan kapalı', !marketing_consent($db, $uidA));
 marketing_consent_set($db, $uidA, true);
@@ -181,7 +181,7 @@ $st0 = onboarding_state($db, $uidE);
 check('yeni kullanıcı ilerleme 0', (string)$st0['progress'], '0');
 ok('adım sayısı 5', count($st0['steps']) === 5);
 $sE = integration_save($db, $uidE, 'trendyol', '900300', 'kE', 'sE', 'Mağaza E');
-$db->prepare('UPDATE integrations SET status = "active", last_sync_at = ? WHERE id = ?')
+$db->prepare('UPDATE integrations SET status = "ok", last_sync_at = ? WHERE id = ?')
    ->execute([gmdate('Y-m-d H:i:s'), (int)$sE['id']]);
 $st1 = onboarding_state($db, $uidE);
 $doneKeys = array_column(array_filter($st1['steps'], static fn($s) => (bool)$s['done']), 'key');

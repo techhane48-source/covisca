@@ -1,0 +1,135 @@
+# covisca — Hostinger Canlı Ortam Yükleme Kılavuzu
+
+> ⚠️ **Onay kuralı:** Bu kılavuzdaki adımlar **açık onayınız olmadan** uygulanmaz. Mevcut canlı
+> dosyalar/veritabanı silinmez veya üzerine yazılmaz; yükleme yedek+geri dönüş planıyla yapılır.
+> Test kullanıcıları, örnek veriler ve sandbox anahtarları production'a taşınmaz.
+
+---
+
+## 1. Sunucu gereksinimleri (hPanel doğrulama)
+
+| Öğe | Beklenti | Kontrol |
+|---|---|---|
+| PHP | 8.1+ (önerilen 8.4) | hPanel → PHP yapılandırması |
+| PHP eklentileri | pdo_sqlite, sqlite3, openssl, mbstring, curl, fileinfo | `php -m` (SSH) veya PHP info sayfası |
+| SQLite | libsqlite ≥ 3.24 (UPSERT); 3.35+ önerilir | `sqlite3 --version` / PHP info |
+| memory_limit | 256M+ (senkron CLI kendini 1024M'ye yükseltmeyi dener) | hPanel / `php -i` |
+| Cron | Aktif | hPanel → Gelişmiş → Cron İşleri |
+| Disk | WAL + yedekler için boş alan; `data/backups` izlenir | hPanel disk kullanımı |
+
+## 2. Document root ve dizinler
+
+```
+/home/USER/covisca/            # depo kökü (git clone veya FTP)
+  server/
+    php/public/                # ← BUNUN ALT DOMAİN/KLASÖR index'i: domain document root
+    data/                      # sqlite + backups + audit (WEB'DEN ERİŞİLEMEZ)
+    .env                       # sırlar (WEB'DEN ERİŞİLEMEZ)
+```
+
+- Domain → hPanel → **Alt dizine yönlendirme**: `covisca.com` → `covisca/server/php/public`
+- Alternatif: `public_html` içine symlink. **Asla** `data/` veya `.env`'i public içine koymayın.
+
+### Web erişim koruması (mevcut `.htaccess` + ek)
+
+Depodaki `server/php/public/.htaccess` mevcut ayarlarıyla korunur; sunucu kökünde ek olarak:
+
+```apacheconf
+# /home/USER/.htaccess (public_html kökü)
+<FilesMatch "\.env$">
+  Require all denied
+</FilesMatch>
+<Directory "/home/USER/covisca/server/data">
+  Require all denied
+</Directory>
+```
+
+- [ ] Kontrol: `https://covisca.com/../.env` ve `https://covisca.com/.env` → 403/404
+- [ ] Kontrol: `https://covisca.com/data/app.sqlite` → erişilemez
+
+## 3. SSL / HTTPS
+
+- [ ] hPanel → SSL: ücretsiz SSL kurulu (Let's Encrypt) ve "HTTPS zorunlu" açık
+- [ ] Ya da `.htaccess`: `RewriteCond %{HTTPS} off → RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI}`
+- [ ] Kontrol: `http://covisca.com` → 301 → `https://covisca.com`
+- [ ] Cookie `Secure` bayrağı HTTPS'de otomatik (kod: `$_SERVER['HTTPS']` veya `X-Forwarded-Proto`)
+- [ ] Hostinger proxy arkasında X-Forwarded-Proto header'ı geldiğini doğrulayın (login sonrası çerez `Secure`)
+
+## 4. Dosya izinleri (⊙)
+
+```
+chmod 750 /home/USER/covisca/server/php
+chmod 700 /home/USER/covisca/server/data
+chmod 600 /home/USER/covisca/server/.env
+chown -R USER:USER /home/USER/covisca
+```
+
+- [ ] `data/` yazılabilir (PHP kullanıcısı), web'den okunamaz
+- [ ] `.enc-key` (varsa) 600 ve yedeklenmiş (parola yöneticisi + kâğıt)
+
+## 5. Production `.env` (⊙ — sırlar SSH/hPanel üzerinden)
+
+`.env.example` şablonunu `server/.env` olarak kopyalayın; değerler:
+
+```
+APP_URL=https://covisca.com
+SMTP_HOST=smtp.hostinger.com  SMTP_PORT=465  SMTP_SECURE=true
+SMTP_USER=info@covisca.com    SMTP_PASSWORD=<e-posta parolası>
+MAIL_FROM_ADDRESS=info@covisca.com  MAIL_FROM_NAME=Covisca
+PAYMENT_PROVIDER=mock         # iyzico onayına kadar mock; PAYMENT_MOCK_ENABLED=0 (ZORUNLU)
+IYZICO_BASE_URL=              # production: https://api.iyzipay.com
+IYZICO_API_KEY=               # production anahtarları — onaydan sonra
+IYZICO_SECRET_KEY=
+IYZICO_MERCHANT_ID=
+COVISCA_BACKUP_KEY=<32+ rastgele>   # parola yöneticisinde; sunucuda tek kopya değil
+```
+
+- [ ] **Test/sandbox değerleri production'a girilmez** (API anahtarları, demo kullanıcılar, örnek veriler)
+
+## 6. İlk kurulum (⊙)
+
+```bash
+cd /home/USER/covisca/server/php
+php admin.php create <kurucu@e-posta> "<Ad Soyad>" super_admin   # parola TTY'den gizli
+# → ilk web girişinde 2FA kurulumu; kurtarma kodlarını güvenli yere alın
+php audit.php verify            # zincir boş/ok
+php backup.php 14               # ilk yedek + dizinlerin oluşması
+php ops.php health              # cron nabızları 'stale' başlar; cron kurulunca 'ok'
+```
+
+## 7. Cron görevleri (hPanel → Cron İşleri)
+
+```
+0 * * * *    /opt/alt/php84/usr/bin/php /home/USER/covisca/server/php/sync.php auto
+*/10 * * * * /opt/alt/php84/usr/bin/php /home/USER/covisca/server/php/ops.php queue 5
+0 6 * * *    /opt/alt/php84/usr/bin/php /home/USER/covisca/server/php/ops.php notify
+30 4 * * *   /opt/alt/php84/usr/bin/php /home/USER/covisca/server/php/backup.php 14
+40 4 * * *   /opt/alt/php84/usr/bin/php /home/USER/covisca/server/php/backup.php encrypt
+0 5 1 * *    /opt/alt/php84/usr/bin/php /home/USER/covisca/server/php/backup.php restore-drill
+0 3 1 * *    /opt/alt/php84/usr/bin/php /home/USER/covisca/server/php/audit.php snapshot /home/USER/audit-archive
+```
+
+(php84 yolu Hostinger'da `/opt/alt/php84/usr/bin/php`; hPanel'den doğrulayın.)
+
+- [ ] İlk 24 saat: `/admin/sistem` → tüm nabızlar 'ok'; offsite yedek hedefi (rclone/S3) kurulunca `DISASTER_RECOVERY.md` §3
+
+## 8. Health / loglar
+
+- [ ] `https://covisca.com/healthz` → 200 + `"ok":true` (sırrız)
+- [ ] Hata logları: `error_log` PHP ayarı; Hostinger → hPanel → Loglar; `set_exception_handler` kullanıcıya ayrıntı sızdırmaz
+- [ ] `php ops.php metrics 60` ile API metrikleri dönük kontrol
+
+## 9. Yükleme öncesi yedek + geri dönüş planı (⊙ — onayınızla)
+
+1. **Mevcut canlı veri yedeği:** mevcut `data/app.sqlite` varsa `php backup.php 30` (veya manuel kopya) — **silme yok**
+2. Yeni sürüm ayrı dizine yüklenir (`/home/USER/covisca-release-<tarih>/`), document root ayarlanır
+3. Geri dönüş: önceki dizine document root'u geri çevir (2 dk) + DB dosyası bırakılır (kod uyumlu migration'lar geriye dönük uyumlu; şüphe durumunda `backup.php restore-drill`)
+4. Her deployment öncesi: `php backup.php` + `deploy_history` kaydı (admin `/admin/sistem`)
+
+## 10. İlk 24 saat izleme listesi
+
+- [ ] `/healthz` 200 ok; cron nabızları taze
+- [ ] Kayıt + doğrulama e-postası teslimi (SMTP kanıtı)
+- [ ] Senkron: en az bir mağaza başarılı; `sync.php` heartbeat ok
+- [ ] Yedek: `backup.php` heartbeat ok; disk büyümesi normal
+- [ ] `/admin/sistem` hata kayıtları boş

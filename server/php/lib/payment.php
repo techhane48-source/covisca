@@ -48,20 +48,20 @@ interface CoviscaPaymentProvider {
     public function verifyWebhook(array $headers, string $rawBody): array;
 }
 
-/** Seçili sağlayıcı. */
+/** Seçili sağlayıcı (kod başına önbellek; ortam değişkeni değişirse sağlayıcı da değişir). */
 function payment_provider(): CoviscaPaymentProvider {
-    static $p = null;
-    if ($p !== null) return $p;
-
+    static $cache = [];
     $code = strtolower(covisca_env('PAYMENT_PROVIDER', 'mock'));
-    if ($code === 'iyzico') {
-        require_once __DIR__ . '/payment_iyzico.php';
-        $p = new IyzicoPaymentProvider();
-    } else {
-        require_once __DIR__ . '/payment_mock.php';
-        $p = new MockPaymentProvider();
+    if (!isset($cache[$code])) {
+        if ($code === 'iyzico') {
+            require_once __DIR__ . '/payment_iyzico.php';
+            $cache[$code] = new IyzicoPaymentProvider();
+        } else {
+            require_once __DIR__ . '/payment_mock.php';
+            $cache[$code] = new MockPaymentProvider();
+        }
     }
-    return $p;
+    return $cache[$code];
 }
 
 /** Sağlayıcı hazır mı? (mock için açık izin gerekir) */

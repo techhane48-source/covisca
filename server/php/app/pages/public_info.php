@@ -13,7 +13,7 @@ require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/experience.php';
 
 /** Public kabuk: panel dışı; header + footer + hukuki bağlantılar. */
-function app_public_shell(string $title, string $active, callable $content): void {
+function app_public_shell(string $title, string $active, callable $content, ?PDO $db = null): void {
     if (!headers_sent()) header('Content-Type: text/html; charset=utf-8');
     ?>
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -31,13 +31,137 @@ function app_public_shell(string $title, string $active, callable $content): voi
   <footer class="small muted" style="margin-top:26px;border-top:1px solid var(--line,#2a3b55);padding-top:14px;display:flex;gap:14px;flex-wrap:wrap">
     <a href="/hukuki/privacy">Gizlilik Politikası</a>
     <a href="/hukuki/kvkk">KVKK Aydınlatma Metni</a>
+    <a href="/hukuki/cookie">Çerez Politikası</a>
     <a href="/hukuki/terms">Kullanım Koşulları</a>
     <a href="/hukuki/subscription">Abonelik Sözleşmesi</a>
+    <a href="/hukuki/distance_sales">Mesafeli Satış Sözleşmesi</a>
+    <a href="/hukuki/digital_delivery">Teslimat Koşulları</a>
     <a href="/hukuki/refund">İptal / İade Politikası</a>
+    <a href="/hakkimizda">Hakkımızda</a>
+    <a href="/iletisim">İletişim</a>
     <a href="/giris?kayit=1">Kayıt Ol</a>
   </footer>
+  <?php echo ($db instanceof PDO) ? payment_logos_html($db) : ''; ?>
+  <?php $ci = ($db instanceof PDO) ? company_info($db) : []; if (trim((string)($ci['company_title'] ?? '')) !== ''): ?>
+    <footer class="small muted" style="margin-top:12px"><?= view_e((string)$ci['company_title']) ?>
+      <?php if (trim((string)$ci['company_address']) !== ''): ?> · <?= view_e((string)$ci['company_address']) ?><?php endif; ?>
+      <?php if (trim((string)$ci['company_tax_no']) !== ''): ?> · VKN: <?= view_e((string)$ci['company_tax_no']) ?><?php endif; ?>
+    </footer>
+  <?php endif; ?>
 </div></body></html>
 <?php
+}
+
+/**
+ * Ödeme marka logoları. Yalnız GERÇEK ödeme aktifken (PRODUCTION + iyzico yapılandırılmış)
+ * ve logo dosyaları varsa render edilir — onaysız ödeme hizmeti asla "onaylı" gösterilmez.
+ * Logo dosyaları: public/assets/pay/{iyzico,visa,mastercard}.{svg|png} (resmî logo paketinden, orijinal oran/renk).
+ */
+function payment_logos_html(PDO $db): string {
+    if (!real_payment_enabled($db)) return '';
+    $dir = __DIR__ . '/../../public/assets/pay';
+    if (!is_dir($dir)) return '';
+    $out = [];
+    foreach (['iyzico', 'visa', 'mastercard', 'troy'] as $brand) {
+        foreach (['svg', 'png', 'webp'] as $ext) {
+            $f = $dir . '/' . $brand . '.' . $ext;
+            if (is_file($f)) {
+                $out[] = '<img src="/assets/pay/' . $brand . '.' . $ext . '" alt="' . htmlspecialchars($brand, ENT_QUOTES, 'UTF-8')
+                    . '" style="height:22px;width:auto;vertical-align:middle;margin:0 8px 0 0">';
+                break;
+            }
+        }
+    }
+    return $out ? ('<div class="small muted" style="margin-top:10px;display:flex;align-items:center">Güvenli ödeme: ' . implode('', $out) . '</div>') : '';
+}
+
+/** / — public ana sayfa (PRE_LAUNCH'ta açık; iyzico incelemesi için giriş vitrini). */
+function app_home_page(PDO $db): void {
+    $plans = [];
+    try {
+        $plans = $db->query('SELECT name, price_monthly FROM plans WHERE is_public = 1 AND is_active = 1 AND price_monthly > 0 ORDER BY sort_order, id LIMIT 4')->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {}
+    app_public_shell('Trendyol satıcıları için net kâr analizi', 'anasayfa', static function () use ($plans, $db) { ?>
+  <div class="card">
+    <h1 style="font-size:30px;margin:0 0 10px">Trendyol kârınızı <b style="color:#39bdf8">net</b> görün.</b></h1>
+    <p style="font-size:16px;line-height:1.7;margin:0">Sipariş bazında net kâr: komisyon, kargo, iade, ceza ve ek giderler dahil.
+       Maliyeti tanımladıktan sonra her siparişin gerçek kârını, ürün ve kategori kırılımını, hakediş risklerini görün.</p>
+    <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+      <a class="btn" href="/fiyat">Paketleri ve fiyatları gör</a>
+      <a class="btn ghost" href="/giris?kayit=1">Ücretsiz denemeyi başlat</a>
+      <a class="btn ghost" href="/yardim">Yardım Merkezi</a>
+    </div>
+  </div>
+  <div class="grid g3" style="margin-top:14px">
+    <div class="card"><h3>Sipariş net kâr</h3><p class="small">Kargo tarife/hakediş ayrımı, komisyon tahmini→gerçek, iade zararı, ekstra giderler.</p></div>
+    <div class="card"><h3>Ürün &amp; kategori</h3><p class="small">Ürün kârlılığı, kategori kırılımı, maliyeti eksik uyarıları.</p></div>
+    <div class="card"><h3>Promosyon araçları</h3><p class="small">Flash/Plus/etiket tarifeleri, kampanya kârlılığı, indirimler.</p></div>
+  </div>
+  <?php if ($plans): ?>
+  <div class="card" style="margin-top:14px">
+    <h3>Paketler</h3>
+    <?php foreach ($plans as $p): ?>
+      <p class="small" style="margin:6px 0"><?= view_e((string)$p['name']) ?> —
+        <?= number_format((float)$p['price_monthly'], 2, ',', '.') ?> ₺/ay · <a href="/fiyat">ayrıntı</a></p>
+    <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+<?php }, $db);
+}
+
+/** /hakkimizda — iyzico başvuru gereksinimi. */
+function app_about_page(PDO $db): void {
+    $ci = company_info($db);
+    app_public_shell('Hakkımızda', 'hakkimizda', static function () use ($ci, $db) { ?>
+  <div class="card">
+    <h1 style="margin:0 0 10px;font-size:26px">Hakkımızda</h1>
+    <p style="line-height:1.8">Covisca; Trendyol satıcılarının sipariş, maliyet ve kâr verilerini tek panelde
+       birleştiren bir <strong>dijital abonelik (SaaS) hizmetidir</strong>. Hizmetimiz aylık/yıllık abonelikle sunulur;
+       tüm veriler müşteriye aittir ve KVKK kapsamında korunur.</p>
+    <h3 style="margin-top:16px">Şirket bilgileri</h3>
+    <?php if (trim((string)$ci['company_title']) !== ''): ?>
+      <p class="small" style="line-height:1.9">
+        <strong><?= view_e((string)$ci['company_title']) ?></strong><br>
+        <?= view_e((string)$ci['company_address']) ?><br>
+        Vergi Dairesi/No: <?= view_e((string)$ci['company_tax_office']) ?> / <?= view_e((string)$ci['company_tax_no']) ?><br>
+        MERSİS/Sicil: <?= view_e((string)$ci['company_registry_no']) ?><br>
+        Telefon: <?= view_e((string)$ci['company_phone']) ?> · E-posta: <?= view_e((string)sys_setting($db, 'support_email')) ?>
+        <?php if (trim((string)$ci['company_kep']) !== ''): ?><br>KEP: <?= view_e((string)$ci['company_kep']) ?><?php endif; ?>
+      </p>
+    <?php else: ?>
+      <p class="small muted">Şirket bilgileri yayınlanmak üzere hazırlanıyor. Sorularınız için:
+        <?= view_e((string)sys_setting($db, 'support_email')) ?></p>
+    <?php endif; ?>
+    <p class="small" style="margin-top:14px">Destek ve iş modeli: <a href="/iletisim">İletişim</a> ·
+       Fiyatlar: <a href="/fiyat">Fiyatlandırma</a></p>
+  </div>
+<?php }, $db);
+}
+
+/** /iletisim — iyzico başvuru gereksinimi (unvan, adres, telefon, e-posta, sicil). */
+function app_contact_page(PDO $db): void {
+    $ci = company_info($db);
+    $support = (string)sys_setting($db, 'support_email');
+    app_public_shell('İletişim', 'iletisim', static function () use ($ci, $support, $db) { ?>
+  <div class="card">
+    <h1 style="margin:0 0 10px;font-size:26px">İletişim</h1>
+    <?php if (trim((string)$ci['company_title']) !== ''): ?>
+      <table style="line-height:1.9">
+        <tr><td class="small muted">Ticari unvan</td><td><?= view_e((string)$ci['company_title']) ?></td></tr>
+        <tr><td class="small muted">Adres</td><td><?= view_e((string)$ci['company_address']) ?></td></tr>
+        <tr><td class="small muted">Vergi dairesi / no</td><td><?= view_e((string)$ci['company_tax_office']) ?> / <?= view_e((string)$ci['company_tax_no']) ?></td></tr>
+        <tr><td class="small muted">MERSİS / sicil no</td><td><?= view_e((string)$ci['company_registry_no']) ?></td></tr>
+        <tr><td class="small muted">Telefon</td><td><?= view_e((string)$ci['company_phone']) ?></td></tr>
+        <tr><td class="small muted">Destek e-posta</td><td><a href="mailto:<?= view_e($support) ?>"><?= view_e($support) ?></a></td></tr>
+        <?php if (trim((string)$ci['company_kep']) !== ''): ?><tr><td class="small muted">KEP</td><td><?= view_e((string)$ci['company_kep']) ?></td></tr><?php endif; ?>
+      </table>
+    <?php else: ?>
+      <p class="small muted">İletişim bilgileri hazırlanıyor. Sorularınız için: <?= view_e($support) ?></p>
+    <?php endif; ?>
+    <p class="small" style="margin-top:14px">Destek talepleri için oturum açtıktan sonra
+      <a href="/panel/destek">Destek</a> ekranını kullanabilirsiniz.</p>
+  </div>
+<?php }, $db);
 }
 
 /** /fiyat — paket/fiyat verisi tek kaynak: DB. Statik fiyat yazılmaz. */
@@ -84,7 +208,7 @@ function app_pricing_page(PDO $db): void {
   </div>
   <div class="card small muted" style="margin-top:14px">İptal eden müşteri dönem sonuna kadar erişir; tam iade erişimi kapatır.
     Ayrıntılar için <a href="/hukuki/refund">İptal / İade Politikası</a>.</div>
-<?php });
+<?php }, $db);
 }
 
 /** /yardim ve /yardim/{slug} */
@@ -122,7 +246,7 @@ function app_help_page(PDO $db, string $slug = ''): void {
           <?php endforeach; ?>
         </ul>
       </div>
-    <?php });
+    <?php }, $db);
 }
 
 /** /hukuki/{kind} — sürümlü hukuki metinler. */
@@ -137,7 +261,8 @@ function app_legal_page(PDO $db, string $kind): void {
     $row = legal_current($db, $kind);
     $titles = ['privacy' => 'Gizlilik Politikası', 'kvkk' => 'KVKK Aydınlatma Metni',
                'terms' => 'Kullanım Koşulları', 'subscription' => 'Abonelik Sözleşmesi',
-               'refund' => 'İptal / İade Politikası'];
+               'refund' => 'İptal / İade Politikası', 'cookie' => 'Çerez Politikası',
+               'distance_sales' => 'Mesafeli Satış Sözleşmesi', 'digital_delivery' => 'Dijital Teslimat Koşulları'];
     app_public_shell($titles[$kind], '', static function () use ($row, $kind, $titles) { ?>
       <div class="card">
         <h1 style="margin:0 0 4px;font-size:24px"><?= view_e($titles[$kind]) ?></h1>
@@ -156,5 +281,5 @@ function app_legal_page(PDO $db, string $kind): void {
 <?= $row !== null ? view_e((string)$row['body']) : 'Metin hazırlanıyor.' ?>
         </div>
       </div>
-    <?php });
+    <?php }, $db);
 }

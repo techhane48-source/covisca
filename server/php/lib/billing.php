@@ -162,6 +162,13 @@ function billing_checkout_create(PDO $db, int $userId, int $integrationId, strin
     if (!payment_ready()) {
         return ['ok' => false, 'error' => 'Ödeme sağlayıcısı yapılandırılmadı.'];
     }
+    // Gerçek sağlayıcı (mock değil): yalnız PRODUCTION modda açılır (backend kapısı; URL/API bypass edemez).
+    if (payment_provider()->code() !== 'mock') {
+        require_once __DIR__ . '/experience.php';
+        if (!real_payment_enabled($db)) {
+            return ['ok' => false, 'error' => 'Gerçek ödeme şu anda kapalı (yayın modu: ' . launch_mode($db) . ').'];
+        }
+    }
 
     $q = billing_quote($db, $userId, $plan, $period, $couponCode);
     if (empty($q['ok'])) return $q;

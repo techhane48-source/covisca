@@ -38,6 +38,13 @@ function app_login_page(PDO $db): void {
             if (empty($thr['ok'])) {
                 $error = (string)($thr['error'] ?? 'Çok fazla kayıt denemesi.');
             } else {
+                // Yayın modu kapısı: PRE_LAUNCH/BETA yalnız davetli/beta üyesi e-postalar.
+                require_once __DIR__ . '/../../lib/experience.php';
+                require_once __DIR__ . '/../../lib/founder.php';
+                $regGate = registration_open($db, $email);
+                if (empty($regGate['ok'])) {
+                    $error = (string)$regGate['error'];
+                } else {
                 $r = handle_register($db, ['email' => $email, 'password' => $password, 'name' => $name]);
                 if (empty($r['ok'])) {
                     $error = (string)($r['error'] ?? 'Kayıt yapılamadı.');
@@ -56,6 +63,7 @@ function app_login_page(PDO $db): void {
                     }
                     header('Location: /dogrula');
                     exit;
+                }
                 }
             }
         } else {

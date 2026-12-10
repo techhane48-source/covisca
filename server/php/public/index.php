@@ -162,7 +162,19 @@ if ($route === '/admin' || str_starts_with($route, '/admin/')) {
 }
 
 if ($route === '/') {
-    header('Location: ' . (covisca_current_user() === null ? '/giris' : '/panel'));
+    if (covisca_current_user() !== null) { header('Location: /panel'); exit; }
+    require_once __DIR__ . '/../app/pages/public_info.php';
+    app_home_page($db);
+    exit;
+}
+if ($route === '/hakkimizda') {
+    require_once __DIR__ . '/../app/pages/public_info.php';
+    app_about_page($db);
+    exit;
+}
+if ($route === '/iletisim') {
+    require_once __DIR__ . '/../app/pages/public_info.php';
+    app_contact_page($db);
     exit;
 }
 
@@ -466,6 +478,11 @@ try {
             $ip = verify_client_ip();
             $thr = register_throttle_check($db, $ip);
             if (empty($thr['ok'])) covisca_respond_json(['ok' => false, 'error' => (string)$thr['error']]);
+            // Yayın modu kapısı: PRE_LAUNCH/BETA yalnız davetli/beta üyesi e-postaları kabul eder.
+            require_once __DIR__ . '/../lib/experience.php';
+            require_once __DIR__ . '/../lib/founder.php';
+            $regGate = registration_open($db, (string)(covisca_json_input()['email'] ?? ''));
+            if (empty($regGate['ok'])) covisca_respond_json(['ok' => false, 'error' => (string)$regGate['error']]);
             $r = handle_register($db, covisca_json_input());
             if ($r['ok']) {
                 register_throttle_record($db, $ip);
