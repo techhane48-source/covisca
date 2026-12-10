@@ -11,7 +11,7 @@ kontroller **salt okuma**dır. Gerçek ödeme alınmadı, canlı mağazada yazma
 
 | Tür | Dosya / araç | Kapsam |
 |---|---|---|
-| Birim | 32 `*.test.php` (1.427 kontrol) | motor, kargo, iade, rapor, e-posta, güvenlik, **abonelik**, **ödeme**, **admin**, kampanya, tarife |
+| Birim | 33 `*.test.php` (1.498 kontrol) | motor, kargo, iade, rapor, e-posta, güvenlik, **abonelik**, **ödeme**, **admin**, kampanya, tarife |
 | Entegrasyon | `order.test.php`, `sync.test.php`, `mail.test.php`, `auth_email.test.php`, `subscription.test.php`, `payment.test.php`, `admin.test.php` | uçtan uca sipariş/senkron/mail/hesap/abonelik/ödeme/admin |
 | Bağımsız finans | `audit-financial.php` (geçici) | 3.027 kontrol, motor fonksiyonlarını kullanmaz |
 | Tenant izolasyonu | `audit-tenant.php` (geçici) | 19 kontrol |
@@ -321,7 +321,7 @@ Etkilenen akışlar ayrıca HTTP ile doğrulandı (tarife sayfası seçim/dışa
 
 ## 6. Sonuç
 
-- Kod tabanının mevcut işlevleri **regresyonsuz**: 1.427 kontrol, 0 hata.
+- Kod tabanının mevcut işlevleri **regresyonsuz**: 1.498 kontrol, 0 hata.
 - Finansal motor bağımsız hesaplayıcıyla doğrulandı; abonelik/ödeme/admin kapıları hesaplamayı değiştirmiyor.
 - Abonelik, ödeme (mock) ve Super Admin paneli uçtan uca test edildi.
 - Ticari lansman için **iyzico sandbox doğrulaması**, KVKK public metinleri ve admin impersonation eksik;
@@ -336,12 +336,13 @@ Etkilenen akışlar ayrıca HTTP ile doğrulandı (tarife sayfası seçim/dışa
 Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php $_.FullName }
 ```
 
-**Sonuç:** **32 dosya / 1.427 kontrol / 0 hata**
+**Sonuç:** **33 dosya / 1.498 kontrol / 0 hata**
 
 | Test dosyası | Kontrol | Sonuç |
 |---|---:|---|
 | `admin.test.php` | 166 | ✅ |
 | `admin_security.test.php` | 79 | ✅ |
+| `experience.test.php` | 71 | ✅ |
 | `api.test.php` | 10 | ✅ |
 | `auth_email.test.php` | 56 | ✅ |
 | `campaign_builder.test.php` | 28 | ✅ |
@@ -434,7 +435,7 @@ Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php
 
 
 **Komut + sonuç:** `php server/php/tests/payment.test.php` → ✔ 141 kontrol.
-**Tam suite:** 32 dosya / 1.427 kontrol / 0 hata.
+**Tam suite:** 33 dosya / 1.498 kontrol / 0 hata.
 
 **Sandbox hazırlık durumu** (`php payment_sandbox.php check`, izole geçici veri dizini, canlı DB'ye dokunmaz):
 
@@ -462,3 +463,26 @@ plans_missing_provider_ref: starter, pro
 - `refundAmount` içermeyen iade olayı orijinal tutarı dener; kısmi iadeli ödemede bu hataya düşer ve
   manuel işlem gerekir (bilinçli güvenli davranış: sessiz aşırı iade yok).
 - Yükseltmede proration yok (yeni dönem başlatılır) — bilinen P2 limiti.
+
+---
+
+## 9. Aşama 3 — Müşteri deneyimi testi (10 Aralık 2026)
+
+**Yeni dosya:** `experience.test.php` → **71 kontrol** ✅ (izole DB)
+
+| Blok | Kontrol sayısı |
+|---|---|
+| Şema: consents + hukuki taslak tohumu + yardım tohumu | 8 |
+| Kayıt → rıza kayıtları + pazarlama izni (varsayılan kapalı) | 7 |
+| Hukuki sürüm yönetimi (taslak → onaylı → yeni sürüm → yeni rıza) | 6 |
+| Veri dışa aktarma (kendi verisi, hassas alanlar hariç) | 6 |
+| Hesap silme talebi (otomatik yenileme durdurma, iptal, yeniden talep) | 7 |
+| Silme işleme: anonimleştirme + API anahtar imhası + finans saklama + oturum iptali | 9 |
+| Müşteri destek akışı + admin bildirimi + yetki kontrolleri | 11 |
+| Public yardım merkezi + duyuru hedefleme (all/trial/paid) | 6 |
+| Onboarding gerçek-veri adımları (%0 → %40 → %80) + hata önerileri + deneme gösterimi | 10 |
+| Public fiyatlandırma verisi (DB kaynaklı) | 2 |
+
+**HTTP smoke (yerel `php -S`, salt okuma):** `/fiyat`, `/yardim`, `/yardim/{slug}`, `/hukuki/{kind}` → 200;
+`/hukuki/bilinmeyen` → 404; `/panel/hesabim` → 302 (giriş yönlendirmesi); `/hukuki/privacy` → TASLAK banner.
+Tam suite: **33 dosya / 1.498 kontrol / 0 hata.** Ayrıntı: `CUSTOMER_EXPERIENCE_AUDIT.md`.

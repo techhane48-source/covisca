@@ -1,0 +1,160 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * covisca — public bilgi sayfaları (Aşama 3).
+ *   app_public_shell()   : ortak public kabuk (mevcut tasarım dili: auth-wrap/card)
+ *   app_pricing_page()   : /fiyat      — paketler doğrudan DB'den (plans/plan_features/plan_limits)
+ *   app_help_page()      : /yardim     — admin panelinden yönetilen yardım merkezi
+ *   app_legal_page()     : /hukuki/*   — sürümlü hukuki metinler (taslak bayrağı görünür)
+ */
+
+require_once __DIR__ . '/../layout.php';
+require_once __DIR__ . '/../../lib/experience.php';
+
+/** Public kabuk: panel dışı; header + footer + hukuki bağlantılar. */
+function app_public_shell(string $title, string $active, callable $content): void {
+    if (!headers_sent()) header('Content-Type: text/html; charset=utf-8');
+    ?>
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title><?= view_e($title) ?> · covisca</title><link rel="stylesheet" href="/assets/app.css"></head>
+<body class="public-body"><div class="auth-wrap" style="max-width:980px">
+  <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:18px">
+    <div class="logo" style="font-size:24px;font-weight:800;letter-spacing:.5px">covis<b style="color:#39bdf8">ca</b></div>
+    <nav style="display:flex;gap:12px;margin-left:auto;flex-wrap:wrap">
+      <a href="/fiyat" style="<?= $active === 'fiyat' ? 'font-weight:700' : '' ?>">Fiyatlandırma</a>
+      <a href="/yardim" style="<?= $active === 'yardim' ? 'font-weight:700' : '' ?>">Yardım Merkezi</a>
+      <a href="/giris">Giriş / Kayıt</a>
+    </nav>
+  </div>
+  <?php $content(); ?>
+  <footer class="small muted" style="margin-top:26px;border-top:1px solid var(--line,#2a3b55);padding-top:14px;display:flex;gap:14px;flex-wrap:wrap">
+    <a href="/hukuki/privacy">Gizlilik Politikası</a>
+    <a href="/hukuki/kvkk">KVKK Aydınlatma Metni</a>
+    <a href="/hukuki/terms">Kullanım Koşulları</a>
+    <a href="/hukuki/subscription">Abonelik Sözleşmesi</a>
+    <a href="/hukuki/refund">İptal / İade Politikası</a>
+    <a href="/giris?kayit=1">Kayıt Ol</a>
+  </footer>
+</div></body></html>
+<?php
+}
+
+/** /fiyat — paket/fiyat verisi tek kaynak: DB. Statik fiyat yazılmaz. */
+function app_pricing_page(PDO $db): void {
+    $plans = [];
+    $featuresByPlan = [];
+    try {
+        $plans = $db->query('SELECT * FROM plans WHERE is_public = 1 AND is_active = 1 AND price_monthly > 0 ORDER BY sort_order, id')->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($plans as $p) {
+            $st = $db->prepare('SELECT feature_key FROM plan_features WHERE plan_id = ? AND enabled = 1 ORDER BY feature_key');
+            $st->execute([(int)$p['id']]);
+            $featuresByPlan[(int)$p['id']] = $st->fetchAll(PDO::FETCH_COLUMN);
+        }
+    } catch (Throwable $e) {}
+    app_public_shell('Fiyatlandırma', 'fiyat', static function () use ($plans, $featuresByPlan) { ?>
+  <div class="card">
+    <h1 style="margin:0 0 6px;font-size:26px">Fiyatlandırma</h1>
+    <p class="small muted" style="margin:0">Paketler ve fiyatlar anlık olarak sistemden gelir; satın alma anında fiyatınız dondurulur.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:14px">
+    <?php if (!$plans): ?>
+      <div class="card"><p>Paket bilgisi şu an görüntülenemiyor.</p></div>
+    <?php endif; ?>
+    <?php foreach ($plans as $p):
+        $feats = $featuresByPlan[(int)$p['id']] ?? [];
+        if (function_exists('sub_feature_label')) {
+            $feats = array_map(static fn(string $k): string => sub_feature_label($k), $feats);
+        }
+        $period = (float)$p['price_yearly'] > 0 && (float)$p['price_monthly'] > 0
+            ? 'Aylık ' . number_format((float)$p['price_monthly'], 2, ',', '.') . ' ₺ · Yıllık ' . number_format((float)$p['price_yearly'], 0, ',', '.') . ' ₺'
+            : number_format((float)$p['price_monthly'], 2, ',', '.') . ' ₺ / ay';
+    ?>
+    <div class="card">
+      <h2 style="margin:0 0 4px"><?= view_e((string)$p['name']) ?></h2>
+      <div style="font-size:20px;font-weight:700;margin-bottom:10px"><?= view_e($period) ?></div>
+      <?php if ($feats): ?>
+        <ul class="small" style="margin:10px 0;padding-left:18px;line-height:1.7">
+          <?php foreach ($feats as $f): ?><li><?= view_e((string)$f) ?></li><?php endforeach; ?>
+        </ul>
+      <?php endif; ?>
+      <a class="btn" style="margin-top:10px;display:inline-block" href="/giris?kayit=1">Ücretsiz denemeyi başlat</a>
+    </div>
+    <?php endforeach; ?>
+  </div>
+  <div class="card small muted" style="margin-top:14px">İptal eden müşteri dönem sonuna kadar erişir; tam iade erişimi kapatır.
+    Ayrıntılar için <a href="/hukuki/refund">İptal / İade Politikası</a>.</div>
+<?php });
+}
+
+/** /yardim ve /yardim/{slug} */
+function app_help_page(PDO $db, string $slug = ''): void {
+    if ($slug !== '') {
+        $article = help_article_public($db, $slug);
+        if ($article === null) {
+            http_response_code(404);
+            app_public_shell('Yardım', 'yardim', static function () { ?>
+              <div class="card"><h1>Yazı bulunamadı</h1><p><a class="btn" href="/yardim">Yardım Merkezi'ne dön</a></p></div>
+            <?php });
+            return;
+        }
+        app_public_shell((string)$article['title'], 'yardim', static function () use ($article) { ?>
+          <div class="card">
+            <p class="small muted"><a href="/yardim">← Yardım Merkezi</a></p>
+            <h1 style="margin:6px 0"><?= view_e((string)$article['title']) ?></h1>
+            <div style="white-space:pre-wrap;line-height:1.75"><?= view_e((string)$article['body']) ?></div>
+          </div>
+        <?php });
+        return;
+    }
+    $articles = help_articles_public($db);
+    app_public_shell('Yardım Merkezi', 'yardim', static function () use ($articles) { ?>
+      <div class="card">
+        <h1 style="margin:0 0 6px;font-size:26px">Yardım Merkezi</h1>
+        <p class="small muted" style="margin:0">İçerikler sistem yöneticileri tarafından güncellenir.</p>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <?php if (!$articles): ?><p>Henüz yayınlanmış içerik yok.</p><?php endif; ?>
+        <ul style="margin:0;padding-left:18px;line-height:2">
+          <?php foreach ($articles as $a): ?>
+            <li><a href="/yardim/<?= view_e((string)$a['slug']) ?>"><?= view_e((string)$a['title']) ?></a>
+                <span class="small muted">(<?= view_e((string)$a['category']) ?>)</span></li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+    <?php });
+}
+
+/** /hukuki/{kind} — sürümlü hukuki metinler. */
+function app_legal_page(PDO $db, string $kind): void {
+    if (!in_array($kind, COVISCA_LEGAL_KINDS, true)) {
+        http_response_code(404);
+        app_public_shell('Bulunamadı', '', static function () { ?>
+          <div class="card"><h1>Sayfa bulunamadı</h1></div>
+        <?php });
+        return;
+    }
+    $row = legal_current($db, $kind);
+    $titles = ['privacy' => 'Gizlilik Politikası', 'kvkk' => 'KVKK Aydınlatma Metni',
+               'terms' => 'Kullanım Koşulları', 'subscription' => 'Abonelik Sözleşmesi',
+               'refund' => 'İptal / İade Politikası'];
+    app_public_shell($titles[$kind], '', static function () use ($row, $kind, $titles) { ?>
+      <div class="card">
+        <h1 style="margin:0 0 4px;font-size:24px"><?= view_e($titles[$kind]) ?></h1>
+        <?php if ($row !== null): ?>
+          <p class="small muted" style="margin:0">
+            Sürüm: <?= view_e((string)$row['version']) ?> ·
+            <?= (int)$row['is_current'] === 1 ? 'yürürlükte' : 'arşiv' ?>
+            <?php if (legal_is_draft($row)): ?>
+              · <strong style="color:#f0b429">TASLAK — hukuki uzman onayı bekliyor</strong>
+            <?php endif; ?>
+          </p>
+        <?php else: ?>
+          <p class="small muted" style="margin:0">Bu metin için yayınlanmış sürüm yok.</p>
+        <?php endif; ?>
+        <div style="white-space:pre-wrap;line-height:1.75;margin-top:14px">
+<?= $row !== null ? view_e((string)$row['body']) : 'Metin hazırlanıyor.' ?>
+        </div>
+      </div>
+    <?php });
+}

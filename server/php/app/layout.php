@@ -48,6 +48,9 @@ function app_nav(): array {
             ['Abonelik', '/panel/abonelik'],
             ['Ayarlar', '/panel/ayarlar'],
             ['Entegrasyon', '/panel/entegrasyon'],
+            ['Kurulum Sihirbazı', '/panel/kurulum'],
+            ['Destek', '/panel/destek'],
+            ['Hesabım', '/panel/hesabim'],
         ],
     ];
 }

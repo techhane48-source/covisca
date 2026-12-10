@@ -726,7 +726,7 @@ function admin_site_page(PDO $db): void {
                 $r = admin_help_save($db, (string)$_POST['slug'], (string)$_POST['title'], (string)$_POST['body'], (string)$_POST['category']);
                 $msg = !empty($r['ok']) ? 'Yardım içeriği kaydedildi.' : (string)($r['error'] ?? '');
             } elseif ($action === 'legal') {
-                $r = admin_legal_save($db, (string)$_POST['kind'], (string)$_POST['version'], (string)$_POST['body']);
+                $r = admin_legal_save($db, (string)$_POST['kind'], (string)$_POST['version'], (string)$_POST['body'], !empty($_POST['reviewed']));
                 $msg = !empty($r['ok']) ? 'Sözleşme sürümü kaydedildi.' : (string)($r['error'] ?? '');
             } elseif ($action === 'legal_current') {
                 $r = admin_legal_set_current($db, (int)$_POST['id']);
@@ -789,13 +789,15 @@ function admin_site_page(PDO $db): void {
         <h2>Sözleşme sürümleri</h2>
         <form method="post" action="/admin/site">
           <?= admin_csrf_field() ?><input type="hidden" name="action" value="legal">
-          <div class="f"><label>Tür</label><select name="kind"><option value="kvkk">KVKK</option><option value="privacy">Gizlilik</option><option value="terms">Kullanım Şartları</option></select></div>
+          <div class="f"><label>Tür</label><select name="kind"><option value="kvkk">KVKK</option><option value="privacy">Gizlilik</option><option value="terms">Kullanım Şartları</option><option value="subscription">Abonelik Sözleşmesi</option><option value="refund">İptal/İade Politikası</option></select></div>
           <div class="f"><label>Sürüm</label><input name="version" placeholder="2026-12" required></div>
+          <div class="f"><label>Metin</label><textarea name="body" rows="3" required></textarea></div>
+          <label style="font-weight:400"><input type="checkbox" name="reviewed" value="1" style="width:auto"> hukuki uzman onaylandı (taslak değil)</label>
           <div class="f"><label>Metin</label><textarea name="body" rows="3" required></textarea></div>
           <button class="btn sm" type="submit">Kaydet</button>
         </form>
         <?php foreach ($legals as $l): ?>
-          <p class="small"><?= admin_e((string)$l['kind']) ?> · <?= admin_e((string)$l['version']) ?>
+          <p class="small"><?= admin_e((string)$l['kind']) ?> · <?= admin_e((string)$l['version']) ?> <?php if ((int)$l['reviewed'] === 0) { ?><span class="adm-badge muted">taslak</span><?php } else { ?><span class="adm-badge ok">onaylı</span><?php } ?>
             <?= (int)$l['is_current'] === 1 ? '<span class="adm-badge ok">yürürlükte</span>' : '<form method="post" action="/admin/site" style="display:inline">' . admin_csrf_field() . '<input type="hidden" name="action" value="legal_current"><input type="hidden" name="kind" value="' . admin_e((string)$l['kind']) . '"><input type="hidden" name="id" value="' . (int)$l['id'] . '"><button class="btn ghost sm" type="submit">yürürlüğe al</button></form>' ?></p>
         <?php endforeach; ?>
       </div>

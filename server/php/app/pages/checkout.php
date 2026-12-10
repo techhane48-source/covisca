@@ -11,6 +11,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/billing.php';
 require_once __DIR__ . '/../../lib/verify.php';
+require_once __DIR__ . '/../../lib/experience.php';
 
 /** /panel/abonelik/satin-al */
 function app_checkout_page(PDO $db): void {
@@ -59,6 +60,10 @@ function app_checkout_page(PDO $db): void {
             } else {
                 $profile = billing_profile($db, $uid) ?? [];
                 $co = billing_checkout_create($db, $uid, $integrationId, (string)$plan['code'], $period, (string)($_POST['coupon'] ?? ''));
+                if (!empty($co['ok'])) {
+                    // Abonelik sözleşmesinin kabulü satın alma başlangıcında kayda geçer.
+                    consents_record($db, $uid, 'subscription', 'checkout', verify_client_ip());
+                }
                 if (empty($co['ok'])) {
                     $error = (string)($co['error'] ?? 'Ödeme başlatılamadı.');
                 } elseif (!empty($co['redirect_url'])) {

@@ -228,6 +228,23 @@ if ($route === '/odeme/mock') {
     exit;
 }
 
+/* ---- Public bilgi sayfaları (oturum gerekmez) ---- */
+if ($route === '/fiyat') {
+    require_once __DIR__ . '/../app/pages/public_info.php';
+    app_pricing_page($db);
+    exit;
+}
+if ($route === '/yardim' || str_starts_with($route, '/yardim/')) {
+    require_once __DIR__ . '/../app/pages/public_info.php';
+    app_help_page($db, $route === '/yardim' ? '' : substr($route, strlen('/yardim/')));
+    exit;
+}
+if (str_starts_with($route, '/hukuki/')) {
+    require_once __DIR__ . '/../app/pages/public_info.php';
+    app_legal_page($db, substr($route, strlen('/hukuki/')));
+    exit;
+}
+
 if ($route === '/panel' || str_starts_with($route, '/panel/')) {
     require_once __DIR__ . '/../app/layout.php';
     require_once __DIR__ . '/../app/pages/dashboard.php';
@@ -251,6 +268,9 @@ if ($route === '/panel' || str_starts_with($route, '/panel/')) {
     require_once __DIR__ . '/../app/pages/checkout.php';
     require_once __DIR__ . '/../app/pages/buybox.php';
     require_once __DIR__ . '/../app/pages/placeholder.php';
+    require_once __DIR__ . '/../app/pages/support.php';
+    require_once __DIR__ . '/../app/pages/account.php';
+    require_once __DIR__ . '/../app/pages/onboarding.php';
 
     $uid = app_require_user();
 
@@ -316,6 +336,22 @@ if ($route === '/panel' || str_starts_with($route, '/panel/')) {
     }
     if ($route === '/panel/entegrasyon') {
         app_integration_page($db);
+        exit;
+    }
+    if ($route === '/panel/kurulum') {
+        app_onboarding_page($db);
+        exit;
+    }
+    if ($route === '/panel/destek') {
+        app_support_page($db);
+        exit;
+    }
+    if ($route === '/panel/hesabim') {
+        app_account_page($db);
+        exit;
+    }
+    if ($route === '/panel/verilerim') {
+        app_account_export($db);
         exit;
     }
     if ($route === '/panel/abonelik') {

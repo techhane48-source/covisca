@@ -1027,13 +1027,14 @@ function admin_help_save(PDO $db, string $slug, string $title, string $body, str
     return ['ok' => true];
 }
 
-function admin_legal_save(PDO $db, string $kind, string $version, string $body): array {
-    if (!in_array($kind, ['kvkk', 'privacy', 'terms'], true)) return ['ok' => false, 'error' => 'Geçersiz tür.'];
+function admin_legal_save(PDO $db, string $kind, string $version, string $body, bool $reviewed = false): array {
+    $legalKinds = defined('COVISCA_LEGAL_KINDS') ? COVISCA_LEGAL_KINDS : ['kvkk', 'privacy', 'terms', 'subscription', 'refund'];
+    if (!in_array($kind, $legalKinds, true)) return ['ok' => false, 'error' => 'Geçersiz tür.'];
     $version = trim($version);
     if ($version === '' || trim($body) === '') return ['ok' => false, 'error' => 'Sürüm ve metin zorunlu.'];
-    $db->prepare('INSERT INTO legal_versions (kind, version, body, published_at, is_current) VALUES (?, ?, ?, ?, 0)
-                  ON CONFLICT(kind, version) DO UPDATE SET body = excluded.body')
-        ->execute([$kind, $version, $body, gmdate('Y-m-d H:i:s')]);
+    $db->prepare('INSERT INTO legal_versions (kind, version, body, published_at, is_current, reviewed) VALUES (?, ?, ?, ?, 0, ?)
+                  ON CONFLICT(kind, version) DO UPDATE SET body = excluded.body, reviewed = excluded.reviewed')
+        ->execute([$kind, $version, $body, gmdate('Y-m-d H:i:s'), $reviewed ? 1 : 0]);
     admin_audit($db, 'site.legal', 'legal', 0, [], ['kind' => $kind, 'version' => $version]);
     return ['ok' => true];
 }

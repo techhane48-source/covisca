@@ -234,7 +234,7 @@ Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 
 - `admin.test.php`: 166 kontrol ✅
 - `admin_security.test.php`: 79 kontrol ✅
-- Tam suite: 32 dosya / 1.427 kontrol / 0 hata ✅
+- Tam suite: 33 dosya / 1.498 kontrol / 0 hata ✅
 - `PHASE 1` için canlı veri/ödeme değiştirilmedi.
 
 ### Aşama 1 kalan / harici bağımlılıklar
@@ -263,7 +263,7 @@ Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 
 ### Kanıt
 - `payment.test.php`: **141 kontrol** ✅ (mock motor, izole DB; gerçek sağlayıcı testi değildir)
-- Tam suite: **32 dosya / 1.427 kontrol / 0 hata** ✅
+- Tam suite: **33 dosya / 1.498 kontrol / 0 hata** ✅
 - `payment_sandbox.php check` (izole geçici veri dizini): `ready_for_real_sandbox=false` —
   IYZICO anahtarları ve plan `provider_plan_ref` değerleri eksik; `PAYMENT_PROVIDER=mock`.
 
@@ -277,3 +277,28 @@ Aşağıdakiler tamamlanmadan üretim trafiği açılmamalı:
 ### Karar
 Aşama 2'nin kod/test kapsamı tamamlandı. Gerçek iyzico doğrulaması anahtarlar + plan referansları
 sağlanana kadar **harici bağımlılık bekliyor**. Lansman onayı hâlâ verilmedi.
+
+---
+
+## 11. Aşama 3 güncellemesi (10 Aralık 2026)
+
+### Tamamlananlar (başarılı)
+- Public hukuki sayfalar (`/hukuki/{privacy,kvkk,terms,subscription,refund}`), sürüm yönetimi ve
+  "taslak — uzman onayı bekliyor" bayrağı; sürümlü rıza kayıtları (`consents`).
+- Pazarlama izni ayrı ve **varsayılan kapalı** (`/panel/hesabim`).
+- KVKK veri hakları: JSON veri dışa aktarma (`/panel/verilerim`) ve hesap silme talebi
+  (otomatik yenileme durdurma + 14 gün bekleme + anonimleştirme + yasal saklama).
+- Müşteri destek ekranı (`/panel/destek`) + admin bildirimi.
+- Public fiyatlandırma (`/fiyat`, DB kaynaklı) ve yardım merkezi (`/yardim`, admin yönetimli).
+- Onboarding sihirbazı (`/panel/kurulum`): 5 adım, yalnız gerçek veriden türetilen ilerleme,
+  hata çözüm önerileri, deneme süresi gösterimi.
+
+### Kanıt
+- `experience.test.php`: **71 kontrol** ✅
+- Tam suite: **33 dosya / 1.498 kontrol / 0 hata** ✅
+- HTTP smoke: public sayfalar 200, bilinmeyen hukuki tür 404, panel 302.
+
+### Lansman engelleri (değişmedi)
+- Hukuki metinlerin **uzman (avukat) onayı** — ⏳ harici bağımlılık.
+- Gerçek SMTP teslimi — ⏳ harici bağımlılık.
+- Oturumlu panel E2E ve gerçek cihaz testi — Aşama 6.

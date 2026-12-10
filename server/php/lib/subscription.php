@@ -19,6 +19,11 @@ require_once __DIR__ . '/db.php';
 
 const SUB_STATUSES = ['trialing', 'active', 'past_due', 'canceled', 'expired', 'suspended'];
 
+/** Özellik anahtarının müşteri dostu etiketi (bilinmiyorsa anahtar döner). */
+function sub_feature_label(string $key): string {
+    return SUB_FEATURES[$key] ?? $key;
+}
+
 /** Kod tarafında tanınan özellik anahtarları (hangi planda olduğu DB'de). */
 const SUB_FEATURES = [
     'dashboard' => 'Temel panel',

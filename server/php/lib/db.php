@@ -1212,6 +1212,96 @@ function covisca_migrate(PDO $db): void {
         is_current INTEGER NOT NULL DEFAULT 0,
         UNIQUE (kind, version)
     )");
+
+    /* ---- Aşama 3: açık rıza kayıtları, hukuki sürüm denetimi, pazarlama izni ---- */
+    $colExists = static function (PDO $db, string $table, string $col): bool {
+        foreach ($db->query("PRAGMA table_info({$table})") as $ci) {
+            if ((string)$ci['name'] === $col) return true;
+        }
+        return false;
+    };
+    if (!$colExists($db, 'legal_versions', 'reviewed')) {
+        $db->exec('ALTER TABLE legal_versions ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0');
+    }
+    if (!$colExists($db, 'users', 'marketing_consent')) {
+        $db->exec('ALTER TABLE users ADD COLUMN marketing_consent INTEGER NOT NULL DEFAULT 0');
+    }
+    $db->exec("CREATE TABLE IF NOT EXISTS consents (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        version TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'register',
+        ip TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (user_id, kind, version),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_consents_user ON consents(user_id, kind)');
+
+    /* Hukuki metinler: uzman onayı bekleyen TASLAK sürümler (reviewed=0). */
+    $legalSeeds = [
+        'privacy' => ['2026-12-draft',
+            "TASLAK — hukuki uzman onayı bekliyor. Yayınlamadan önce avukat onayı zorunludur.\n\n"
+            . "covisca, kişisel verilerinizi 6698 sayılı KVKK kapsamında işler. Veri sorumlusu: covisca. "
+            . "İşlenen veriler: kimlik, iletişim, fatura, işlem ve kullanım verileri. Amaçlar: hesap yönetimi, "
+            . "abonelik/faturalandırma, destek, yasal yükümlülükler. Rıza ile işlenenler (ör. pazarlama) "
+            . "dilediğiniz zaman Hesabım ekranından kapatılabilir. Haklarınız: erişim, düzeltme, silme, "
+            . "aktarım, itiraz. Başvuru: Hesabım > Verilerim veya destek e-postamız."],
+        'kvkk' => ['2026-12-draft',
+            "TASLAK — hukuki uzman onayı bekliyor.\n\n6698 sayılı Kişisel Verilerin Korunması Kanunu "
+            . "kapsamında aydınlatma metni taslağı. Veri kategorileri, işleme amaçları, aktarımlar, "
+            . "saklama süreleri ve ilgili kişi hakları bu metinde uzman onayı sonrası kesinleşecektir."],
+        'terms' => ['2026-12-draft',
+            "TASLAK — hukuki uzman onayı bekliyor.\n\nKullanım koşulları taslağı: hizmet kapsamı, hesap "
+            . "sorumlulukları, makul kullanım, hizmet düzeyi, sorumluluğun sınırlandırılması ve "
+            . "feshi koşulları uzman onayı sonrası kesinleşecektir."],
+        'subscription' => ['2026-12-draft',
+            "TASLAK — hukuki uzman onayı bekliyor.\n\nAbonelik sözleşmesi taslağı: paket kapsamı, dönem, "
+            . "fiyatlandırma ve fiyat dondurma, yenileme, iptal (dönem sonuna kadar erişim), iade koşulları "
+            . "uzman onayı sonrası kesinleşecektir."],
+        'refund' => ['2026-12-draft',
+            "TASLAK — hukuki uzman onayı bekliyor.\n\nİptal ve iade politikası taslağı: iptal eden müşteri "
+            . "dönem sonuna kadar erişir; tam iade erişimi kapatır, kısmi iade erişimi etkilemez. "
+            . "Koşullar uzman onayı sonrası kesinleşecektir."],
+    ];
+    foreach ($legalSeeds as $kind => [$version, $body]) {
+        $st = $db->prepare('SELECT id FROM legal_versions WHERE kind = ? LIMIT 1');
+        $st->execute([$kind]);
+        if ($st->fetchColumn() === false) {
+            $db->prepare('INSERT INTO legal_versions (kind, version, body, published_at, is_current, reviewed)
+                          VALUES (?, ?, ?, ?, 1, 0)')
+                ->execute([$kind, $version, $body, gmdate('Y-m-d H:i:s')]);
+        }
+    }
+
+    /* Yardım merkezi başlangıç içerikleri (admin panelinden düzenlenebilir). */
+    if ((int)$db->query('SELECT COUNT(*) FROM help_articles')->fetchColumn() === 0) {
+        $helpSeeds = [
+            ['trendyol-api-nasil-alinir', 'Trendyol API bilgileri nasıl alınır?', 'baglanti',
+             "1) Trendyol Satıcı Paneline (partner.trendyol.com) giriş yapın.\n"
+             . "2) Ayarlar → Entegrasyon (API) bölümüne gidin.\n"
+             . "3) API Key ve API Secret değerlerinizi kopyalayın. Secret yalnızca bir kez gösterilir.\n"
+             . "4) Covisca → Entegrasyon sayfasına mağaza bilgilerinizle birlikte bu iki değeri girin.\n"
+             . "Not: API erişimi için Trendyol hesabınızın aktif satıcı olması gerekir. Sorun yaşıyorsanız "
+             . "Trendyol satıcı desteğine başvurun."],
+            ['ilk-senkronizasyon', 'İlk senkronizasyon nasıl çalışır?', 'baglanti',
+             "Mağaza bağlandıktan sonra Covisca son siparişleri Trendyol'dan çeker. İlk senkronizasyon "
+             . "sipariş sayınıza göre birkaç dakika sürebilir. İlerleme panelin Kurulum ve Entegrasyon "
+             . "ekranlarında gerçek verilerle gösterilir. Senkronizasyon başarısız olursa ekranda net "
+             . "çözüm önerileri sunulur (API yetkisi, hız sınırı, bağlantı)."],
+            ['maliyet-tanima', 'Ürün maliyetleri nasıl tanımlanır?', 'urunler',
+             "Kârlılık hesabı için ürün başına alış maliyeti (KDV'siz) tanımlanmalıdır. Ürünler ekranında "
+             . "satır düzenlemesi ya da Excel şablonuyla toplu yükleme yapabilirsiniz. Maliyeti tanımlanmamış "
+             . "siparişler raporlarda 'maliyeti eksik' olarak işaretlenir ve kâr hesabına dahil edilmez."],
+        ];
+        foreach ($helpSeeds as [$slug, $title, $category, $body]) {
+            $db->prepare('INSERT INTO help_articles (slug, title, body, category, is_published, sort_order, created_at)
+                          VALUES (?, ?, ?, ?, 1, 0, ?)')
+                ->execute([$slug, $title, $body, $category, gmdate('Y-m-d H:i:s')]);
+        }
+    }
+
     $db->exec("CREATE TABLE IF NOT EXISTS system_settings (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL DEFAULT '',

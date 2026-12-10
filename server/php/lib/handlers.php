@@ -8,15 +8,22 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/products.php';
+require_once __DIR__ . '/experience.php';
 
 /** @return array{ok:bool, id?:int, error?:string} */
 function handle_register(PDO $db, array $input): array {
-    return auth_register(
+    $r = auth_register(
         $db,
         (string)($input['email'] ?? ''),
         (string)($input['password'] ?? ''),
         (string)($input['name'] ?? '')
     );
+    // KVKK: kayıt sırasında yürürlükteki hukuki sürümlerin kabulü kayda geçer (pazarlama izni hariç).
+    if (!empty($r['ok'])) {
+        $ip = function_exists('verify_client_ip') ? verify_client_ip() : '';
+        consents_accept_required($db, (int)$r['id'], 'register', $ip);
+    }
+    return $r;
 }
 
 /** @return array{ok:bool, id?:int, email?:string, error?:string} */
