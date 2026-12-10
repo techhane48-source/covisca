@@ -137,6 +137,21 @@ kanıtı → `/admin/kurucu` → doğrulama notu → bayrak. Sonrasında canlı 
 ## 7. Resmî doküman uyumu (10 Aralık 2026 — docs.iyzico.com API reference)
 
 - **İptal:** `POST /v2/subscription/subscriptions/{subscriptionReferenceCode}/cancel` (Abonelik İşlemleri → Abonelik İptali). Eski `POST /v2/subscription/cancel/{ref}` adresi **resmî değildir**; sahte sandbox artık bu yanlış adresi 404 ile REDDER.
+- **İptal başarısı KATI tanım:** HTTP 2xx **ve** `status:success` birlikte zorunlu — 200 + `status:failure` başarısız sayılır (izole prova P3).
+- **Eksik iyzico abonelik referansı:** `provider_subscription_ref` yoksa sağlayıcı iptali çağrılamaz → `ok:false` açık hata; `cancel_at_period_end` yazılmaz; müşteri tekrar deneyebilir (her deneme sağlayıcıya yeniden istek atar — izole prova P3).
 - **Fiyat planı oluşturma:** `POST /v2/subscription/products/{productReferenceCode}/pricing-plans` — zorunlu alanlar: `name, price, currencyCode (TRY/USD/EUR), paymentInterval (DAILY/WEEKLY/MONTHLY/YEARLY), planPaymentType (RECURRING)`. Listeleme yanıtı `data.items[]`. Eksik/yanlış alan sahte sandbox'ta 400 ile reddedilir.
 - **İptal sonrası abonelik durumu:** Abonelik Detayı (`GET /v2/subscription/subscriptions/{ref}`) → `subscriptionStatus: CANCELED`.
 - İzole prova bu sıkılaştırılmış sahte sunucu üzerinde **20/20 ✔** (kuponlu tutar = form tutarı; iptal → tahsilat durur).
+
+
+---
+
+## 8. Gerçek sandbox doğrulama listesi (anahtarlar geldiğinde — flag ve canlı ödeme bunlara bağlı)
+
+1. **Form tutarı:** kuponlu checkout → iyzico sandbox formundaki tutar = OB ekranındaki kesin tutar (374,92 ₺ senaryosu).
+2. **Yenileme fiyatı:** ödeme sonrası Abonelik Detayı (`GET /v2/subscription/subscriptions/{ref}`) → `price` ve `orders[].price` = aynı tutar.
+3. **İptal → CANCELED:** panelden iptal → Abonelik Detayı → `subscriptionStatus: CANCELED` → sonraki periyotta çekim yok.
+   (Sağlayıcı iptali başarısız dönerse müşteriye başarı gösterilmez; tekrar deneme mümkün.)
+Kanıt seti: her adım için ekran görüntüsü + `payment_events`/`payments` kayıtları. Bu üçü doğrulanınca
+`/admin/kurucu` → doğrulama notu → `iyzico_sandbox_verified=1`. **Canlı ödeme hâlâ kapalıdır** —
+`GO_LIVE_CHECKLIST.md` tamamlanmadan açılmaz.

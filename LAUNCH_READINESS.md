@@ -400,3 +400,14 @@ geçtikten sonra admin notuyla işaretlenecek. **Canlı ödeme kapalı** — can
   yazılmaz, tekrar deneme düğmesi kalır; kurucu bildirimi gider.
 - İzole prova sıkılaştırılmış sahte sunucuda yeniden koşuldu: **20/20 ✔**. `iyzico_sandbox_verified` bayrağı
   ve canlı ödeme hâlâ kapalı — gerçek sandbox'ta tutar/yenileme/iptal doğrulamaları (B2a/B2b) tamamlanmadan açılmaz.
+
+
+---
+
+## 18. İptal başarısı katı tanımı (11 Aralık 2026)
+
+- `cancelSubscription`: başarı = **HTTP 2xx VE `status:success` birlikte** — 200+failure başarısız sayılır.
+- Eksik `provider_subscription_ref` → sağlayıcı iptali çağrılamaz, `ok:false` + anlaşılır hata;
+  `cancel_at_period_end` yazılmaz; her tekrar deneme sağlayıcıya yeniden istek atar.
+- İzole sandbox akışı: **26/26 kontrol** ✅. `iyzico_sandbox_verified` bayrağı ve canlı ödeme kapalı;
+  gerçek sandbox'ta form tutarı / yenileme fiyatı / iptal→CANCELED doğrulamaları (§8) tamamlanmadan açılmaz.

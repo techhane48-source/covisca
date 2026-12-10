@@ -441,8 +441,14 @@ function sub_cancel(PDO $db, int $userId, int $subscriptionId): array {
 
     // Panelden iptal → iyzico aboneliğini de iptal et (sonraki tahsilat durur); sonuç sağlayıcıdan doğrulanır.
     $cancelMeta = [];
-    if ((string)$sub['provider'] === 'iyzico' && (string)($sub['provider_subscription_ref'] ?? '') !== ''
-        && class_exists('IyzicoPaymentProvider')) {
+    if ((string)$sub['provider'] === 'iyzico' && (string)($sub['provider_subscription_ref'] ?? '') === '') {
+        // Sağlayıcı abonelik referansı yok: iyzico tarafında iptal yapılamaz → açık hata (tekrar denenebilir).
+        return ['ok' => false,
+                'error' => 'Sağlayıcı abonelik referansı bulunamadı; iyzico tarafında iptal yapılamadı. '
+                    . 'Lütfen destek ile iletişime geçin.',
+                'provider_cancel' => ['ok' => false, 'error' => 'referans yok']];
+    }
+    if ((string)$sub['provider'] === 'iyzico' && class_exists('IyzicoPaymentProvider')) {
         try {
             $res = (new IyzicoPaymentProvider())->cancelSubscription((string)$sub['provider_subscription_ref']);
             $cancelMeta = ['provider_cancel' => ['ok' => !empty($res['ok']), 'http' => (int)($res['http'] ?? 0)]];

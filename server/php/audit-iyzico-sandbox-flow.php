@@ -167,6 +167,10 @@ if (preg_match('#^/v2/subscription/cancel/([^/]+)\$#', \$uri, \$m)) {
 }
 if (preg_match('#^/v2/subscription/subscriptions/([^/]+)/cancel\$#', \$uri, \$m) && \$method === 'POST') {
     \$ref = \$m[1];
+    if (\$ref === 'cancel-200failure') {
+        /* 200 + status:failure → adaptör BAŞARISIZ saymalı */
+        \$j(['status' => 'failure', 'errorMessage' => 'sandbox reddetti']);
+    }
     if (!isset(\$state['subscriptions'][\$ref])) { http_response_code(404); \$j(['status' => 'failure']); }
     \$state['subscriptions'][\$ref]['cancelled'] = true;
     \$save();
@@ -310,6 +314,27 @@ check('P2 yeni ödeme kaydı yok', (string)$orders, '1');
 /* Webhook imzasız istek red */
 $bad = http_post(baseApp('8026') . '/webhook/odeme', $payload, ['Content-Type: application/json', 'X-IYZ-SIGNATURE-V3: deadbeef']);
 ok('P2 imzasız webhook red (400)', str_contains((string)$bad, '"ok":false'));
+
+/* ---- P3: iptal başarısı katı tanımı + eksik referans ---- */
+$badCancel = (new IyzicoPaymentProvider())->cancelSubscription('cancel-200failure');
+ok('P3 iptal: HTTP 200 + status:failure → başarısız sayılır', empty($badCancel['ok']));
+$noRefUid = (int)auth_register($db, 'iyz-noref@covisca.com', 'parola-1234', 'NoRef')['id'];
+$noRefStore = (int)integration_save($db, $noRefUid, 'trendyol', '600200', 'k', 's', 'NoRef Mağaza')['id'];
+$db->prepare("INSERT INTO subscriptions (user_id, integration_id, plan_id, status, provider, created_at, updated_at)
+              VALUES (?, ?, ?, 'active', 'iyzico', ?, ?)")
+   ->execute([$noRefUid, $noRefStore, (int)sub_plan($db, 'starter')['id'], gmdate('Y-m-d H:i:s'), gmdate('Y-m-d H:i:s')]);
+$noRefSub = sub_for_integration($db, $noRefStore);
+$noRef = sub_cancel($db, $noRefUid, (int)$noRefSub['id']);
+ok('P3 eksik iyzico referansı → iptal ok:false', empty($noRef['ok']));
+ok('P3 eksik referans hatası anlaşılır', str_contains((string)($noRef['error'] ?? ''), 'referans'));
+check('P3 eksik referans durumunda cancel_at_period_end yazılmaz', (string)sub_for_integration($db, $noRefStore)['cancel_at_period_end'], '0');
+// Sağlayıcı iptali başarısız olduktan sonra tekrar deneme: aynı abonelik için cancel yine çağrılabilir
+$failRef = 'iyz-no-cancel';
+$db->prepare("UPDATE subscriptions SET provider_subscription_ref = ? WHERE id = ?")
+   ->execute([$failRef, (int)$noRefSub['id']]);
+$retry = sub_cancel($db, $noRefUid, (int)$noRefSub['id']);
+ok('P3 tekrar deneme sağlayıcıya yeniden istek atar (yine başarısız döner)', empty($retry['ok']));
+check('P3 tekrar deneme sonrası da cancel_at_period_end yazılmaz', (string)sub_for_integration($db, $noRefStore)['cancel_at_period_end'], '0');
 
 /* ---- Bayrak ve canlı kapı ---- */
 check('bayrak bilinçli olarak SET EDİLMEDİ', (string)exp_setting($db, 'iyzico_sandbox_verified'), '0');

@@ -184,7 +184,8 @@ final class IyzicoPaymentProvider implements CoviscaPaymentProvider {
         if (!$this->isConfigured()) return ['ok' => false, 'error' => 'iyzico yapılandırılmadı.'];
         $r = $this->request('POST', '/v2/subscription/subscriptions/' . rawurlencode($subscriptionRef) . '/cancel', ['locale' => 'tr']);
         $body = is_array($r['body']) ? $r['body'] : [];
-        $ok = ($r['http'] >= 200 && $r['http'] < 300) || ($body['status'] ?? '') === 'success';
+        // Başarı: HTTP 2xx VE status:success BİRLİKTE zorunlu (200+failure = başarısız).
+        $ok = ($r['http'] >= 200 && $r['http'] < 300) && (($body['status'] ?? '') === 'success');
         return ['ok' => $ok, 'http' => $r['http'], 'raw' => $body];
     }
 
