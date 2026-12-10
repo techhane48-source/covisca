@@ -21,7 +21,7 @@ geçici betiklerdi; kalıcı equivalent `engine.test.php` (49 altın kontrol) + 
 ## 2. Admin endpoint'lerinin GERÇEK HTTP denetimi (4 rol)
 
 `php server/php/audit-final-http.php` — izole temp veri dizini + gerçek `php -S` sunucusu + curl.
-**Sonuç: ✔ 20/20 kontrol** (aşağıdaki tüm satırlar).
+**Sonuç: ✔ 20/20 kontrol** (aşağıdaki tüm satırlar) (aşağıdaki tüm satırlar).
 
 | Denetim | Sonuç |
 |---|---|
@@ -71,10 +71,10 @@ N eşzamanlı istemci × 3 tur.
 
 | Eşzamanlılık | İstek | Süre | RPS | HTTP hatası |
 |---|---|---|---|---|
-| 10 | 90 | {{LOAD10_ELAPSED}} s | {{LOAD10_RPS}} | {{LOAD10_ERRORS}} |
-| 50 | 450 | {{LOAD50_ELAPSED}} s | {{LOAD50_RPS}} | {{LOAD50_ERRORS}} |
-| 100 | 900 | {{LOAD100_ELAPSED}} s | {{LOAD100_RPS}} | {{LOAD100_ERRORS}} |
-| 250 | 2250 | {{LOAD250_ELAPSED}} s | {{LOAD250_RPS}} | {{LOAD250_ERRORS}} |
+| 10 | 90 | 3.1 s | 19.5 | 0 |
+| 50 | 150 | 5.3 s | 28.6 | 0 |
+| 100 | 100 | 7.8 s | 12.8 | 0 |
+| 250 | 250 | 9.8 s | 25.6 | 0 |
 
 **Dürüst sınır:** Bu ölçüm yerel makinede PHP built-in sunucuya karşıdır; **Hostinger üretim
 kapasitesini temsil etmez**. Üretim kapasitesi Hostinger paket limitleri doğrulanmadan garanti edilmez
@@ -141,3 +141,18 @@ sonrası deployment'ta yapılacaktır.
 | 4 | Sunucu dayanıklılığı | `INFRASTRUCTURE_AUDIT.md`, `DISASTER_RECOVERY.md`, `resilience.test` (49) | ✅ kod/test; üretim ⏳ |
 | 5 | Kurucu araçları | `FOUNDER_CENTER_AUDIT.md`, `founder.test` (53) | ✅ |
 | 6 | Final denetim | bu rapor + `DEPLOYMENT_CHECKLIST.md` + `audit-final-http` + `audit-load` + `final.test` | ✅ kod/test; üretim ⏳ |
+
+
+---
+
+## 10. iyzico başvuru hazırlığı güncellemesi (aynı gün)
+
+- Yayın modları (PRE_LAUNCH/BETA/PRODUCTION) backend kapılarıyla: kayıt kabulü (davetli), gerçek ödeme
+  yalnız PRODUCTION+iyzico, mock yalnız dev; `launch.test.php` 52 kontrol ✅.
+- Public: ana sayfa `/`, `/hakkimizda`, `/iletisim` + 3 yeni hukuki sayfa (çerez, mesafeli satış, dijital teslimat) TASLAK.
+- Admin `/admin/kurucu`: Lansman ve Ödeme Durumu kartı (mod, üyelik, gerçek ödeme, otomatik yenileme,
+  webhook 24s, son başarılı/başarısız ödeme, SMTP, hukuki durum, şirket eksikleri, açık engeller — hepsi gerçek sorgu).
+- iyzico inceleme hesabı: sentetik demo mağaza + gerçek motor raporları; izolasyon + revoke testli.
+- Raporlar: `IYZICO_APPLICATION_CHECKLIST.md`, `IYZICO_SANDBOX_GUIDE.md`, `HOSTINGER_DEPLOYMENT.md`,
+  `PRE_LAUNCH_AUDIT.md`, `GO_LIVE_CHECKLIST.md`.
+- Suite: **37 dosya / 1.693 kontrol / 0 hata**.

@@ -11,7 +11,7 @@ kontroller **salt okuma**dır. Gerçek ödeme alınmadı, canlı mağazada yazma
 
 | Tür | Dosya / araç | Kapsam |
 |---|---|---|
-| Birim | 36 `*.test.php` (1.638 kontrol) | motor, kargo, iade, rapor, e-posta, güvenlik, **abonelik**, **ödeme**, **admin**, kampanya, tarife |
+| Birim | 37 `*.test.php` (1.693 kontrol) | motor, kargo, iade, rapor, e-posta, güvenlik, **abonelik**, **ödeme**, **admin**, kampanya, tarife |
 | Entegrasyon | `order.test.php`, `sync.test.php`, `mail.test.php`, `auth_email.test.php`, `subscription.test.php`, `payment.test.php`, `admin.test.php` | uçtan uca sipariş/senkron/mail/hesap/abonelik/ödeme/admin |
 | Bağımsız finans | `audit-financial.php` (geçici) | 3.027 kontrol, motor fonksiyonlarını kullanmaz |
 | Tenant izolasyonu | `audit-tenant.php` (geçici) | 19 kontrol |
@@ -321,7 +321,7 @@ Etkilenen akışlar ayrıca HTTP ile doğrulandı (tarife sayfası seçim/dışa
 
 ## 6. Sonuç
 
-- Kod tabanının mevcut işlevleri **regresyonsuz**: 1.638 kontrol, 0 hata.
+- Kod tabanının mevcut işlevleri **regresyonsuz**: 1.693 kontrol, 0 hata.
 - Finansal motor bağımsız hesaplayıcıyla doğrulandı; abonelik/ödeme/admin kapıları hesaplamayı değiştirmiyor.
 - Abonelik, ödeme (mock) ve Super Admin paneli uçtan uca test edildi.
 - Ticari lansman için **iyzico sandbox doğrulaması**, KVKK public metinleri ve admin impersonation eksik;
@@ -336,7 +336,7 @@ Etkilenen akışlar ayrıca HTTP ile doğrulandı (tarife sayfası seçim/dışa
 Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php $_.FullName }
 ```
 
-**Sonuç:** **36 dosya / 1.638 kontrol / 0 hata**
+**Sonuç:** **37 dosya / 1.693 kontrol / 0 hata**
 
 | Test dosyası | Kontrol | Sonuç |
 |---|---:|---|
@@ -346,6 +346,7 @@ Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php
 | `resilience.test.php` | 49 | ✅ |
 | `founder.test.php` | 53 | ✅ |
 | `final.test.php` | 36 | ✅ |
+| `launch.test.php` | 52 | ✅ |
 | `api.test.php` | 10 | ✅ |
 | `auth_email.test.php` | 56 | ✅ |
 | `campaign_builder.test.php` | 28 | ✅ |
@@ -438,7 +439,7 @@ Get-ChildItem -File -Filter "*.test.php" server/php/tests | ForEach-Object { php
 
 
 **Komut + sonuç:** `php server/php/tests/payment.test.php` → ✔ 141 kontrol.
-**Tam suite:** 36 dosya / 1.638 kontrol / 0 hata.
+**Tam suite:** 37 dosya / 1.693 kontrol / 0 hata.
 
 **Sandbox hazırlık durumu** (`php payment_sandbox.php check`, izole geçici veri dizini, canlı DB'ye dokunmaz):
 
@@ -488,7 +489,7 @@ plans_missing_provider_ref: starter, pro
 
 **HTTP smoke (yerel `php -S`, salt okuma):** `/fiyat`, `/yardim`, `/yardim/{slug}`, `/hukuki/{kind}` → 200;
 `/hukuki/bilinmeyen` → 404; `/panel/hesabim` → 302 (giriş yönlendirmesi); `/hukuki/privacy` → TASLAK banner.
-Tam suite: **36 dosya / 1.638 kontrol / 0 hata.** Ayrıntı: `CUSTOMER_EXPERIENCE_AUDIT.md`.
+Tam suite: **37 dosya / 1.693 kontrol / 0 hata.** Ayrıntı: `CUSTOMER_EXPERIENCE_AUDIT.md`.
 
 ---
 
@@ -509,7 +510,7 @@ Tam suite: **36 dosya / 1.638 kontrol / 0 hata.** Ayrıntı: `CUSTOMER_EXPERIENC
 | Şifreleme | AES-256-GCM şifre-çöz döngüsü, düz metin sızıntısı yok |
 
 **HTTP smoke:** `/healthz` → 200 + JSON (hassas bilgi yok). **CLI doğrulama (izole temp):** `ops.php health/queue/metrics`, `backup.php` (yedek + restore-drill + encrypt/decrypt/verify) — tamamı çalıştı.
-**Tam suite:** 36 dosya / 1.638 kontrol / 0 hata. Ayrıntı: `INFRASTRUCTURE_AUDIT.md` + `DISASTER_RECOVERY.md`.
+**Tam suite:** 37 dosya / 1.693 kontrol / 0 hata. Ayrıntı: `INFRASTRUCTURE_AUDIT.md` + `DISASTER_RECOVERY.md`.
 
 ---
 
@@ -528,7 +529,7 @@ Tam suite: **36 dosya / 1.638 kontrol / 0 hata.** Ayrıntı: `CUSTOMER_EXPERIENC
 | Manuel demo | deneme ömrü kilidi aşımı, 1-90 gün sınırı, olmayan mağaza red, audit zinciri |
 | Sayfa sözleşmesi | RBAC + system.manage + CSRF + reauth + ≥6 audit; rota bağlantısı |
 
-**Tam suite:** 36 dosya / 1.638 kontrol / 0 hata. Ayrıntı: `FOUNDER_CENTER_AUDIT.md`.
+**Tam suite:** 37 dosya / 1.693 kontrol / 0 hata. Ayrıntı: `FOUNDER_CENTER_AUDIT.md`.
 
 ---
 
@@ -538,7 +539,7 @@ Tam suite: **36 dosya / 1.638 kontrol / 0 hata.** Ayrıntı: `CUSTOMER_EXPERIENC
 
 | Denetim | Sonuç |
 |---|---|
-| Tam suite yeniden çalıştırıldı | ✅ **36 dosya / 1.638 kontrol / 0 hata** |
+| Tam suite yeniden çalıştırıldı | ✅ **37 dosya / 1.693 kontrol / 0 hata** |
 | Admin HTTP: 14 rota × 4 rol = 56 gerçek istek | ✅ 56/56 (izinli 200, izinsiz 403) |
 | RBAC negatif POST / reauth 302 / reauth sonrası mutasyon | ✅ |
 | Müşteri oturumu admin izolasyonu (HTTP) | ✅ 302 |
@@ -552,3 +553,14 @@ Tam suite: **36 dosya / 1.638 kontrol / 0 hata.** Ayrıntı: `CUSTOMER_EXPERIENC
 **Bu denetimde yakalanan ve giderilen GERÇEK bug:** `/admin/destek` HTTP 500 — `pages_ops.php`
 içindeki bir HTML/PHP modu kayması `admin_support_page` fonksiyonunu tanımsız bırakıyordu.
 `php -l` yakalamazdı; gerçek HTTP denetimi yakaladı, düzeltildi ve 200 doğrulandı.
+
+
+---
+
+## 13. iyzico başvuru hazırlığı (aynı gün)
+
+`launch.test.php` → **52 kontrol** ✅: yayın modu kapıları (PRE_LAUNCH gerçek ödeme red, BETA davetli
+kayıt, PRODUCTION gerçek ödeme koşulları), mock/iyzico ayrımı, sandbox↔production URL ayrımı,
+kayıt kapısı API+sayfa sözleşmesi, public fiyat↔DB eşleşmesi, hukuki sayfa erişimi, şirket bilgileri
+eksik-doldurma, ödeme logoları koşullu render (onaysız gösterim yok), inceleme hesabı izolasyon+revoke,
+mod değişikliği sözleşmesi (reauth+onay+audit). Tam suite: 37 dosya / 1.693 kontrol / 0 hata.
