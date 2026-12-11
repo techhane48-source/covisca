@@ -319,3 +319,25 @@ Aura Tekstili (Seller 693210) bağlandı → pro plana yükseltildi → tüm ekr
 2. 167 ürün maliyeti — eski barkodlar eşleşmedi; ürünler ekranından CSV veya elle
 3. iyzico gerçek sandbox provası (ücretli abonelik) — ayrı bekliyor
 4. Davet kapısının kaldırılması — senin onayınla `/admin/kurucu` → BETA veya PRODUCTION
+
+
+---
+
+## 16. MALİYETLER MELONTİK'TEN AKTARILDI — GERÇEK KÂR CANLIDA (11 Aralık 2026)
+
+Lokal melontik DB'sindeki 5.232 maliyetli ürün, canlı Navessa ürünleriyle **barkod eşleşmesiyle** birleştirildi:
+
+| Adım | Sonuç | Kanıt |
+|---|---|---|
+| Barkod eşleşmesi | ✅ **4.554 ürün** | melontik maliyetli 5.232 ürün ∩ canlı 15.831 ürün |
+| Maliyet yazımı (kdv + komisyon dahil) | ✅ | `products.cost/cargo/kdv/commission_rate` güncellendi |
+| Senkron tekrarı (kâr yeniden hesap) | ✅ | 5.603 sipariş yeniden hesaplandı — eski `sync_locks` kilit temizlendi |
+| **Net kâr — gerçek veriyle** | ✅ | **5.416 sipariş → 1.844.780,97 ₺ net kâr** |
+| Maliyet bekleyen sipariş | 407 | (önce 5.778 idi) |
+| Raporlar canlıda | ✅ 200 | sipariş-kârlılık 335 KB, ürün-kârlılık, kategori-kârlılık |
+
+**Kalır:**
+1. hPanel Cron (§5) — elle ekle
+2. 407 siparişin ürün maliyeti (barkodsuz/normalize edilmemiş) — ürünler ekranından elle/CSV
+3. iyzico gerçek sandbox provası — ayrı bekliyor
+4. Davet kapısının kaldırılması — kullanıcı onayıyla
