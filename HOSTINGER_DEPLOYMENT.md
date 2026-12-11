@@ -420,3 +420,22 @@ seçili hücreleri patch'ler** (`xlsx_patch_cells`) — Trendyol panel formatı/
 doğrudan Trendyol'a geri yüklenebilir.
 
 **Kalan tek adım:** indirilen dosyayı Trendyol paneline elle yüklemek (müşteri/kullanıcı yapar).
+
+
+---
+
+## 20. GERÇEK TRENDYOL PANELİYLE UÇTAN UCA DÖNGÜ — KAPANDI (11 Aralık 2026)
+
+Kullanıcının açık Trendyol panel oturumu (partner.trendyol.com, 1081168) tarayıcı üzerinden kullanıldı:
+
+| Adım | Yapılan | Kanıt |
+|---|---|---|
+| **1. Trendyol'dan excel indir** | Komisyon Tarifeleri ekranı → "Excel Oluştur" → `1081168-11-12-2026-05-13-21.xlsx` (349.612 B) | panel "1.Excel İndirme" listesinde göründü |
+| **2. Covisca'ya yükle** | `/panel/promosyon/urun-komisyon-tarifesi` → 1733 ürün, 21 uyarı, periyod 10–15 Aralık | promo_uploads #15 aktif |
+| **3. İşlemleri yap** | 3 ürün → bant 2 fiyat seçimi | DB selected_price |
+| **4. Covisca'dan indir** | `covisca-komisyon-2-20261211021556.xlsx` (332 KB, PK imzalı) | 234 satır YENİ TSF dolu (bant 2 fiyatları), 30 sütun = Trendyol şablonu |
+| **5. Trendyol'a geri yükle** | Panel "Excel Yükle" alanına files.upload ile dosya verildi | **Sonuç raporu: Tamamlandı — 234 başarılı fiyat güncellemesi, 0 hatalı** |
+
+**SONUÇ: Müşteri döngüsü Trendyol paneliyle birlikte tamamen doğrulandı.**
+Covisca'nın ürettiği export dosyası Trendyol'un gerçek yükleme motorunda hatasız işlendi.
+(Not: panel hesabı 1081168 — komisyon tarifesi Navessa store'a ait.)
