@@ -495,6 +495,17 @@ try {
             }
             covisca_respond_json($r);
 
+        case '/api/login-pin-request':
+            if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
+            $ip = verify_client_ip();
+            $thr = login_throttle_check($db, (string)(covisca_json_input()['email'] ?? ''), $ip);
+            if (empty($thr['ok'])) covisca_respond_json(['ok' => false, 'error' => (string)$thr['error']]);
+            covisca_respond_json(handle_login_pin_request($db, covisca_json_input()));
+
+        case '/api/login-pin-verify':
+            if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
+            covisca_respond_json(handle_login_pin_verify($db, covisca_json_input()));
+
         case '/api/login':
             if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
             $input = covisca_json_input();

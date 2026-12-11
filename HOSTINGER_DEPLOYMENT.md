@@ -636,3 +636,11 @@ privacy · kvkk · cookie · terms · subscription · distance_sales · digital_
 
 **Kalan (paket notlarıyla uyumlu):** VKN/MERSİS vergi levhasından doldurulacak; uzman onayıyla
 TASLAK rozetleri kalkacak; iyzico resmî paket görselleri ödeme ekranı açıldığında eklenecek.
+
+
+**Not — "son 7/10/15/20 gün aynı ciro" vakası (11 Aralık):** Test hesabı (401616, umitasln047)
+**7 günlük deneme planında**ydı; deneme planı `report_days=7` limitiyle her rapor dönemini 7 güne
+kırpıyor (melontik davranışı — deneme müşterisi bilinçli olarak 7 gün görür). Bu bir senkron/veri
+hatası DEĞİL: DB'de 1.508 sipariş (11 Eylül → 11 Aralık) tam duruyordu. Prova hesabı pro plana
+alındı → dönemler artık farklılaştı (7g 438.647 ₺ / 10g 580.754 / 15g 948.787 / 20g 1.340.021).
+Müşteri desteğinde bilinmesi gereken: deneme müşterisi "raporlarım hep aynı" derse bu plan limitidir.

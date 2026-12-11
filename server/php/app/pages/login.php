@@ -137,35 +137,65 @@ function app_login_page(PDO $db): void {
         <div class="alert bad" style="margin-bottom:16px"><?= view_e($error) ?></div>
       <?php endif; ?>
 
-      <form method="post" action="<?= $mode === 'register' ? '/giris?kayit=1' : '/giris' ?>">
-        <?= csrf_field() ?>
-        <input type="hidden" name="action" value="<?= $mode === 'register' ? 'register' : 'login' ?>">
-        <div class="field">
-          <label for="email">E-posta</label>
-          <input class="input" id="email" name="email" type="email" autocomplete="email" required value="<?= view_e($email) ?>">
-        </div>
-        <?php if ($mode === 'register'): ?>
-          <div class="field">
-            <label for="name">Ad soyad <span class="small muted">(isteğe bağlı)</span></label>
-            <input class="input" id="name" name="name" type="text" autocomplete="name" maxlength="80" value="<?= view_e($name) ?>">
-            <div class="hint">E-postalardaki selamlama için kullanılır.</div>
-          </div>
-        <?php endif; ?>
-        <div class="field">
-          <label for="password">Parola</label>
-          <input class="input" id="password" name="password" type="password"
-                 autocomplete="<?= $mode === 'register' ? 'new-password' : 'current-password' ?>" required>
-          <?php if ($mode === 'register'): ?><div class="hint">En az 8 karakter.</div><?php endif; ?>
-        </div>
-        <button class="btn" type="submit" style="width:100%">
-          <?= $mode === 'register' ? 'Hesap oluştur' : 'Giriş yap' ?>
-        </button>
-      </form>
-
       <?php if ($mode === 'login'): ?>
-        <p class="small muted" style="margin-top:12px">
-          <a style="color:var(--primary-dark);font-weight:600" href="/sifremi-unuttum">Şifremi unuttum</a>
-        </p>
+        <form id="pin-form" method="post" action="/giris" onsubmit="return false">
+          <?= csrf_field() ?>
+          <div class="field" id="pin-step-email">
+            <label for="email">E-posta</label>
+            <input class="input" id="email" name="email" type="email" autocomplete="email" required value="<?= view_e($email) ?>">
+            <div class="hint">Giriş kodu bu adrese gönderilir.</div>
+          </div>
+          <div class="field" id="pin-step-code" style="display:none">
+            <label for="pincode">Giriş kodu</label>
+            <input class="input" id="pincode" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 hane">
+            <div class="hint">Kod 5 dakika geçerlidir. <a href="#" id="pin-resend" style="color:var(--primary-dark);font-weight:600;display:none">Yeniden gönder</a></div>
+          </div>
+          <button class="btn" type="submit" id="pin-btn" style="width:100%">Giriş kodu gönder</button>
+        </form>
+        <input type="hidden" id="pin-email" value="<?= view_e($email) ?>">
+        <script>
+        (function () {
+          var st = 1, emailEl = document.getElementById('email'), codeEl = document.getElementById('pincode'),
+              emailStep = document.getElementById('pin-step-email'), codeStep = document.getElementById('pin-step-code'),
+              btn = document.getElementById('pin-btn'), resend = document.getElementById('pin-resend'),
+              err = function (t) { var a = document.querySelector('.auth-form .alert.bad') || null;
+                if (!a) { a = document.createElement('div'); a.className = 'alert bad'; a.style.marginBottom = '16px';
+                  document.querySelector('.auth-tabs').after(a); } a.textContent = t; };
+          var clearErr = function () { var a = document.querySelector('.auth-form .alert.bad'); if (a) a.remove(); };
+          var busy = false;
+          document.getElementById('pin-form').addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            if (busy) return;
+            busy = true; clearErr();
+            var url = st === 1 ? '/api/login-pin-request' : '/api/login-pin-verify';
+            var body = st === 1 ? { email: emailEl.value.trim() } : { email: emailEl.value.trim(), code: codeEl.value.trim() };
+            fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body) })
+              .then(function (r) { return r.json(); })
+              .then(function (d) {
+                busy = false;
+                if (!d || !d.ok) { err(d && d.error ? d.error : 'Bir hata oluştu.'); if (d && d.retry_after) { /* bekleyip tekrar */ } return; }
+                if (st === 1) {
+                  st = 2;
+                  emailStep.style.display = 'none';
+                  codeStep.style.display = 'block';
+                  btn.textContent = 'Giriş yap';
+                  if (resend) resend.style.display = 'inline';
+                  codeEl.focus();
+                } else {
+                  window.location.href = d.redirect || '/panel';
+                }
+              })
+              .catch(function () { busy = false; err('Bağlantı hatası. Tekrar deneyin.'); });
+          });
+          if (resend) resend.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            if (busy) return; busy = true;
+            fetch('/api/login-pin-request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ email: emailEl.value.trim() }) })
+              .then(function (r) { return r.json(); })
+              .then(function (d) { busy = false; if (!d || !d.ok) err(d && d.error ? d.error : 'Gönderilemedi.'); });
+          });
+        })();
+        </script>
       <?php endif; ?>
 
       <p class="small muted" style="margin-top:16px">

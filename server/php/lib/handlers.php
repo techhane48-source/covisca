@@ -90,9 +90,73 @@ function handle_product_set_desis_bulk(PDO $db, int $userId, array $input): arra
     return product_set_desis_bulk($db, $userId, $marketplace, $rows);
 }
 
+/* ---- Şifresiz PIN girişi ---- */
+
+/**
+ * Adım 1: e-posta → giriş kodu (6 hane, 5 dk, tek kullanımlık).
+ * Hesap yoksa / doğrulanmamışsa açıkça söyler (B2B panel; kayıt ekranı zaten yol gösterir).
+ */
+function handle_login_pin_request(PDO $db, array $input): array {
+    $email = mb_strtolower(trim((string)($input['email'] ?? '')));
+    if ($email === '' || !str_contains($email, '@')) return ['ok' => false, 'error' => 'Geçerli bir e-posta girin.'];
+    $ip = verify_client_ip();
+
+    // IP bazlı kaba sınır (15 dk'da 8 istek) — verify_issue'ın saatlik limitine ek olarak
+    $st = $db->prepare("SELECT COUNT(*) FROM auth_throttle WHERE kind = 'pin_ip' AND ip = ? AND created_at >= ?");
+    $st->execute([$ip, gmdate('Y-m-d H:i:s', time() - 900)]);
+    if ((int)$st->fetchColumn() >= 8) {
+        return ['ok' => false, 'error' => 'Çok fazla istek. 15 dakika sonra tekrar deneyin.'];
+    }
+    $db->prepare("INSERT INTO auth_throttle (kind, ident, ip, created_at) VALUES ('pin_ip', ?, ?, ?)")
+        ->execute([$email, $ip, gmdate('Y-m-d H:i:s')]);
+
+    $st = $db->prepare('SELECT id, email_verified_at FROM users WHERE lower(email) = ? LIMIT 1');
+    $st->execute([$email]);
+    $u = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$u) return ['ok' => false, 'error' => 'Bu e-posta ile kayıtlı hesap bulunamadı. Kayıt olabilirsiniz.'];
+    if (empty($u['email_verified_at'])) {
+        return ['ok' => false, 'error' => 'E-posta adresiniz doğrulanmamış.', 'verify' => '/dogrula'];
+    }
+
+    $issued = verify_issue($db, (int)$u['id'], $ip, 'login');
+    if (empty($issued['ok'])) return $issued; // 60 sn yeniden gönderim / saatlik limit
+
+    $sent = mail_event_login_code($db, (int)$u['id'], $email, (string)$issued['code']);
+    if (!$sent) {
+        return ['ok' => false, 'error' => 'E-posta gönderilemedi. Birkaç dakika sonra tekrar deneyin.'];
+    }
+    return ['ok' => true, 'step' => 'code', 'sent' => true];
+}
+
+/**
+ * Adım 2: kod → oturum. Kod doğrulanırsa oturum açılır (parola gerekmez).
+ */
+function handle_login_pin_verify(PDO $db, array $input): array {
+    $email = mb_strtolower(trim((string)($input['email'] ?? '')));
+    $code = (string)($input['code'] ?? '');
+    $st = $db->prepare('SELECT id FROM users WHERE lower(email) = ? LIMIT 1');
+    $st->execute([$email]);
+    $uid = (int)($st->fetchColumn() ?: 0);
+    if ($uid <= 0) return ['ok' => false, 'error' => 'Oturum doğrulaması başarısız. Tekrar deneyin.'];
+
+    $r = verify_check($db, $uid, $code, 'login');
+    if (empty($r['ok'])) return $r;
+    if (!user_is_verified($db, $uid)) return ['ok' => false, 'error' => 'E-posta adresiniz doğrulanmamış.', 'verify' => '/dogrula'];
+
+    covisca_login_user($uid, $email, user_session_epoch($db, $uid));
+
+    // Gerçek yeni cihaz bildirimi (giriş akışıyla aynı davranış)
+    $ip = verify_client_ip();
+    $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+    $dev = device_register($db, $uid, $ua, $ip);
+    if (!empty($dev['notify'])) {
+        mail_event_new_device($db, $uid, (string)$dev['label'], $ip);
+    }
+    return ['ok' => true, 'redirect' => '/panel'];
+}
+
 /** @return array{ok:bool, products:array} */
-function handle_products_list(PDO $db, int $userId, array $input): array {
-    $marketplace = (($input['marketplace'] ?? 'trendyol') === 'hepsiburada') ? 'hepsiburada' : 'trendyol';
+function handle_products_list(PDO $db, int $userId, array $input): array {    $marketplace = (($input['marketplace'] ?? 'trendyol') === 'hepsiburada') ? 'hepsiburada' : 'trendyol';
     return ['ok' => true, 'products' => products_with_profit($db, $userId, $marketplace)];
 }
 

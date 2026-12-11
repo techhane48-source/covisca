@@ -54,9 +54,18 @@ function mail_event_verification(PDO $db, int $userId, string $ip = ''): array {
     return ['ok' => true];
 }
 
-/** 02 — Hoş geldin (doğrulama sonrası, bir kez). */
-function mail_event_welcome(PDO $db, int $userId): bool {
-    $st = $db->prepare('SELECT email FROM users WHERE id = ?');
+/** 02 - Hoş geldin (doğrulama sonrası, bir kez). */
+function mail_event_login_code(PDO $db, int $userId, string $email, string $code): bool {
+    $sent = mail_send_direct($db, $userId, '01-dogrulama', $email, [
+        'CUSTOMER_NAME' => mail_customer_name($db, $userId),
+        'CODE' => $code,
+        'EXPIRE_MINUTES' => '5',
+    ]);
+    return !empty($sent['ok']);
+}
+
+/** 02 - Hoş geldin (doğrulama sonrası, bir kez). */
+function mail_event_welcome(PDO $db, int $userId): bool {    $st = $db->prepare('SELECT email FROM users WHERE id = ?');
     $st->execute([$userId]);
     $email = (string)($st->fetchColumn() ?: '');
     if ($email === '') return false;
