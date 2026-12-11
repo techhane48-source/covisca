@@ -341,3 +341,23 @@ Lokal melontik DB'sindeki 5.232 maliyetli ürün, canlı Navessa ürünleriyle *
 2. 407 siparişin ürün maliyeti (barkodsuz/normalize edilmemiş) — ürünler ekranından elle/CSV
 3. iyzico gerçek sandbox provası — ayrı bekliyor
 4. Davet kapısının kaldırılması — kullanıcı onayıyla
+
+
+---
+
+## 17. KARGO TARİFESİ + DESİ MELONTİK'TEN AKTARILDI — KÂR BİREBİR PARİTE (11 Aralık 2026)
+
+**Doğrulama vakası:** Sipariş 11929168797 (1.233,82 ₺ satış) — site 297 gösteriyordu, melontik 242,81.
+Kök neden: canlıda ürün desileri boştu → TEX minimum kargo (98,34) kullanılıyordu; melontik satıcının
+**kendi kargo anlaşma tablosunu** (1–5 desi = 150 ₺) kullanıyordu.
+
+| Adım | Sonuç |
+|---|---|
+| Melontik kargo anlaşma tablosu (60 kademe, desi→ücret) canlıya | ✅ `cargo_rates` |
+| Ürün desileri (isim eşleşmesiyle) 4.089 ürün | ✅ `products.desi` |
+| Senkron tekrarı (kargo + kâr yeniden hesap) | ✅ 5.603 sipariş |
+| **Vaka doğrulaması: 11929168797** | ✅ **kâr 242,81 ₺ — melontik ile kuruşuna kadar aynı** (kargo 150) |
+| Yeni toplam net kâr | **1.767.396,39 ₺** (5.417 sipariş — kargo düzeltmesiyle −77.384 ₺, doğru olan bu) |
+| Maliyet bekleyen sipariş | 407 |
+
+Kâr paritesi artık canlıda birebir. Kalır: hPanel cron, 407 sipariş maliyeti, iyzico sandbox provası.
