@@ -113,7 +113,7 @@ function app_login_page(PDO $db): void {
   <div class="auth-card">
     <aside class="auth-side">
       <div>
-        <div class="brand-name">covisca</div>
+        <div class="brand-name"><img src="/assets/brand/covisca-logo.svg" alt="Covisca" style="height:30px;display:block;filter:brightness(0) invert(1)"></div>
         <p style="margin-top:8px">Trendyol ve Hepsiburada satıcıları için gerçek net kâr.</p>
       </div>
       <div style="display:grid;gap:10px">

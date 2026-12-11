@@ -15,46 +15,90 @@ require_once __DIR__ . '/../../lib/experience.php';
 /** Public kabuk: panel dışı; header + footer + hukuki bağlantılar. */
 function app_public_shell(string $title, string $active, callable $content, ?PDO $db = null): void {
     if (!headers_sent()) header('Content-Type: text/html; charset=utf-8');
+    $ci = ($db instanceof PDO) ? company_info($db) : [];
+    $band = ($db instanceof PDO) ? payment_logos_html($db) : '';
     ?>
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/assets/brand/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png" sizes="180x180">
-<meta name="theme-color" content="#12172B">
-<title><?= view_e($title) ?> · covisca</title><link rel="stylesheet" href="/assets/app.css"></head>
-<body class="public-body"><div class="auth-wrap" style="max-width:980px">
-  <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:18px">
-    <a href="/" style="display:inline-flex;align-items:center"><img src="/assets/brand/covisca-logo.svg" alt="Covisca" style="height:34px;display:block"></a>
-    <nav style="display:flex;gap:12px;margin-left:auto;flex-wrap:wrap">
-      <a href="/hakkimizda" style="<?= $active === 'hakkimizda' ? 'font-weight:700' : '' ?>">Hakkımızda</a>
-      <a href="/iletisim" style="<?= $active === 'iletisim' ? 'font-weight:700' : '' ?>">İletişim</a>
-      <a href="/fiyat" style="<?= $active === 'fiyat' ? 'font-weight:700' : '' ?>">Fiyatlandırma</a>
-      <a href="/yardim" style="<?= $active === 'yardim' ? 'font-weight:700' : '' ?>">Yardım Merkezi</a>
-      <a href="/giris">Giriş / Kayıt</a>
-    </nav>
+<meta name="theme-color" content="#081426">
+<title><?= view_e($title) ?> · Covisca</title>
+<link rel="stylesheet" href="/assets/app.css">
+<style>
+.cv-body{margin:0;background:#f4f7fc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#12213c}
+.cv-head{position:sticky;top:0;z-index:50;background:#081426;background-image:linear-gradient(140deg,#081426,#0d2a67);box-shadow:0 2px 14px rgba(8,20,38,.35)}
+.cv-head-in{max-width:1080px;margin:0 auto;display:flex;gap:16px;align-items:center;padding:10px 18px;flex-wrap:wrap}
+.cv-head img{height:30px;display:block}
+.cv-nav{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.cv-nav a{color:#cfe2ff;text-decoration:none;font-size:14px;padding:8px 12px;border-radius:8px}
+.cv-nav a:hover{background:rgba(57,189,248,.14);color:#fff}
+.cv-nav a.cv-on{color:#fff;background:rgba(57,189,248,.22);font-weight:700}
+.cv-nav a.cv-cta{background:linear-gradient(110deg,#168bf5,#1543d9);color:#fff;font-weight:700;margin-left:6px}
+.cv-main{max-width:1080px;margin:0 auto;padding:26px 18px 40px}
+.cv-card{background:#fff;border-radius:16px;padding:24px;box-shadow:0 1px 3px rgba(13,42,103,.08),0 8px 28px rgba(13,42,103,.06)}
+.cv-card h1{font-size:26px;margin:0 0 10px}.cv-card h2{font-size:20px;margin:0 0 8px}.cv-card h3{font-size:16px;margin:0 0 6px}
+.cv-btn{display:inline-block;padding:12px 20px;border-radius:10px;background:linear-gradient(110deg,#168bf5,#1543d9);color:#fff!important;font-weight:700;text-decoration:none;border:0}
+.cv-btn.ghost{background:#eef4ff;color:#1543d9!important;border:1px solid #cfe0ff}
+.cv-grid{display:grid;gap:16px;margin-top:16px}
+@media(min-width:760px){.cv-grid.g3{grid-template-columns:repeat(3,1fr)}.cv-grid.g2{grid-template-columns:repeat(2,1fr)}}
+.cv-grid .cv-card p{line-height:1.7;margin:0 0 6px}
+.cv-eyebrow{font-size:11px;color:#229bff;font-weight:bold;letter-spacing:2px;margin:0 0 8px}
+.cv-foot{background:#081426;color:#a9b9cf;margin-top:30px}
+.cv-foot-in{max-width:1080px;margin:0 auto;padding:30px 18px 22px;display:grid;gap:22px}
+@media(min-width:760px){.cv-foot-in{grid-template-columns:2fr 1fr 1fr 1fr}}
+.cv-foot h4{color:#fff;font-size:13px;letter-spacing:1px;margin:0 0 10px}
+.cv-foot a{color:#cfe2ff;text-decoration:none;font-size:13px;line-height:2;display:block}
+.cv-foot a:hover{color:#39bdf8}
+.cv-copy{max-width:1080px;margin:0 auto;padding:0 18px 26px;color:#6d84a8;font-size:12px;border-top:1px solid rgba(255,255,255,.08);padding-top:14px}
+.cv-main .card{background:#fff;border-radius:16px;padding:24px;box-shadow:0 1px 3px rgba(13,42,103,.08),0 8px 28px rgba(13,42,103,.06)}
+.cv-hero{background:#081426;background-image:linear-gradient(140deg,#081426 20%,#0d2a67 70%,#123a7a);border-radius:18px;padding:44px 34px;color:#fff;box-shadow:0 10px 40px rgba(8,20,38,.35)}
+.cv-hero h1{font-size:38px;line-height:1.15;margin:6px 0 14px;color:#fff}
+.cv-hero h1 span{color:#39bdf8}
+.cv-hero p{font-size:16px;line-height:1.75;color:#cfe2ff;margin:0 0 22px;max-width:640px}
+.cv-hero .cv-btn{font-size:15px;padding:14px 24px}.cv-hero .cv-btn.ghost{background:rgba(255,255,255,.06);color:#fff!important;border:1px solid rgba(255,255,255,.25)}
+.cv-chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px}
+.cv-chips span{font-size:12px;color:#9fc3ef;border:1px solid rgba(57,189,248,.35);padding:6px 12px;border-radius:999px;background:rgba(57,189,248,.08)}
+.cv-ico{width:44px;height:44px;border-radius:12px;background:linear-gradient(140deg,#168bf5,#1543d9);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;margin-bottom:12px}
+.cv-foot .cv-band img{height:24px;vertical-align:middle;margin-right:8px}
+</style></head>
+<body class="cv-body">
+<header class="cv-head"><div class="cv-head-in">
+  <a href="/"><img src="/assets/brand/covisca-logo.svg" alt="Covisca"></a>
+  <nav class="cv-nav">
+    <a href="/" class="<?= $active === 'anasayfa' ? 'cv-on' : '' ?>">Ana Sayfa</a>
+    <a href="/hakkimizda" class="<?= $active === 'hakkimizda' ? 'cv-on' : '' ?>">Hakkımızda</a>
+    <a href="/fiyat" class="<?= $active === 'fiyat' ? 'cv-on' : '' ?>">Fiyatlandırma</a>
+    <a href="/yardim" class="<?= $active === 'yardim' ? 'cv-on' : '' ?>">Yardım</a>
+    <a href="/iletisim" class="<?= $active === 'iletisim' ? 'cv-on' : '' ?>">İletişim</a>
+    <a href="/giris" class="cv-cta">Giriş / Kayıt</a>
+  </nav>
+</div></header>
+<main class="cv-main"><?php $content(); ?></main>
+<footer class="cv-foot"><div class="cv-foot-in">
+  <div>
+    <img src="/assets/brand/covisca-logo.svg" alt="Covisca" style="height:26px;margin-bottom:10px">
+    <p style="font-size:13px;line-height:1.7;margin:0 0 8px">Trendyol satıcıları için sipariş bazında<br>gerçek net kâr analizi.</p>
+    <?php if ($band !== ''): ?><div class="cv-band" style="margin-top:12px;background:#fff;border-radius:10px;padding:10px 14px;display:inline-block"><?= $band ?></div><?php endif; ?>
   </div>
-  <?php $content(); ?>
-  <footer class="small muted" style="margin-top:26px;border-top:1px solid var(--line,#2a3b55);padding-top:14px;display:flex;gap:14px;flex-wrap:wrap">
-    <a href="/hukuki/privacy">Gizlilik Politikası</a>
-    <a href="/hukuki/kvkk">KVKK Aydınlatma Metni</a>
-    <a href="/hukuki/cookie">Çerez Politikası</a>
-    <a href="/hukuki/terms">Kullanım Koşulları</a>
-    <a href="/hukuki/subscription">Abonelik Sözleşmesi</a>
-    <a href="/hukuki/distance_sales">Mesafeli Satış Sözleşmesi</a>
-    <a href="/hukuki/digital_delivery">Teslimat Koşulları</a>
-    <a href="/hukuki/refund">İptal / İade Politikası</a>
-    <a href="/hakkimizda">Hakkımızda</a>
-    <a href="/iletisim">İletişim</a>
-    <a href="/giris?kayit=1">Kayıt Ol</a>
-  </footer>
-  <?php echo ($db instanceof PDO) ? payment_logos_html($db) : ''; ?>
-  <?php $ci = ($db instanceof PDO) ? company_info($db) : []; if (trim((string)($ci['company_title'] ?? '')) !== ''): ?>
-    <footer class="small muted" style="margin-top:12px"><?= view_e((string)$ci['company_title']) ?>
-      <?php if (trim((string)$ci['company_address']) !== ''): ?> · <?= view_e((string)$ci['company_address']) ?><?php endif; ?>
-      <?php if (trim((string)$ci['company_tax_no']) !== ''): ?> · VKN: <?= view_e((string)$ci['company_tax_no']) ?><?php endif; ?>
-    </footer>
-  <?php endif; ?>
-</div></body></html>
+  <div><h4>ÜRÜN</h4>
+    <a href="/fiyat">Fiyatlandırma</a><a href="/yardim">Yardım Merkezi</a><a href="/giris">Giriş / Kayıt</a><a href="/panel/destek">Destek</a>
+  </div>
+  <div><h4>HUKUKİ</h4>
+    <a href="/hukuki/privacy">Gizlilik Politikası</a><a href="/hukuki/kvkk">KVKK Aydınlatma Metni</a><a href="/hukuki/cookie">Çerez Politikası</a>
+    <a href="/hukuki/terms">Kullanım Koşulları</a><a href="/hukuki/subscription">Abonelik Sözleşmesi</a>
+    <a href="/hukuki/distance_sales">Mesafeli Satış</a><a href="/hukuki/digital_delivery">Teslimat Koşulları</a><a href="/hukuki/refund">İptal / İade</a>
+  </div>
+  <div><h4>İLETİŞİM</h4>
+    <a href="/hakkimizda">Hakkımızda</a><a href="/iletisim">İletişim</a>
+    <a href="mailto:info@covisca.com">info@covisca.com</a>
+    <a href="tel:05449147647">0544 914 76 47</a>
+    <?php if (trim((string)($ci['company_address'] ?? '')) !== ''): ?><p style="font-size:12px;line-height:1.7;margin:6px 0 0"><?= view_e((string)$ci['company_address']) ?></p><?php endif; ?>
+    <?php if (trim((string)($ci['company_tax_no'] ?? '')) !== ''): ?><p style="font-size:12px;margin:2px 0 0">VKN: <?= view_e((string)$ci['company_tax_no']) ?> · Pendik VD</p><?php endif; ?>
+  </div>
+</div>
+<div class="cv-copy">© <?= date('Y') ?> Covisca · Ümit Aslan. Tüm hakları saklıdır. Bu site 128 bit SSL ile korunur.</div>
+</footer></body></html>
 <?php
 }
 
@@ -101,33 +145,67 @@ function payment_logos_html(PDO $db): string {
 function app_home_page(PDO $db): void {
     $plans = [];
     try {
-        $plans = $db->query('SELECT name, price_monthly FROM plans WHERE is_public = 1 AND is_active = 1 AND price_monthly > 0 ORDER BY sort_order, id LIMIT 4')->fetchAll(PDO::FETCH_ASSOC);
+        $plans = $db->query('SELECT name, price_monthly, price_yearly FROM plans WHERE is_public = 1 AND is_active = 1 AND price_monthly > 0 ORDER BY sort_order, id LIMIT 4')->fetchAll(PDO::FETCH_ASSOC);
     } catch (Throwable $e) {}
     app_public_shell('Trendyol satıcıları için net kâr analizi', 'anasayfa', static function () use ($plans, $db) { ?>
-  <div class="card">
-    <h1 style="font-size:30px;margin:0 0 10px">Trendyol kârınızı <b style="color:#39bdf8">net</b> görün.</b></h1>
-    <p style="font-size:16px;line-height:1.7;margin:0">Sipariş bazında net kâr: komisyon, kargo, iade, ceza ve ek giderler dahil.
-       Maliyeti tanımladıktan sonra her siparişin gerçek kârını, ürün ve kategori kırılımını, hakediş risklerini görün.</p>
-    <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
-      <a class="btn" href="/fiyat">Paketleri ve fiyatları gör</a>
-      <a class="btn ghost" href="/giris?kayit=1">Ücretsiz denemeyi başlat</a>
-      <a class="btn ghost" href="/yardim">Yardım Merkezi</a>
+  <div class="cv-hero">
+    <p class="cv-eyebrow">TRENDYOL SATICILARI İÇİN FINANSAL ANALİZ</p>
+    <h1>Trendyol kârınızı<br><span>net</span> görün.</h1>
+    <p>Sipariş bazında gerçek net kâr: komisyon, kargo tarife, iade zararı, Net KDV ve stopaj dahil.
+       Maliyetleri girin, her siparişin, her ürünün, her kategorinin kârını tek panelde görün.</p>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <a class="cv-btn" href="/giris?kayit=1">Ücretsiz denemeyi başlat →</a>
+      <a class="cv-btn ghost" href="/fiyat">Paketleri gör</a>
+    </div>
+    <div class="cv-chips">
+      <span>✓ Kart gerektiren deneme yok</span><span>✓ 7 gün ücretsiz</span><span>✓ Tek mağaza, tüm raporlar</span><span>✓ Kurulum 5 dakika</span>
     </div>
   </div>
-  <div class="grid g3" style="margin-top:14px">
-    <div class="card"><h3>Sipariş net kâr</h3><p class="small">Kargo tarife/hakediş ayrımı, komisyon tahmini→gerçek, iade zararı, ekstra giderler.</p></div>
-    <div class="card"><h3>Ürün &amp; kategori</h3><p class="small">Ürün kârlılığı, kategori kırılımı, maliyeti eksik uyarıları.</p></div>
-    <div class="card"><h3>Promosyon araçları</h3><p class="small">Flash/Plus/etiket tarifeleri, kampanya kârlılığı, indirimler.</p></div>
+
+  <div style="max-width:520px;margin:34px auto 0;text-align:center">
+    <p class="cv-eyebrow" style="text-align:center">ÖZELLİKLER</p>
+    <h2 style="font-size:28px;margin:0">Kârınızı etkileyen her kalemi takip edin</h2>
+    <p style="color:#5a6b85;font-size:15px;margin:10px 0 0">Trendyol satıcı cüzdanından ve API'den gelen verilerle; komisyon, kargo, iade ve giderlerin tamamı sipariş bazında hesaplanır.</p>
   </div>
+  <div class="cv-grid g3" style="margin-top:18px">
+    <div class="cv-card"><div class="cv-ico">₺</div><h3>Sipariş net kâr</h3><p class="small">Kargo tarife ve hakediş ayrımı, komisyon tahmini→gerçek, iade zararı, ekstra giderler dahil sipariş bazında kâr.</p></div>
+    <div class="cv-card"><div class="cv-ico">📊</div><h3>Ürün &amp; kategori kârlılığı</h3><p class="small">Hangi ürün kazandırıyor, hangisi zarar ettiriyor? Kategori kırılımı, maliyeti eksik uyarıları.</p></div>
+    <div class="cv-card"><div class="cv-ico">🏷️</div><h3>Promosyon araçları</h3><p class="small">Flash fiyat, Plus komisyon, avantajlı etiket tarifeleri ve kampanya kârlılığı — yükle, analiz et, Trendyol'a gönder.</p></div>
+    <div class="cv-card"><div class="cv-ico">🔄</div><h3>Otomatik senkron</h3><p class="small">Mağazanıza bağlanın; ürünler, siparişler ve iadeler periyodik olarak otomatik çekilir.</p></div>
+    <div class="cv-card"><div class="cv-ico">⚠️</div><h3>Hakediş &amp; desi kontrol</h3><p class="small">Trendyol'un kesintilerinde sürpriz yaşamayın: desi, paketleme ve ceza kalemlerini önceden görün.</p></div>
+    <div class="cv-card"><div class="cv-ico">📤</div><h3>Excel içe/dışa aktarım</h3><p class="small">Maliyetleri CSV ile toplu girin; raporlarınızı ve fiyat dosyalarını Excel'e indirin.</p></div>
+  </div>
+
+  <div class="cv-hero" style="margin-top:30px;padding:34px 30px">
+    <p class="cv-eyebrow">NASIL ÇALIŞIR</p>
+    <div class="cv-grid g3" style="margin-top:10px">
+      <div><h3 style="color:#fff;font-size:15px">1 · Mağazanı bağla</h3><p style="font-size:13px;color:#cfe2ff;margin:0">Trendyol satıcı panelinden API bilgilerini al, 2 dakikada bağla.</p></div>
+      <div><h3 style="color:#fff;font-size:15px">2 · Maliyetleri gir</h3><p style="font-size:13px;color:#cfe2ff;margin:0">Ürün başına maliyet, kargo ve KDV — CSV ile toplu veya tek tek.</p></div>
+      <div><h3 style="color:#fff;font-size:15px">3 · Kârını izle</h3><p style="font-size:13px;color:#cfe2ff;margin:0">Senkron her çalıştığında raporlar güncellenir; net kâr anlık görünür.</p></div>
+    </div>
+  </div>
+
   <?php if ($plans): ?>
-  <div class="card" style="margin-top:14px">
-    <h3>Paketler</h3>
+  <div style="max-width:520px;margin:34px auto 0;text-align:center">
+    <p class="cv-eyebrow" style="text-align:center">PAKETLER</p>
+    <h2 style="font-size:28px;margin:0">Şeffaf fiyatlandırma</h2>
+  </div>
+  <div class="cv-grid g2" style="margin-top:18px">
     <?php foreach ($plans as $p): ?>
-      <p class="small" style="margin:6px 0"><?= view_e((string)$p['name']) ?> —
-        <?= number_format((float)$p['price_monthly'], 2, ',', '.') ?> ₺/ay · <a href="/fiyat">ayrıntı</a></p>
+      <div class="cv-card" style="display:flex;flex-direction:column;justify-content:space-between">
+        <div><h3 style="font-size:17px"><?= view_e((string)$p['name']) ?></h3>
+          <div style="font-size:24px;font-weight:800;margin:6px 0"><?= number_format((float)$p['price_monthly'], 2, ',', '.') ?> ₺<span style="font-size:13px;font-weight:400;color:#5a6b85"> /ay</span></div></div>
+        <a class="cv-btn ghost" style="margin-top:10px" href="/fiyat">Ayrıntılar</a>
+      </div>
     <?php endforeach; ?>
   </div>
   <?php endif; ?>
+
+  <div class="cv-hero" style="margin-top:30px;display:flex;gap:20px;align-items:center;flex-wrap:wrap;justify-content:space-between;padding:30px">
+    <div><h3 style="color:#fff;font-size:22px;margin:0 0 6px">Kârınızı bugün net görünmeye başlayın.</h3>
+      <p style="color:#cfe2ff;font-size:14px;margin:0">7 gün ücretsiz deneme · kart gerekmez · tek mağaza tüm raporlar</p></div>
+    <a class="cv-btn" href="/giris?kayit=1">Ücretsiz denemeyi başlat →</a>
+  </div>
 <?php }, $db);
 }
 
@@ -207,37 +285,44 @@ function app_pricing_page(PDO $db): void {
         }
     } catch (Throwable $e) {}
     app_public_shell('Fiyatlandırma', 'fiyat', static function () use ($plans, $featuresByPlan) { ?>
-  <div class="card">
-    <h1 style="margin:0 0 6px;font-size:26px">Fiyatlandırma</h1>
-    <p class="small muted" style="margin:0">Paketler ve fiyatlar anlık olarak sistemden gelir; satın alma anında fiyatınız dondurulur.</p>
+  <div class="cv-hero" style="padding:36px 30px;text-align:center">
+    <p class="cv-eyebrow" style="text-align:center">PAKETLER VE FİYATLAR</p>
+    <h1 style="font-size:32px;margin:4px 0 10px">Sade fiyatlandırma.<br><span>Gizli ücret yok.</span></h1>
+    <p style="color:#cfe2ff;font-size:15px;margin:0 0 16px">Tek mağaza için sınırsız rapor · 7 gün ücretsiz deneme · kart gerekmez · dilediğin zaman iptal et</p>
   </div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:14px">
+  <div class="cv-grid g2" style="margin-top:20px">
     <?php if (!$plans): ?>
-      <div class="card"><p>Paket bilgisi şu an görüntülenemiyor.</p></div>
+      <div class="cv-card"><p>Paket bilgisi şu an görüntülenemiyor.</p></div>
     <?php endif; ?>
-    <?php foreach ($plans as $p):
+    <?php foreach ($plans as $i => $p):
         $feats = $featuresByPlan[(int)$p['id']] ?? [];
         if (function_exists('sub_feature_label')) {
             $feats = array_map(static fn(string $k): string => sub_feature_label($k), $feats);
         }
-        $period = (float)$p['price_yearly'] > 0 && (float)$p['price_monthly'] > 0
-            ? 'Aylık ' . number_format((float)$p['price_monthly'], 2, ',', '.') . ' ₺ · Yıllık ' . number_format((float)$p['price_yearly'], 0, ',', '.') . ' ₺'
-            : number_format((float)$p['price_monthly'], 2, ',', '.') . ' ₺ / ay';
+        $isPro = mb_stripos((string)$p['name'], 'pro') !== false || $i === count($plans) - 1;
+        $yearly = (float)$p['price_yearly'];
     ?>
-    <div class="card">
-      <h2 style="margin:0 0 4px"><?= view_e((string)$p['name']) ?></h2>
-      <div style="font-size:20px;font-weight:700;margin-bottom:10px"><?= view_e($period) ?></div>
+    <div class="cv-card" style="position:relative;border:2px solid <?= $isPro ? '#229bff' : '#dfe7f7' ?>;<?= $isPro ? 'box-shadow:0 12px 40px rgba(34,155,255,.18)' : '' ?>">
+      <?php if ($isPro): ?><span style="position:absolute;top:-12px;right:16px;background:linear-gradient(110deg,#168bf5,#1543d9);color:#fff;font-size:11px;font-weight:700;padding:5px 12px;border-radius:999px;letter-spacing:1px">EN ÇOK SEÇİLEN</span><?php endif; ?>
+      <h2 style="margin:0 0 2px;font-size:18px"><?= view_e((string)$p['name']) ?></h2>
+      <div style="font-size:32px;font-weight:800;margin:8px 0 2px"><?= number_format((float)$p['price_monthly'], 2, ',', '.') ?> ₺<span style="font-size:14px;font-weight:400;color:#5a6b85"> /ay</span></div>
+      <?php if ($yearly > 0): ?><div class="small" style="color:#5a6b85;margin-bottom:12px">Yıllık ödemede <?= number_format($yearly, 0, ',', '.') ?> ₺ — 1 yıl erişim</div><?php endif; ?>
       <?php if ($feats): ?>
-        <ul class="small" style="margin:10px 0;padding-left:18px;line-height:1.7">
-          <?php foreach ($feats as $f): ?><li><?= view_e((string)$f) ?></li><?php endforeach; ?>
+        <ul style="margin:12px 0;padding:0;list-style:none;line-height:2.1">
+          <?php foreach ($feats as $f): ?><li style="border-bottom:1px solid #eef3fb;font-size:13.5px">✓ <?= view_e((string)$f) ?></li><?php endforeach; ?>
         </ul>
       <?php endif; ?>
-      <a class="btn" style="margin-top:10px;display:inline-block" href="/giris?kayit=1">Ücretsiz denemeyi başlat</a>
+      <a class="cv-btn" style="margin-top:14px;display:block;text-align:center" href="/giris?kayit=1"><?= $isPro ? 'Profesyoneli dene →' : 'Ücretsiz denemeyi başlat' ?></a>
     </div>
     <?php endforeach; ?>
   </div>
-  <div class="card small muted" style="margin-top:14px">İptal eden müşteri dönem sonuna kadar erişir; tam iade erişimi kapatır.
-    Ayrıntılar için <a href="/hukuki/refund">İptal / İade Politikası</a>.</div>
+  <div class="cv-card small" style="margin-top:18px;line-height:1.8">
+    <strong>Bilmeniz gerekenler:</strong> Denemede kart bilgisi alınmaz ve süre sonunda otomatik ücret çekilmez.
+    Ücretli erişim ödemeniz doğrulandıktan sonra etkinleşir. Abonelik dönem sonunda sona erer; yenileme için
+    yeni sipariş ve onay gerekir. İptal için Abonelik ekranı veya info@covisca.com.
+    Ayrıntılar: <a href="/hukuki/subscription">Abonelik Sözleşmesi</a> ·
+    <a href="/hukuki/refund">İptal / İade Politikası</a>.
+  </div>
 <?php }, $db);
 }
 }

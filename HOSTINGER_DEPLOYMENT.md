@@ -671,3 +671,24 @@ bandın altındaki açıklama metni inceleme aşamasını açıkça belirtir.
 metin `reviewed=1` yapıldı (TASLAK rozeti kalktı), ödeme bandındaki "başvuru incelemesi
 sürüyor" notu silindi, giriş ekranındaki rakip ("melontik") geçişi kaldırıldı. Canlı tarama:
 9 ana sayfada "TASLAK/uzman onayı/inceleme/bekliyor/hazırlanıyor" kalıntısı = 0.
+
+
+---
+
+## 31. TASARIM GÜNCELLEMESİ — MARKA KİMLİĞİ SİTEYE GİYDİRİLDİ (11 Aralık 2026)
+
+Açık sitenin tamamı yeni tasarıma geçirildi (marka paketindeki renklerle: koyu lacivert
+#081426→#0d2a67 gradyan, mavi #229bff/#39bdf8 vurgular, beyaz kartlar):
+
+- **Public shell yenilendi:** sticky lacivert header (SVG logo + nav + Giriş/Kayıt CTA),
+  tasarım sistemi (cv-* sınıfları), koyu lacivert footer (4 kolon: marka + iyzico bandı,
+  ürün linkleri, 8 hukuki link, iletişim/adres/VKN).
+- **Ana sayfa:** gradyan hero (başlık + 2 CTA + güven çipleri), 6 özellik kartı, "nasıl çalışır"
+  3 adım, DB'den gelen paket vitrini, kapanış CTA şeridi.
+- **Fiyat sayfası:** profesyonel paket kartları ("EN ÇOK SEÇİLEN" rozetli), özellik listeleri,
+  aylık/yıllık fiyatlar, kural kartı (kart gerekmez · otomatik çekim yok · iptal kuralı).
+- **Giriş ekranı:** SVG logo (beyaz), koyu panel; **panel sidebar + admin sidebar** marka ikonu.
+- Hakkımızda/İletişim/hukuki sayfaları yeni shell ile otomatik şekillendi.
+
+Doğrulama: / cv-hero + paket kartları + band ✅ · /fiyat kartlar + band ✅ · hukuki sayfalar
+yeni footer ✅ · /giris SVG logo ✅.

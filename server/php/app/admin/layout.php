@@ -109,7 +109,7 @@ pre{background:#081426;color:#d7e6ff;padding:14px;border-radius:12px;overflow:au
 </head><body>
 <div class="adm">
   <aside class="side">
-    <div class="brand"><i>c</i> covisca</div>
+    <div class="brand"><img src="/assets/brand/covisca-icon-512.png" alt="Covisca" style="width:28px;height:28px;border-radius:8px;display:block"> covisca</div>
     <div class="sub">SUPER ADMIN</div>
     <?php foreach ($nav as [$href, $label]): ?>
       <a class="n<?= ($active === $href ? ' on' : '') ?>" href="<?= admin_e($href) ?>"><?= admin_e($label) ?></a>
