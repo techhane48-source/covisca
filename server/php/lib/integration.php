@@ -44,9 +44,15 @@ function integration_save(PDO $db, int $userId, string $marketplace, string $sel
  */
 function integration_credentials(PDO $db, int $userId, string $marketplace): ?array {
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
-    $st = $db->prepare('SELECT seller_id, api_key_enc, api_secret_enc FROM integrations WHERE user_id = ? AND marketplace = ? ORDER BY id LIMIT 1');
+    $st = $db->prepare('SELECT seller_id, api_key_enc, api_secret_enc FROM integrations WHERE user_id = ? AND marketplace = ? AND status = \'ok\' ORDER BY id DESC LIMIT 1');
     $st->execute([$userId, $marketplace]);
     $row = $st->fetch();
+    if (!$row) {
+        // ok durumda yoksa arşivdekileri dene (eski müşteriler)
+        $st = $db->prepare('SELECT seller_id, api_key_enc, api_secret_enc FROM integrations WHERE user_id = ? AND marketplace = ? ORDER BY id DESC LIMIT 1');
+        $st->execute([$userId, $marketplace]);
+        $row = $st->fetch();
+    }
     if (!$row) return null;
     return [
         'seller_id' => (string)$row['seller_id'],

@@ -157,7 +157,7 @@ function app_live_page(PDO $db): void {
 
         if ($action === 'sync') {
             $creds = integration_credentials($db, $uid, $mk);
-            $st = $db->prepare('SELECT id FROM integrations WHERE user_id = ? AND marketplace = ? ORDER BY id LIMIT 1');
+            $st = $db->prepare("SELECT id FROM integrations WHERE user_id = ? AND marketplace = ? AND status = 'ok' ORDER BY id DESC LIMIT 1");
             $st->execute([$uid, $mk]);
             $iid = (int)$st->fetchColumn();
             if ($creds === null || $iid <= 0) {

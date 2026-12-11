@@ -826,3 +826,16 @@ Deploy edildi + full sync koştu.
 **Ayrıca tespit:** user 2'nin İKİ entegrasyonu var (693210 + 1081168). İkisi de "Navessa Home
 Collection" — ikisi ayrı seller hesabı. Senkron ikisini de işler, canlı performans toplar gösterir.
 Müşteri hangi hesabı kullandığını bilmiyorsa rakamlar kafa karıştırabilir.
+
+
+**ÇİFT ENTEGRASYON SORUNU ÇÖZÜLDÜ (12 Aralık):** user 2'nin 2 entegrasyonu vardı (693210 eski +
+1081168 gerçek). Sistem `ORDER BY id LIMIT 1` ile HEP integration 1'i (693210) kullanıyordu —
+yanlış mağaza senkronu + raporlarda 2 mağaza verisi karışımı.
+
+Yapılanlar:
+1. Integration 1 (693210) → archived (eski hesap)
+2. Abonelik integration_id: 1 → 2 taşındı
+3. Ödemeler + checkoutlar integration_id güncellendi
+4. `integration_credentials()`: status='ok' öncelikli + id DESC (en yeni)
+5. `ads_live.php` sync: status='ok' + id DESC (doğru mağazayı senkronlar)
+6. Cron sync: archived entegrasyonları atlar (sadece status='ok')
