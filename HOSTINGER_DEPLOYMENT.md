@@ -713,3 +713,27 @@ yeni footer ✅ · /giris SVG logo ✅.
    - **Tarife ekranı:** zaten vardı (promo_how_button + döküm modalı).
    - Not: prova hesapta ürün raporu boş görünmesinin nedeni maliyetsiz ürünlerdir (melontik
      kuralı: maliyetsiz sipariş kâr raporuna girmez).
+
+
+---
+
+## 33. İYZİCO CANLI ANAHTARLAR + İMZA DÜZELTMESİ (11 Aralık 2026)
+
+iyzico başvuru onaylandı → canlı API anahtarları alındı ve .env'e güvenli girildi
+(IYZICO_API_KEY/SECRET/MERCHANT_ID=101079411, base=api.iyzipay.com).
+
+**Kritik düzeltme — IYZWSv2 imza:** Eski adaptör v1 formatını kullanıyordu (apiKey+random+secret);
+iyzico'nun güncel v2 imzası **HMACSHA256(randomKey + uri.path + request.body, secretKey)**
+ve base64("apiKey:...&randomKey:...&signature:...") + x-iyzi-rnd header'ı gerektiriyor.
+`payment_iyzico.php` resmî formata göre yeniden yazıldı (GET/POST body'si imzaya birebir girer).
+
+**Canlı doğrulama:**
+- `/payment/bin/check` → **HTTP 200, status:success** ✅ anahtarlar geçerli ve aktif
+- `/v2/subscription/products` → 422 "Sistem hatası" — **iyzico Abonelik ürünü panelde henüz
+  etkinleştirilmemiş** (müşterinin iyzico panelinden abonelik ürününü etkinleştirmesi /
+  entegrasyon@iyzico.com ile talep etmesi gerekiyor)
+
+**Etkinleştikten sonra plan:** API ile 4 fiyat planı oluşturulur (Başlangıç/Pro aylık+yıllık
+pricing plan referansları) → B2a checkout prova → B2b iptal prova → webhook URL panelde
+İşyeri Bildirimleri'ne girilir (https://covisca.com/webhook/odeme) → X-IYZ-SIGNATURE-V3 imza
+özelliği için entegrasyon@iyzico.com talep edilir → PRODUCTION modu.

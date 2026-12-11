@@ -31,24 +31,31 @@ final class IyzicoPaymentProvider implements CoviscaPaymentProvider {
         return rtrim(covisca_env('IYZICO_BASE_URL', 'https://sandbox-api.iyzipay.com'), '/');
     }
 
-    /** IYZWSv2 yetkilendirme başlığı (resmî yöntem). */
-    private function authHeader(): string {
+    /** IYZWSv2 yetkilendirme başlığı (resmî HMACSHA256 yöntemi): imza = HMACSHA256(randomKey + uri.path + body, secretKey). */
+    private function authHeader(string $uriPath, string $body = ''): string {
         $apiKey = covisca_env('IYZICO_API_KEY', '');
         $secret = covisca_env('IYZICO_SECRET_KEY', '');
-        $random = bin2hex(random_bytes(8));
-        $signature = hash_hmac('sha256', $apiKey . $random . $secret, $secret);
-        return 'IYZWSv2 ' . base64_encode('apiKey:' . $apiKey . '&randomKey:' . $random . '&signature:' . $signature);
+        // randomKey: tarih tabanlı + rastgele ek (yalnızca alfanumerik olmalı)
+        $random = str_replace('.', '', (string)microtime(true)) . random_int(1000, 9999);
+        $encryptedData = hash_hmac('sha256', $random . $uriPath . $body, $secret);
+        $authStr = 'apiKey:' . $apiKey . '&randomKey:' . $random . '&signature:' . $encryptedData;
+        return 'IYZWSv2 ' . base64_encode($authStr);
     }
 
     /** @return array{http:int, body:array|string} */
     private function request(string $method, string $path, ?array $payload = null): array {
+        $bodyJson = '';
         $ch = curl_init($this->base() . $path);
         $headers = [
-            'Authorization: ' . $this->authHeader(),
+            'Authorization: ' . $this->authHeader($path, $payload !== null ? json_encode($payload, JSON_UNESCAPED_UNICODE) : ''),
             'Accept: application/json',
             'Content-Type: application/json',
-            'x-li-format: json',
+            'x-iyzi-rnd: ' . time() . '000',
         ];
+        if ($payload !== null) {
+            $bodyJson = json_encode($payload, JSON_UNESCAPED_UNICODE);
+            $headers[] = 'Content-Length: ' . strlen($bodyJson);
+        }
         $opts = [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => 45,
@@ -59,7 +66,7 @@ final class IyzicoPaymentProvider implements CoviscaPaymentProvider {
         ];
         if ($method === 'POST') {
             $opts[CURLOPT_POST] = true;
-            $opts[CURLOPT_POSTFIELDS] = json_encode($payload ?? [], JSON_UNESCAPED_UNICODE);
+            $opts[CURLOPT_POSTFIELDS] = $bodyJson;
         }
         curl_setopt_array($ch, $opts);
         $raw = curl_exec($ch);
