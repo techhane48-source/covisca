@@ -644,3 +644,24 @@ kırpıyor (melontik davranışı — deneme müşterisi bilinçli olarak 7 gün
 hatası DEĞİL: DB'de 1.508 sipariş (11 Eylül → 11 Aralık) tam duruyordu. Prova hesabı pro plana
 alındı → dönemler artık farklılaştı (7g 438.647 ₺ / 10g 580.754 / 15g 948.787 / 20g 1.340.021).
 Müşteri desteğinde bilinmesi gereken: deneme müşterisi "raporlarım hep aynı" derse bu plan limitidir.
+
+
+---
+
+## 30. İYZİCO EKSİK BELGE GİDERİMİ (11 Aralık 2026)
+
+iyzico inceleme geri bildirimi: (1) İletişim, (2) Teslimat ve İade, (3) iyzico ile Öde +
+Visa/MasterCard logoları. Giderim:
+
+1. **İletişim** ✅ — /iletisim güncel (unvan, adres, Pendik VD, **VKN 0891152602**, telefon,
+   destek e-posta). Açık site menüsünden ve footer'dan erişilebilir.
+2. **Teslimat ve İade** ✅ — /hukuki/digital_delivery (Teslimat Koşulları) + /hukuki/refund
+   (İptal, Cayma ve İade Politikası; 14 gün cayma, örnek bildirim, iade süreci) her açık
+   sayfanın footer'ında linkli.
+3. **iyzico bandı** ✅ — /assets/pay/ altındaki **resmî iyzico-card-band** (iyzico ile öde +
+   Visa + Mastercard + Troy) görünür yapıldı: `show_payment_logos=1` → /fiyat dahil tüm açık
+   sayfaların altında şerit + "başvuru incelemesi sürüyor" açıklaması. (Yedek logos da eklendi:
+   iyzico.svg, visa.svg, mastercard.svg.)
+
+**Başvuru yeniden gönderilebilir.** Canlı ödeme hâlâ kapalı (PRE_LAUNCH + mock kapalı);
+bandın altındaki açıklama metni inceleme aşamasını açıkça belirtir.
