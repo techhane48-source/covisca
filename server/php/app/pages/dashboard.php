@@ -218,6 +218,11 @@ function app_dashboard_page(PDO $db): void {
         <div class="kpi-foot">net kâr / ürün maliyeti</div>
       </div>
     </div>
+    <div class="small muted" style="margin:10px 2px 0;line-height:1.7">
+      <strong>Nasıl hesaplanır?</strong> Sipariş kârı = Satış − Ürün maliyeti − Komisyon − Kargo − Hizmet bedeli − Net KDV − Stopaj
+      − Ek gider (− İade kargo zararı, iadesi varsa). Her siparişin satırında <strong>Detaylar</strong>'a basınca
+      bu zincirin siparişe özel dökümü görünür. İptal/temin edilemeyen siparişler hesaba girmez.
+    </div>
 
     <?php if ($pp['commission_estimated'] > 0): ?>
       <div class="alert warn">

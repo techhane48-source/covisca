@@ -213,6 +213,20 @@ function app_orders_page(PDO $db): void {
               </tr>
               <tr id="det-<?= $oid ?>" style="display:none">
                 <td colspan="11" style="background:#FBFAF8;padding:14px 16px">
+                  <div style="background:#eef4ff;border:1px solid #cfe0ff;border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:13px;line-height:1.8">
+                    <strong>Nasıl hesaplandı?</strong>
+                    Satış <?= view_money((float)$r['sale']) ?>
+                    − Ürün maliyeti <?= view_money((float)$r['cost']) ?>
+                    − Komisyon <?= view_money((float)$r['commission']) ?><?= (int)$r['commission_estimated'] === 1 ? ' (tahmini)' : '' ?>
+                    − Kargo <?= view_money((float)$r['cargo']) ?>
+                    − Hizmet bedeli <?= view_money((float)$r['service_fee']) ?>
+                    − Net KDV <?= view_money((float)$r['net_kdv']) ?>
+                    − Stopaj <?= view_money((float)$r['stopaj']) ?>
+                    − Ek gider <?= view_money((float)($r['extra_expense'] ?? 0)) ?>
+                    <?php if ((int)($r['return_count'] ?? 0) > 0): ?> − İade kargo zararı <?= view_money((float)($r['return_delivery_loss'] ?? 0)) ?><?php endif; ?>
+                    = <strong>Net kâr <?= view_money((float)$r['profit']) ?></strong>
+                    <span class="small muted"> (Kâr marjı <?= (int)($r['cost_missing'] ?? 0) === 1 ? '—' : view_pct((float)$r['margin']) ?>)</span>
+                  </div>
                   <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px" class="small">
                     <span>Kargo kaynağı: <strong><?= view_e((string)($r['cargo_source'] ?? '—')) ?></strong></span>
                     <span>Hizmet bedeli: <strong><?= view_money((float)$r['service_fee']) ?></strong></span>

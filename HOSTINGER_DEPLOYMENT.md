@@ -692,3 +692,24 @@ Açık sitenin tamamı yeni tasarıma geçirildi (marka paketindeki renklerle: k
 
 Doğrulama: / cv-hero + paket kartları + band ✅ · /fiyat kartlar + band ✅ · hukuki sayfalar
 yeni footer ✅ · /giris SVG logo ✅.
+
+
+---
+
+## 32. KAYIT FORMU GERİ GELDİ + "NASIL HESAPLANDI" HER YERDE (11 Aralık 2026)
+
+1. **Kayıt formu hatası giderildi:** PIN giriş düzenlemesinde kayıt formu kazara silinmişti →
+   geri eklendi (e-posta + ad soyad + parola + "Hesabı oluştur"). Canlıda doğrulandı: form
+   render ediyor, POST işliyor; davet kapısı hâlâ aktif (davetsiz e-posta "PRE_LAUNCH" hatası alır).
+
+2. **"Nasıl hesaplandı?" dökümleri her kâr ekranında:**
+   - **Dashboard:** KPI kartlarının altında formül açıklaması (Satış − Maliyet − Komisyon − Kargo
+     − Hizmet − Net KDV − Stopaj − Ek gider; Detaylar'a yönlendirme).
+   - **Sipariş Kârlılık:** her siparişin Detaylar paneline **siparişe özel formül zinciri** eklendi
+     (satış − maliyet − komisyon − kargo − hizmet − net KDV − stopaj − ek gider − iade zararı = net kâr,
+     gerçek değerlerle).
+   - **Ürün Kârlılık:** her ürün kartının varyant detayına hesap açıklaması + toplam satır
+     (Satış · Maliyet · İade zararı · Net kâr · marj).
+   - **Tarife ekranı:** zaten vardı (promo_how_button + döküm modalı).
+   - Not: prova hesapta ürün raporu boş görünmesinin nedeni maliyetsiz ürünlerdir (melontik
+     kuralı: maliyetsiz sipariş kâr raporuna girmez).

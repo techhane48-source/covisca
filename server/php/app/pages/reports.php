@@ -255,11 +255,19 @@ function app_report_products_page(PDO $db): void {
                 <td class="num"><?= $g['cost'] > 0 ? view_pct($g['profit'] / $g['cost'] * 100) : '—' ?></td>
                 <td class="num"><?= $g['sale'] > 0 ? view_pct($g['profit'] / $g['sale'] * 100) : '—' ?></td>
               </tr>
-              <?php if (count($g['items']) > 1): ?>
+              <?php if (count($g['items']) > 1 || $g['qty'] > 0): ?>
                 <tr>
                   <td colspan="8" style="padding:0 0 10px 0;background:#fafafa">
                     <details>
-                      <summary style="cursor:pointer;padding:6px 10px;font-size:12px;color:var(--muted)">Varyantları göster</summary>
+                      <summary style="cursor:pointer;padding:6px 10px;font-size:12px;color:var(--muted)">Varyantları göster · Nasıl hesaplandı?</summary>
+                      <div style="background:#eef4ff;border:1px solid #cfe0ff;border-radius:10px;padding:10px 14px;margin:8px 10px;font-size:13px;line-height:1.8">
+                        <strong>Nasıl hesaplandı?</strong>
+                        Bu ürün kartının kârı, dönem içindeki her sipariş kaleminin kârının toplamıdır.
+                        Kalemdir kârı = <em>Satış − Ürün maliyeti − Komisyon (satış × %<?= calc_format((float)($g['items'][0]['commission_rate'] ?? 0)) ?>) − Net KDV − Stopaj</em>;
+                        siparişin kargo, hizmet bedeli ve ek giderleri sipariş toplamından paylaştırılır, iade kargo zararı ayrı gösterilir.
+                        <br>Toplam: Satış <?= view_money($g['sale']) ?> · Maliyet <?= view_money($g['cost']) ?> · İade kargo zararı <?= view_money($g['return_cargo']) ?> → <strong>Net kâr <?= view_money($g['profit']) ?></strong>
+                        <?= $g['sale'] > 0 ? ' (marj ' . view_pct($g['profit'] / $g['sale'] * 100) . ')' : '' ?>
+                      </div>
                       <table class="data" style="margin:6px 0 0">
                         <thead><tr><th>Barkod</th><th>Ürün</th><th class="num">Satış</th><th class="num">Adet</th><th class="num">Kâr</th><th class="num">Marj</th></tr></thead>
                         <tbody>

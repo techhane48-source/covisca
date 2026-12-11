@@ -137,6 +137,29 @@ function app_login_page(PDO $db): void {
         <div class="alert bad" style="margin-bottom:16px"><?= view_e($error) ?></div>
       <?php endif; ?>
 
+      <?php if ($mode === 'register'): ?>
+        <form method="post" action="/giris?kayit=1">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="register">
+          <div class="field">
+            <label for="email">E-posta</label>
+            <input class="input" id="email" name="email" type="email" autocomplete="email" required value="<?= view_e($email) ?>">
+          </div>
+          <div class="field">
+            <label for="name">Ad soyad <span class="small muted">(isteğe bağlı)</span></label>
+            <input class="input" id="name" name="name" type="text" autocomplete="name" maxlength="80" value="<?= view_e($name) ?>">
+            <div class="hint">E-postalardaki selamlama için kullanılır.</div>
+          </div>
+          <div class="field">
+            <label for="password">Parola</label>
+            <input class="input" id="password" name="password" type="password" autocomplete="new-password" required>
+            <div class="hint">En az 8 karakter.</div>
+          </div>
+          <button class="btn" type="submit" style="width:100%">Hesap oluştur</button>
+        </form>
+        <p class="small muted" style="margin-top:14px">Hesabı oluştur → e-postana gelen kodu gir → 7 gün ücretsiz denemeye başla.</p>
+      <?php endif; ?>
+
       <?php if ($mode === 'login'): ?>
         <form id="pin-form" method="post" action="/giris" onsubmit="return false">
           <?= csrf_field() ?>
