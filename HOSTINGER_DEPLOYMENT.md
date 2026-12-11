@@ -361,3 +361,34 @@ Kök neden: canlıda ürün desileri boştu → TEX minimum kargo (98,34) kullan
 | Maliyet bekleyen sipariş | 407 |
 
 Kâr paritesi artık canlıda birebir. Kalır: hPanel cron, 407 sipariş maliyeti, iyzico sandbox provası.
+
+
+---
+
+## 18. TRENDYOL EXCEL YÜKLEMELERİ CANLIDA TAM PROVA (11 Aralık 2026)
+
+Melontik'te kayıtlı gerçek Trendyol excelleri (komisyon/plus/star/flash/indirim/kampanya/sepet/teklif)
+XLSX olarak yeniden üretilip **canlı ekrandan** (CSRF + multipart, gerçekte kullanıcı yolu) yüklendi:
+
+| Ekran | Dosya | Satır | Sonuç | Aktif |
+|---|---|---|---|---|
+| Ürün Komisyon Tarifesi | komisyon.xlsx | 1599 | ✅ (21 uyarı = melontikle aynı) | ✅ |
+| Plus Komisyon Tarifesi | plus-trendyol.xlsx | 1599 | ✅ | ✅ |
+| Avantajlı Ürün Etiketi (star) | star-trendyol.xlsx | 3773 | ✅ | ✅ |
+| Flash Ürünler | flash-fresh.xlsx | 1420 | ✅ | ✅ |
+| İndirimler | Urunler.xlsx | 52 | ✅ | ✅ |
+| Kampanya Oluştur | ev-urunlerinde-1000-tl-uzerine-100-tl-indirim.xlsx | 3907 | ✅ | ✅ |
+| Sepet Kampanyaları | kampanya-ornek.xlsx | 3 | ✅ | ✅ |
+| Avantajlı Teklifler | sutunsuz.xlsx | 1 | ✅ | ✅ |
+
+**Export/İndirme (Trendyol'a geri yükleme dosyaları):** 4 ekran da 200, gerçek XLSX döndü:
+plus 92 KB · star 216 KB · flash 124 KB · tarife 211 KB. (İndirme URL'leri `?f=…` parametreli;
+önce export POST'u gerekiyor — ekran butonları zaten böyle çalışıyor.)
+
+**Kampanya Kârlılık raporu:** `?kampanya=ev-urunlerinde-1000-tl-uzerine-100-tl-indirim` → 200, tablo + kâr.
+
+**Kod paritesi:** Güncel `server/php` (lib 53 + pages 28 + layout + index.php) FTP ile canlıya
+deploy edildi — canlı artık repo (0ed8019) ile aynı. /download 404'leri eski build kaynaklıydı.
+
+Komisyon tarifesi aktif → gelecek senkronlarda tahmini komisyonlar gerçek tarifeyle hesaplanır
+(`tariff_lookup`, sync_run). Ekranlar tümü 200 + veri dolu.
