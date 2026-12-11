@@ -964,6 +964,30 @@ function app_promo_tariff_page(PDO $db): void {
                     btn.value = on ? -1 : (bandno ? bandno.value : btn.getAttribute('data-band'));
                   }
                 }
+                // Aynı satırdaki DİĞER bant hücrelerindeki eski ✓ temizle (tek varyant = tek fiyat)
+                var tr = f.closest('tr');
+                if (tr) {
+                  var clickedBand = null;
+                  var bandIn = f.querySelector('input[name=band]');
+                  if (bandIn) clickedBand = bandIn.value;
+                  var bandBtnIn = f.querySelector('button[name=band]');
+                  if (clickedBand === null && bandBtnIn) clickedBand = bandBtnIn.value;
+                  tr.querySelectorAll('td.c-band').forEach(function (td) {
+                    if (td === cell) return;
+                    var other = td.querySelector('button.mselect-btn');
+                    var otherBand = other ? (other.getAttribute('data-band') || '') : '';
+                    var shouldBeOn = on && clickedBand !== null && otherBand === String(clickedBand) && d.kind === 'product';
+                    td.classList.toggle('is-sel', shouldBeOn);
+                    if (other) {
+                      other.classList.toggle('is-on', shouldBeOn);
+                      var otick = other.querySelector('.mtick');
+                      if (otick) otick.textContent = shouldBeOn ? '✓' : '○';
+                      var olabels = other.querySelectorAll('span');
+                      if (olabels[1]) olabels[1].textContent = shouldBeOn ? 'Varyant Seçimlerini Kaldır' : (otherBand === '' ? 'Bu Varyantı Seç' : 'Bu Varyantı Seç');
+                      if (other.name && other.name === 'band') other.value = shouldBeOn ? -1 : (otherBand || other.value);
+                    }
+                  });
+                }
                 if (d.kind === 'product') {
                   var act = f.querySelector('input[name=action]');
                   if (act) act.value = on ? 'deselect' : 'select';
