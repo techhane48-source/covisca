@@ -801,3 +801,28 @@ callback'teki retrieveOneTime'a hatalı conversationId gönderilmesiydi (düzelt
 Canlı koşu: payment-reconcile ok (bekleyen yok — İdil'in ödemesi manuel uygulanmıştı).
 Ayrıca yapılabilecek: iyzico paneli → İşyeri Bildirimleri Url'e webhook eklemek + V3 imza
 etkinleştirme (entegrasyon@iyzico.com) — callback + mutabakat yeterli olduğundan opsiyonel.
+
+
+---
+
+## 36. CANLI PERFORMANS VAKASI: SİPARİŞ VERİSİ YARIM — Trendyol shipDate filtresi (11-12 Aralık)
+
+**Belirti:** Canlı Performans ekranı "Bugün: 0 ₺ · Dün: 979,02 ₺ (1 sipariş)" gösteriyor.
+Önceki günler 50+ sipariş/100k ₺ iken ani düşüş.
+
+**Kök neden:** Trendyol API siparişlerini **shipDate** (kargo teslim deadline) ile filtreler.
+Dün (11 Aralık) verilen siparişlerin kargo deadline'ı bugün/yarın — yani **gelecekte**.
+Senkronun pencere `endDate = now` filtresi gelecekteki shipDate'li siparişleri KAÇIRIR.
+
+**Yama:** sync_run.php — pencere 0'ın endDate'i `now + 5 gün`'e taşındı (kargo için izin verilen
+maksimum süre). Artık yeni verilen siparişler (gelecekteki kargo tarihli) de senkronda çekilir.
+Deploy edildi + full sync koştu.
+
+**Sonuç (full sync sonrası):** Dec 11 hâlâ 1 sipariş görünüyor. Bu iki olasılık:
+1. Mağazada 11 Aralık'ta gerçekten az sipariş var (müşteri Trendyol panelinden teyit etmeli)
+2. Trendyol API, shipDate'in gelecekte olduğu siparişleri hâlâ döndürmüyor (eksen: startDate/endDate'in
+   Tarih/shipDate/shipmentDate alanlarından hangisini filtrelediği — API dokümanında belirsiz)
+
+**Ayrıca tespit:** user 2'nin İKİ entegrasyonu var (693210 + 1081168). İkisi de "Navessa Home
+Collection" — ikisi ayrı seller hesabı. Senkron ikisini de işler, canlı performans toplar gösterir.
+Müşteri hangi hesabı kullandığını bilmiyorsa rakamlar kafa karıştırabilir.

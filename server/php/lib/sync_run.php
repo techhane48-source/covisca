@@ -100,11 +100,14 @@ function sync_trendyol(PDO $db, int $userId, array $creds, int $integrationId, ?
     }
 
     /* --- Siparişler (milisaniye pencereli: filtre 1 haftayla sınırlı, pencereyle ~3 aya iner) --- */
+    // İlk pencerenin endDate'i geleceğe taşınır: Trendyol API shipDate ile filtreler — bugün
+    // verilen siparişlerin kargo tarihi gelecekte olabilir; endDate=now onları kaçırmaktadır.
     // package_id + order_number ile tekil tutulur: pencereler arası kesişim/çakışmada aynı kayıt iki kez işlenmez.
     $seen = [];
     $now = time();
     for ($w = 0; $w < $windows; $w++) {
         $end = ($now - $w * COVISCA_ORDER_WINDOW_DAYS * 86400) * 1000;
+        if ($w === 0) $end = ($now + 5 * 86400) * 1000;   // gelecekteki kargo tarihli siparişler için
         $start = ($now - ($w + 1) * COVISCA_ORDER_WINDOW_DAYS * 86400) * 1000;
         $page = 0;
         while (true) {
