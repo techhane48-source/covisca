@@ -517,9 +517,29 @@ try {
 
         case '/api/integration':
             if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);
-            $uid = covisca_api_user_paid($db);
+            // Aboneliği olmayan YENİ müşteri için: bağlantı kurulur, ardından 7 günlük deneme
+            // otomatik başlatılır (mağaza başına ömür boyu 1 kez; başkası kullanmışsa reddedilir).
+            $uid = covisca_api_user($db);
             covisca_api_csrf();
-            covisca_respond_json(handle_integration_save($db, $uid, covisca_json_input()));
+            $res = handle_integration_save($db, $uid, covisca_json_input());
+            if (!empty($res['ok'])) {
+                $ent = sub_entitlements($db, $uid);
+                if (!sub_can($ent, 'api.access')) {
+                    $trial = sub_start_trial($db, $uid, (int)($res['id'] ?? 0));
+                    if (empty($trial['ok'])) {
+                        // Deneme hakkı yoksa entegrasyonu erişimsiz bırak (arşiv)
+                        $db->prepare("UPDATE integrations SET status = 'archived' WHERE id = ? AND user_id = ?")
+                            ->execute([(int)($res['id'] ?? 0), $uid]);
+                        http_response_code(403);
+                        covisca_respond_json([
+                            'ok' => false,
+                            'error' => (string)($trial['error'] ?? 'Bu özellik için aktif abonelik gerekli'),
+                            'upgrade' => '/panel/abonelik',
+                        ]);
+                    }
+                }
+            }
+            covisca_respond_json($res);
 
         case '/api/products/cost':
             if ($method !== 'POST') covisca_respond_json(['ok' => false, 'error' => 'Metot desteklenmiyor']);

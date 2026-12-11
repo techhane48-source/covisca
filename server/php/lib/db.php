@@ -822,7 +822,8 @@ function covisca_migrate(PDO $db): void {
     if ((int)$db->query('SELECT COUNT(*) FROM plans')->fetchColumn() === 0) {
         $seed = [
             ['trial', 'Ücretsiz Deneme', 0.0, 0.0, 7, 3, 0, 10, [
-                'dashboard' => 1, 'orders' => 1, 'products' => 1,
+                'dashboard' => 1, 'orders' => 1, 'products' => 1, 'reports.basic' => 1, 'reports.advanced' => 1,
+                'reports.penalty_detail' => 1, 'export.excel' => 1, 'promo.tools' => 1, 'api.access' => 1,
             ], ['report_days' => 7, 'max_products' => 500, 'max_stores' => -1]],
             ['starter', 'Başlangıç', 499.90, 4999.00, 7, 3, 1, 20, [
                 'dashboard' => 1, 'orders' => 1, 'products' => 1, 'reports.basic' => 1,
@@ -1559,6 +1560,23 @@ LEGALTXT],
                 ->execute([$trialPlanId]);
         }
         $db->exec("INSERT INTO schema_meta (key, value) VALUES ('sub_trial_slots', datetime('now'))");
+    }
+
+    // Tek seferlik: deneme süresince TÜM özellikler açık (deneme = ürünü tam görmek; api.access dahil).
+    if ($db->query("SELECT value FROM schema_meta WHERE key = 'trial_features_full'")->fetchColumn() === false) {
+        $trialPlanId = (int)($db->query("SELECT id FROM plans WHERE code = 'trial' LIMIT 1")->fetchColumn() ?: 0);
+        if ($trialPlanId > 0) {
+            $allFeatures = ['dashboard', 'orders', 'products', 'reports.basic', 'reports.advanced',
+                'reports.penalty_detail', 'export.excel', 'promo.tools', 'api.access'];
+            $upFeat = $db->prepare(
+                "INSERT INTO plan_features (plan_id, feature_key, enabled) VALUES (?, ?, 1)
+                 ON CONFLICT(plan_id, feature_key) DO UPDATE SET enabled = 1"
+            );
+            foreach ($allFeatures as $fk) {
+                $upFeat->execute([$trialPlanId, $fk]);
+            }
+        }
+        $db->exec("INSERT INTO schema_meta (key, value) VALUES ('trial_features_full', datetime('now'))");
     }
 
     // Sorgu performansı için index'ler (100+ mağaza hedefi). Idempotent.

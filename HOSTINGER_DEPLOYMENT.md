@@ -515,3 +515,30 @@ buybox) kapanından beri 500 veriyordu; diğer 30 ekran bu bloğa girmediği iç
 
 Şimdi **32/32 panel ekranı 200.** (Not: founder_migrate + feature flag kapısı çalışır durumda;
 flag kapalıysa "geçici olarak kapalı" sayfası gösterilir.)
+
+
+---
+
+## 24. ÇOKLU KİRACI PROVASI — İKİ MÜŞTERİ, İKİ MAĞAZA, İZOLASYON (11 Aralık 2026)
+
+Gerçek müşteri yolculuğuyla ikinci hesap + ikinci mağaza kuruldu ve izolasyon test edildi:
+
+| Adım | Sonuç | Kanıt |
+|---|---|---|
+| 2. müşteri kaydı (umitasln047@gmail.com — GERÇEK Gmail) | ✅ | kullanıcı #4 |
+| Doğrulama e-postası **gerçek inbox'a düştü** | ✅ | SMTP sent + kullanıcı kodu okudu (2. kod 5 dk geçerlilik — süre doldu, resend akışı çalıştı) |
+| Kod doğrulama | ✅ | email_verified_at 03:34:36 |
+| **2. mağaza bağlantısı (gerçek UI/API yolu, seller 401616)** | ✅ | entegrasyon #3 |
+| **Otomatik 7 günlük deneme** | ✅ (yamalandı, bkz. altta) | subscriptions #2 trialing, trial_ends 18 Aralık |
+| İlk senkron (401616) | ✅ | 14.904 ürün + 1.508 sipariş |
+| **İzolasyon DB** | ✅ | user2: 5824 sipariş · user4: 1508 — sıfır geçiş |
+| **İzolasyon oturum** | ✅ | user2 raporunda 401616 siparişi YOK; user4 raporu 100 satır gerçek veri |
+
+### Yamalanan ürün hatası: yeni müşteri deneme başlatamıyordu
+`sub_start_trial` hiçbir yerden çağrılmıyordu → aboneliksiz yeni müşteri mağaza bile
+bağlayamıyordu ("aktif abonelik gerekli" duvarı — ödeme entegre olana dek ürün kullanılamaz).
+Yamalar:
+1. `/api/integration`: bağlantı kurulur → abonelik yoksa **otomatik 7 günlük deneme** başlar;
+   mağazanın deneme hakkı kullanılmışsa entegrasyon arşivlenir + upgrade hatası döner.
+2. Deneme planı artık **tüm özellikleri** içeriyor (`api.access` dahil) — tohum + tek seferlik
+   migration (`trial_features_full`). Deneme = ürünü tam görmek.
