@@ -439,3 +439,24 @@ Kullanıcının açık Trendyol panel oturumu (partner.trendyol.com, 1081168) ta
 **SONUÇ: Müşteri döngüsü Trendyol paneliyle birlikte tamamen doğrulandı.**
 Covisca'nın ürettiği export dosyası Trendyol'un gerçek yükleme motorunda hatasız işlendi.
 (Not: panel hesabı 1081168 — komisyon tarifesi Navessa store'a ait.)
+
+
+---
+
+## 21. TÜM PROMOSYON EKRANLARINDA GERÇEK PANEL DÖNGÜSÜ (11 Aralık 2026)
+
+Trendyol paneli (partner.trendyol.com, 1081168) tarayıcı üzerinden 4 ekranda uçtan uca prova:
+
+| Ekran | 1. Trendyol'dan indir | 2. Covisca'ya yükle | 3. İşlem yap | 4. Covisca'dan indir | 5. Trendyol'a geri yükle → sonuç |
+|---|---|---|---|---|---|
+| **Komisyon Tarifesi** | Excel Oluştur (1733 ürün) | #15 aktif | 3 ürün bant seç | 234 satır YENİ TSF | ✅ **234 başarılı, 0 hata** |
+| **Plus Komisyon** | Excel Oluştur (1733) | #16 aktif | 2 ürün plus fiyat | 2 satır seçili | ✅ **2 başarılı, 0 hata** |
+| **Avantajlı Ürün Etiketi** | Excel Oluştur (3773) | #17 aktif | 1 ürün yıldız bandı | 1 satır YENİ TSF | ✅ **1 başarılı** + 21 hatalı* |
+| **Flash Ürünler** | Excel Oluştur (1452) | #18 aktif | 2 ürün 24 saat fiyat | 2 satır L kolonu | ✅ **2 başarılı, 0 hata** |
+
+*Covisca dosyası o 21 satıra dokunmadı (diff: tek hücre değişti, o satır Başarılı).
+Hatalı satırlar Trendyol'un KENDİ şablonundaki bayat tarife gruplu ürünler ("Hatalı tarife grup
+bilgisi içerir" — puffy/ilya varyantları). Trendyol panel davranışı; müşteri sonuc-raporu ile görünür.
+
+**Panel döngüsü tamamı kanıtlı:** Excel Oluştur → Covisca yükle → seçim → şablon-korunan export →
+Trendyol'a yükle → Trendyol başarıyla işler. Müşteri akışı Trendyol panelinde birebir çalışıyor.
