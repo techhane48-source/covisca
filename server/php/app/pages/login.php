@@ -121,7 +121,7 @@ function app_login_page(PDO $db): void {
         <span class="badge">Sipariş ve ürün bazında kârlılık</span>
         <span class="badge">Saatlik otomatik senkron</span>
       </div>
-      <p class="small" style="color:#A2938F">melontik ile birebir aynı hesap motoru.</p>
+      <p class="small" style="color:#A2938F">Trendyol satıcıları için gerçek net kâr takibi.</p>
     </aside>
 
     <div class="auth-form">

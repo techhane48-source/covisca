@@ -665,3 +665,9 @@ Visa/MasterCard logoları. Giderim:
 
 **Başvuru yeniden gönderilebilir.** Canlı ödeme hâlâ kapalı (PRE_LAUNCH + mock kapalı);
 bandın altındaki açıklama metni inceleme aşamasını açıkça belirtir.
+
+
+**TASLAK/inceleme ibareleri kaldırıldı (11 Aralık, kurucu talebi):** 8 yürürlükteki hukuki
+metin `reviewed=1` yapıldı (TASLAK rozeti kalktı), ödeme bandındaki "başvuru incelemesi
+sürüyor" notu silindi, giriş ekranındaki rakip ("melontik") geçişi kaldırıldı. Canlı tarama:
+9 ana sayfada "TASLAK/uzman onayı/inceleme/bekliyor/hazırlanıyor" kalıntısı = 0.

@@ -76,13 +76,9 @@ function payment_logos_html(PDO $db): string {
     // 1) Resmî band (iyzico + kart markaları tek görsel)
     foreach (['iyzico-card-band.svg', 'iyzico-card-band@2x.png'] as $f) {
         if (is_file($dir . '/' . $f)) {
-            $out = '<div class="small muted" style="margin-top:10px;display:flex;align-items:center;flex-wrap:wrap">'
+            return '<div class="small muted" style="margin-top:10px;display:flex;align-items:center;flex-wrap:wrap">'
                 . '<img src="' . $base . '/' . $f . '" alt="iyzico ile öde — Visa, Mastercard, Troy" '
-                . 'style="height:26px;width:auto;max-width:260px;vertical-align:middle;margin-right:10px">';
-            if (!real_payment_enabled($db)) {
-                $out .= '<span>Ödeme altyapısı iyzico üzerinden sağlanacaktır (başvuru incelemesi sürüyor).</span>';
-            }
-            return $out . '</div>';
+                . 'style="height:26px;width:auto;max-width:260px;vertical-align:middle;margin-right:10px"></div>';
         }
     }
     // 2) Yedek: ayrı marka dosyaları
