@@ -560,3 +560,23 @@ Harici servis (Sentry vb.) yerine kendi kendine yeten sistem kuruldu:
 
 **Kanıt:** TEST kaydı yazıldı → `monitor_recent` okudu → silindi (temiz_sonra_toplam: 0).
 Migration: `error_events` tablosu + `last_seen` index (healthz db/migrations ok).
+
+
+---
+
+## 26. 2FA SONSUZ DÖNGÜSÜ DÜZELTİLDİ (11 Aralık 2026)
+
+**Belirti:** Admin 2FA kurulumunda kod doğru girilse bile panel setup ekranına geri atıyor,
+tekrar eden girişimlerde "Oturum süresi doldu".
+
+**Kök neden:** `admin_2fa_page` (setup) formu `/admin/giris`'e `action=2fa` ile post ediyordu →
+router `admin_login_2fa`'yı çağırıyordu — bu fonksiyon kodu doğrulayıp oturum açıyor ama
+**`twofa_enabled=1` / `twofa_confirmed_at` hiç yazmıyordu** → dashboard her seferinde setup'a geri
+atıyordu. Doğru onay handler'ı (`/admin/guvenlik` + `action=setup_2fa`, layout 269-296) bu yolda
+hiç çalışmıyordu.
+
+**Yama:** `admin_2fa_page` formu — setup modundayken `/admin/guvenlik` + `action=setup_2fa`'ya
+post ediyor (çalışan onay akışı: confirm + kurtarma kodları üret + göster).
+
+**Kanıt (otomatik uçtan uca curl testi):** parola → setup ekranı (yeni secret) → TOTP hesapla →
+setup_2fa POST → **twofa_enabled=1 + 10 kurtarma kodu üretildi** → temiz başlangıç için reset.

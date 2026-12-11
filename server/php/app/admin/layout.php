@@ -227,9 +227,9 @@ a{color:#175ea8}
     <div class="secret"><?= admin_e($secret) ?></div>
     <p class="muted" style="font-size:12px">Hesap: <?= admin_e((string)$admin['email']) ?> · <a href="<?= admin_e($otpauth) ?>">Authenticator bağlantısı</a></p>
   <?php endif; ?>
-  <form method="post" action="/admin/giris">
+  <form method="post" action="<?= $setup || (int)$admin['twofa_enabled'] !== 1 ? '/admin/guvenlik' : '/admin/giris' ?>">
     <?= admin_csrf_field() ?>
-    <input type="hidden" name="action" value="2fa">
+    <input type="hidden" name="action" value="<?= $setup || (int)$admin['twofa_enabled'] !== 1 ? 'setup_2fa' : '2fa' ?>">
     <label for="code">6 haneli kod veya kurtarma kodu</label>
     <input id="code" name="code" autocomplete="one-time-code" maxlength="32" required autofocus placeholder="000000 veya XXXX-XXXX-XXXX">
     <button type="submit">Doğrula ve giriş yap</button>
