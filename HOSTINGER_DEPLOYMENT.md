@@ -392,3 +392,31 @@ deploy edildi — canlı artık repo (0ed8019) ile aynı. /download 404'leri esk
 
 Komisyon tarifesi aktif → gelecek senkronlarda tahmini komisyonlar gerçek tarifeyle hesaplanır
 (`tariff_lookup`, sync_run). Ekranlar tümü 200 + veri dolu.
+
+
+---
+
+## 19. MÜŞTERİ DÖNGÜSÜ TAM PROVA: Trendyol'dan indir → Covisca'da işle → Covisca'dan indir (11 Aralık 2026)
+
+Müşterinin gerçek akışı uçtan uca test edildi (Trendyol'a son yükleme hariç — panel erişimi kullanıcıda):
+
+| Adım | Ekran | Sonuç |
+|---|---|---|
+| **1. Yükle** (Trendyol exceli) | tarife/plus/star/flash/indirim/kampanya/sepet/teklif | ✅ 8/8 aktif |
+| **2. İşlem yap** (seçimler) | flash 6 ürün (5×24 Saat + 1×manuel 992,66 ₺) | ✅ DB selected_price 6 |
+| | plus 4 ürün | ✅ DB selected_price 4 |
+| | star/etiket fid 7536 bant 1 | ✅ DB selected_band 1 |
+| | tarife 3 ürün bant 1 | ✅ DB selected_price 3 |
+| | sepet 2 satır / teklif 1 satır pick | ✅ export akışı 200 |
+| **3. İndir** (Trendyol'a geri yükleme dosyası) | tarife | ✅ `covisca-komisyon-…xlsx` 204 KB, orijinal Trendyol şablonu (bant fiyatları + komisyonlar dolu) |
+| | plus | ✅ `covisca-plus-…xlsx` 168 KB, orijinal şablon |
+| | star | ✅ `covisca-etiket-…xlsx` 386 KB, orijinal şablon |
+| | flash | ✅ `covisca-flash-…xlsx` 162 KB — **L kolonunda flaş türü, manuel seçimde fiyat O kolonunda (992,66) dolu** |
+| | sepet/teklif | ✅ orijinal dosya + "Kampanyaya Dahil Edilsin Mi?" = Evet işaretli |
+| | kampanya | ✅ orijinal şablon + kâr hesap kolonları |
+
+**Kritik:** Export'lar dosyayı baştan yazmak yerine **orijinal Trendyol şablonunu koruyup yalnız
+seçili hücreleri patch'ler** (`xlsx_patch_cells`) — Trendyol panel formatı/stili bozulmaz, dosya
+doğrudan Trendyol'a geri yüklenebilir.
+
+**Kalan tek adım:** indirilen dosyayı Trendyol paneline elle yüklemek (müşteri/kullanıcı yapar).
