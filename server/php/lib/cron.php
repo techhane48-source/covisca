@@ -213,8 +213,7 @@ function cron_dispatch(PDO $db, float $budgetSec = 240.0): array {
     ];
 
     // ── 7) Veri sağlığı hatırlatması (3 günde bir; kullanıcıya haftada ≤1 e-posta) ──
-    $tasks[] = ['name' => 'nudge', 'every' => 3 * 86400, 'fn' => static function (PDO $db): array {
-        require_once __DIR__ . '/mail_events.php';
+    $tasks[] = ['name' => 'nudge', 'every' => 3 * 86400, 'fn' => static function (PDO $db): array {        require_once __DIR__ . '/mail_events.php';
         $users = $db->query(
             "SELECT DISTINCT user_id FROM integrations WHERE status = 'ok' AND marketplace = 'trendyol'"
         )->fetchAll(PDO::FETCH_COLUMN);
@@ -231,6 +230,39 @@ function cron_dispatch(PDO $db, float $budgetSec = 240.0): array {
             if (mail_event_data_health($db, $uid, $missingProducts, $missingOrders)) $sent++; else $skipped++;
         }
         return ['ok' => true, 'users' => count($users), 'sent' => $sent, 'skipped' => $skipped];
+    }];
+
+    // ── 8) Ödeme mutabakatı (15 dakikada bir): callback kaçan ödemeleri iyzico'dan sorgulayıp uygular ──
+    $tasks[] = ['name' => 'payment-reconcile', 'every' => 900, 'fn' => static function (PDO $db): array {
+        require_once __DIR__ . '/payment.php';
+        require_once __DIR__ . '/payment_iyzico.php';
+        require_once __DIR__ . '/billing.php';
+        $prov = payment_provider();
+        if (!method_exists($prov, 'retrieveOneTime')) return ['ok' => true, 'checked' => 0];
+        // Bekleyen iyzico checkoutları: son 48 saatte oluşturulanlar
+        $rows = $db->query(
+            "SELECT token, provider_ref, created_at FROM payment_checkouts
+             WHERE provider = 'iyzico' AND status = 'pending' AND provider_ref IS NOT NULL AND provider_ref != ''
+               AND created_at >= datetime('now', '-48 hours')
+             ORDER BY id DESC LIMIT 20"
+        )->fetchAll(PDO::FETCH_ASSOC);
+        $checked = 0; $applied = 0; $paid = 0;
+        foreach ($rows as $r) {
+            $checked++;
+            $res = $prov->retrieveOneTime((string)$r['provider_ref'], (string)$r['token']);
+            if (!empty($res['ok']) && ($res['paymentStatus'] ?? '') === 'SUCCESS' && ($res['paymentId'] ?? '') !== '') {
+                $paid++;
+                $ap = billing_apply_payment($db, [
+                    'provider' => 'iyzico',
+                    'provider_payment_id' => (string)$res['paymentId'],
+                    'checkout_token' => (string)$r['token'],
+                    'amount' => (float)($res['paidPrice'] ?? 0),
+                    'currency' => (string)($res['currency'] ?? 'TRY'),
+                ]);
+                if (!empty($ap['ok'])) $applied++;
+            }
+        }
+        return ['ok' => true, 'checked' => $checked, 'found_paid' => $paid, 'applied' => $applied];
     }];
 
     foreach ($tasks as $t) {

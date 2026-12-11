@@ -789,3 +789,15 @@ Notlar: alıcı taksitli ödemiş (banka faiziyle 1.057,46 tahsil; abonelik fiya
 fark bankaya ait vade farkı). Callback akışı tek seferlik retrieveOneTime conversationId düzeltmesiyle
 (warning: iyzico form token'ları kısa süre geçerli; callback doğrulama başarısızsa ödeme
 İşlem Listesi'nden sorgulanıp manuel uygulanabilir — şeffaf yedek yol mevcut).
+
+
+**ÖDEME OTOMASYONU ÇİFT KATMAN (11 Aralık):** İdil'in ödemesinin otomatik geçmemesinin kök nedeni
+callback'teki retrieveOneTime'a hatalı conversationId gönderilmesiydi (düzeltildi). Artık iki katman:
+1. **Callback** (/odeme/sonuc): müşteri dönüşünde anında sorgu + uygulama.
+2. **Cron mutabakat işi** (`payment-reconcile`, 15 dk'da bir): son 48 saatteki bekleyen iyzico
+   checkoutlarını iyzico'dan sorgular, SUCCESS görürse otomatik uygular (iyzico'nun önerdiği
+   mutabakat deseni). Callback hiç gelmese bile ödeme ≤15 dk'da sisteme düşer.
+
+Canlı koşu: payment-reconcile ok (bekleyen yok — İdil'in ödemesi manuel uygulanmıştı).
+Ayrıca yapılabilecek: iyzico paneli → İşyeri Bildirimleri Url'e webhook eklemek + V3 imza
+etkinleştirme (entegrasyon@iyzico.com) — callback + mutabakat yeterli olduğundan opsiyonel.
