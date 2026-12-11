@@ -324,7 +324,7 @@ if ($route === '/panel' || str_starts_with($route, '/panel/')) {
     }
     if ($route === '/panel/canli-performans' || $route === '/panel/buybox') {
         // Sorunlu özelliği tamamen kapatmadan devre dışı bırakma: feature flag kapısı.
-        require_once __DIR__ . '/../../lib/founder.php';
+        require_once __DIR__ . '/../lib/founder.php';
         founder_migrate($db);
         $flagKey = $route === '/panel/buybox' ? 'feature.buybox' : 'feature.live_performance';
         if (!feature_enabled($db, $flagKey, $uid, sub_entitlements($db, $uid)['plan'] ?? null)) {

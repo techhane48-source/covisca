@@ -498,3 +498,20 @@ Cron girilmeden önce dağıtıcıyı denemek: üstteki adresi tarayıcıda açm
 iş kalmadığı için boş — beklenen). /healthz cron nabzı: **6/6 "ok"**. Cron konusu kapandı;
 sistem artık otonom (senkron 30 dk'da bir, yedek günlük, e-posta kuyruğu 5 dk'da bir).
 `/healthz`'in tek "fail"i `provider:not_configured` — iyzico anahtarları bekleniyor (beklenen).
+
+
+---
+
+## 23. CANLI PERFORMANS + BUYBOX 500'LERİ GİDERİLDİ (11 Aralık 2026)
+
+Kök neden: `index.php` 327. satırda `require_once __DIR__ . '/../../lib/founder.php'` — bir
+`../` fazla (`server/lib` yok, dosya `server/php/lib`'te). İki ekran da (canli-performans,
+buybox) kapanından beri 500 veriyordu; diğer 30 ekran bu bloğa girmediği için çalışıyordu.
+
+| Ekran | Önce | Şimdi |
+|---|---|---|
+| /panel/canli-performans | 500 | ✅ 200 |
+| /panel/buybox | 500 | ✅ 200 |
+
+Şimdi **32/32 panel ekranı 200.** (Not: founder_migrate + feature flag kapısı çalışır durumda;
+flag kapalıysa "geçici olarak kapalı" sayfası gösterilir.)
