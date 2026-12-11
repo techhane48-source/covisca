@@ -11,6 +11,7 @@ declare(strict_types=1);
  */
 function integration_save(PDO $db, int $userId, string $marketplace, string $sellerId, string $apiKey, string $apiSecret, string $storeName = ''): array {
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
+    $storeName = trim($storeName) !== '' ? $storeName : 'Mağaza ' . $sellerId;
     $sellerId = trim($sellerId);
     if ($sellerId === '' || $apiKey === '' || $apiSecret === '') {
         return ['ok' => false, 'error' => 'Satıcı ID, API anahtarı ve şifre zorunludur.'];
@@ -69,11 +70,24 @@ function integration_connect(PDO $db, int $userId, string $marketplace, string $
     $id = (int)$saved['id'];
 
     $test = $tester($sellerId, $apiKey, $apiSecret);
+
+    // Mağaza adını Trendyol API'den otomatik çek (kullanıcı girmese bile)
+    $autoName = '';
+    if (!empty($test['ok']) && $marketplace === 'trendyol') {
+        try {
+            $si = trendyol_get_supplier_info(TRENDYOL_BASE_PROD, $sellerId, $apiKey, $apiSecret);
+            if (!empty($si['ok']) && trim($si['store_name']) !== '') $autoName = trim($si['store_name']);
+        } catch (Throwable $e) { /* otomatik ad alınamazsa mevcut isim korunur */ }
+    }
+    if ($autoName !== '') {
+        $db->prepare('UPDATE integrations SET store_name = ? WHERE id = ?')->execute([$autoName, $id]);
+    }
+
     $st = $db->prepare('UPDATE integrations SET status = ?, last_error = ?, last_sync_at = NULL WHERE id = ?');
 
     if (!empty($test['ok'])) {
         $st->execute(['ok', null, $id]);
-        return ['ok' => true, 'id' => $id, 'connected' => true];
+        return ['ok' => true, 'id' => $id, 'connected' => true, 'store_name' => $autoName !== '' ? $autoName : (string)$storeName];
     }
 
     $err = is_string($test['error'] ?? null) ? $test['error'] : 'Bağlantı doğrulanamadı.';

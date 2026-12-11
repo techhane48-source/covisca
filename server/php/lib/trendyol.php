@@ -87,6 +87,15 @@ function trendyol_get(string $base, string $sellerId, string $apiKey, string $ap
 }
 
 /** Kimlik doğrulamasını hafif bir istekle sınar (canlı kimlik gerektirir). */
+/** Satıcı bilgisi (mağaza adı) — Trendyol API'den. */
+function trendyol_get_supplier_info(string $base, string $sellerId, string $apiKey, string $apiSecret): array {
+    $r = trendyol_get($base, $sellerId, $apiKey, $apiSecret, '/apigateway/suppliers/' . rawurlencode($sellerId));
+    if ((int)$r['http'] !== 200) return ['ok' => false];
+    $b = $r['body'];
+    if (!is_array($b) || (string)($b['status'] ?? '') !== '200' || empty($b['result'][0])) return ['ok' => false];
+    return ['ok' => true, 'store_name' => (string)($b['result'][0]['supplierName'] ?? '')];
+}
+
 function trendyol_test_connection(string $sellerId, string $apiKey, string $apiSecret, string $base = TRENDYOL_BASE_PROD): array {
     $r = trendyol_get($base, $sellerId, $apiKey, $apiSecret, trendyol_approved_products_path($sellerId), ['page' => 0, 'size' => 1]);
     if ($r['http'] === 200) return ['ok' => true];
