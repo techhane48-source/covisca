@@ -760,3 +760,8 @@ form + manuel yenileme** modeli seçildi (kurucu kararı). Bu model yasal metinl
 
 **Kalan tek adım (müşteri/gurucu kartıyla):** panel/abonelik → yenile → kupon TEST99 →
 ön bilgilendirme → iyzico form → 9,99 ₺ öde → callback → abonelik uzatılır. Gerçek ücret.
+
+
+**BETA SÜRÜMÜ BİTTİ (11 Aralık):** launch_mode=PRODUCTION ile kayıt herkese açık — davetsiz
+yabancı e-posta ile kayıt test edildi (ok:true, id:5). Davet kapısı kaldırıldı. Doğrulama e-postası
++ PIN'li giriş + otomatik 7 gün deneme akışı tüm yeni müşterilere uygulanır.
