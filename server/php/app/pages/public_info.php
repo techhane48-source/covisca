@@ -17,11 +17,17 @@ function app_public_shell(string $title, string $active, callable $content, ?PDO
     if (!headers_sent()) header('Content-Type: text/html; charset=utf-8');
     ?>
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/assets/brand/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png" sizes="180x180">
+<meta name="theme-color" content="#12172B">
 <title><?= view_e($title) ?> · covisca</title><link rel="stylesheet" href="/assets/app.css"></head>
 <body class="public-body"><div class="auth-wrap" style="max-width:980px">
   <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:18px">
-    <div class="logo" style="font-size:24px;font-weight:800;letter-spacing:.5px">covis<b style="color:#39bdf8">ca</b></div>
+    <a href="/" style="display:inline-flex;align-items:center"><img src="/assets/brand/covisca-logo.svg" alt="Covisca" style="height:34px;display:block"></a>
     <nav style="display:flex;gap:12px;margin-left:auto;flex-wrap:wrap">
+      <a href="/hakkimizda" style="<?= $active === 'hakkimizda' ? 'font-weight:700' : '' ?>">Hakkımızda</a>
+      <a href="/iletisim" style="<?= $active === 'iletisim' ? 'font-weight:700' : '' ?>">İletişim</a>
       <a href="/fiyat" style="<?= $active === 'fiyat' ? 'font-weight:700' : '' ?>">Fiyatlandırma</a>
       <a href="/yardim" style="<?= $active === 'yardim' ? 'font-weight:700' : '' ?>">Yardım Merkezi</a>
       <a href="/giris">Giriş / Kayıt</a>
@@ -132,12 +138,17 @@ function app_home_page(PDO $db): void {
 /** /hakkimizda — iyzico başvuru gereksinimi. */
 function app_about_page(PDO $db): void {
     $ci = company_info($db);
-    app_public_shell('Hakkımızda', 'hakkimizda', static function () use ($ci, $db) { ?>
+    $about = trim((string)exp_setting($db, 'about_text'));
+    app_public_shell('Hakkımızda', 'hakkimizda', static function () use ($ci, $db, $about) { ?>
   <div class="card">
     <h1 style="margin:0 0 10px;font-size:26px">Hakkımızda</h1>
+    <?php if ($about !== ''): ?>
+      <div style="white-space:pre-wrap;line-height:1.8"><?= view_e($about) ?></div>
+    <?php else: ?>
     <p style="line-height:1.8">Covisca; Trendyol satıcılarının sipariş, maliyet ve kâr verilerini tek panelde
        birleştiren bir <strong>dijital abonelik (SaaS) hizmetidir</strong>. Hizmetimiz aylık/yıllık abonelikle sunulur;
        tüm veriler müşteriye aittir ve KVKK kapsamında korunur.</p>
+    <?php endif; ?>
     <h3 style="margin-top:16px">Şirket bilgileri</h3>
     <?php if (trim((string)$ci['company_title']) !== ''): ?>
       <p class="small" style="line-height:1.9">

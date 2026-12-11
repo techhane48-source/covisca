@@ -609,3 +609,30 @@ Müşteriye teknik destek aramadan önce otomatik hatırlatma: cron'a 'nudge' g�
 - **Cron görevi:** her 3 günde bir; aktif entegrasyonlu tüm kullanıcılar taranır,
   maliyetsiz ürün >0 veya kârı bekleyen sipariş >0 ise e-posta kuyruğa girer
 - **İlk canlı koşu:** 2/2 müşteriye kuyruğa düştü (info@ + umitasln047@gmail.com) ✅
+
+
+---
+
+## 29. TESLİM PAKETİ UYGULANDI — YASAL METİNLER + MARKA (11 Aralık 2026)
+
+Kullanıcının hazırladığı teslim paketi (covisca-tam-teslim-paketi.zip) siteye uygulandı:
+
+**Yasal metinler** (8 metin, legal_versions'a "2026-12-11-teslim-paketi" sürümüyle, TASLAK bayrağıyla):
+privacy · kvkk · cookie · terms · subscription · distance_sales · digital_delivery · refund
+→ /hukuki/* sayfaları canlıda yeni metinleri gösteriyor (Sürüm: 2026-12-11-teslim-paketi).
+→ Uzman onayına kadar TASLAK rozeti görünür; onay gelince `reviewed=1` yapılır.
+
+**Hakkımızda / İletişim:**
+- `about_text` + `contact_text` system_settings'e girildi; /hakkimizda artık ayarlardan okuyor
+  (paket metni: Trendyol satıcı kârlılık yazılımı tanımı + tek mağaza modeli + iletişim).
+- Şirket bilgileri güncellendi: Ümit Aslan, Kavakpınar Mah., Burak Sk. No:24 İç Kapı 3,
+  Pendik/İstanbul · Pendik VD · 0544 914 76 47. (VKN/MERSİS/KEP boş — vergi levhasından doldurulacak.)
+
+**Marka:**
+- /assets/brand/ → favicon.ico/svg, apple-touch-icon, covisca-logo(.svg/png), koyu zemin,
+  simge 512, icon 512 (12 dosya)
+- Açık site şablonu (public shell): favicon + theme-color etiketleri, SVG logo, menüye
+  Hakkımızda/İletişim eklendi.
+
+**Kalan (paket notlarıyla uyumlu):** VKN/MERSİS vergi levhasından doldurulacak; uzman onayıyla
+TASLAK rozetleri kalkacak; iyzico resmî paket görselleri ödeme ekranı açıldığında eklenecek.
