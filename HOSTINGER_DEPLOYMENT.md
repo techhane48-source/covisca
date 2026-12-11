@@ -234,3 +234,66 @@ Trendyol API bilgileri okundu (eski crypto ile şifre çözülür) → yeni sist
 
 **Gerçek tahsilat hâlâ KAPALI** — iyzico sandbox doğrulaması (B2a/B2b) tamamlanmadan açılmaz.
 Davet kapısı PRE_LAUNCH'ta — normal kayıt, bu tablo tamamlanınca açılır.
+
+
+---
+
+## 15. TÜM EKRAN TESTLERİ — gerçek mağaza verisiyle (11 Aralık 2026)
+
+Aura Tekstili (Seller 693210) bağlandı → pro plana yükseltildi → tüm ekranlar HTTP testi:
+
+### ✅ ÇALIŞAN (18 ekran)
+
+| Ekran | HTTP | Boyut |
+|---|---|---|
+| Dashboard (/panel) | 200 | 24 KB |
+| Sipariş Kârlılık Analizi | 200 | 49 KB |
+| Ürün Kârlılık Analizi | 200 | 15 KB |
+| Kategori Kârlılık | 200 | 9 KB |
+| İade Zarar | 200 | 10 KB |
+| Reklam Kârlılık | 200 | 8 KB |
+| Ürünler (list + 208 ürün) | 200 | 169 KB |
+| Ürün Şablonu | 200 | 20 KB |
+| Entegrasyon (Aura Tekstili Bağlı) | 200 | 9 KB |
+| Abonelik (Profesyonel) | 200 | 11 KB |
+| Ayarlar | 200 | 8 KB |
+| Ürün Komisyon Tarifesi | 200 | 7 KB |
+| Plus Komisyon Tarifesi | 200 | 6 KB |
+| Avantajlı Ürün Etiketi | 200 | 6 KB |
+| Flash Ürünler | 200 | 6 KB |
+| İndirimler | 200 | 6 KB |
+| Kampanyalar | 200 | 19 KB |
+| Kampanya Oluştur | 200 | 8 KB |
+| Avantajlı Teklifler | 200 | 6 KB |
+| Sepet Kampanyaları | 200 | 6 KB |
+| Kâr Marjı Listesi | 200 | 19 KB |
+| Ürün Fiyatlandırma | 200 | 8 KB |
+| Uyarılar | 200 | 86 KB |
+| Hakediş & Desi Kontrolü | 200 | 8 KB |
+| Kurulum Sihirbazı | 200 | 9 KB |
+| Destek | 200 | 7 KB |
+| Hesabım | 200 | 9 KB |
+| Excel dışa aktarım (ürünler) | 200 | 18 KB |
+
+### ❌ BOZUK (2 ekran)
+
+| Ekran | HTTP | Sorun |
+|---|---|---|
+| Canlı Performans | 500 | app_live_page() crash — hata ayıklanacak |
+| Buybox | 500 | app_buybox_page() crash — hata ayıklanacak |
+
+### ℹ️ NOT
+
+- Kampanya Kârlılık Analizi → 302 (kampanya seçilmeden erişilemez, parametreyle açılır)
+- Ürünler Excel dışa aktarım → 200 (18 KB)
+- 403 ekranlar → **yanlıştı**: hesap trial planındaydı. Pro plana yükseltildi → **tümü 200 oldu**.
+
+### 📊 VERİ DURUMU
+
+| Veri | Adet | Kaynak |
+|---|---|---|
+| Siparişler | 219 | Trendyol API (Seller 693210) |
+| Ürünler | 208 | Trendyol API |
+| Maliyetli ürün | 47 | eski prototip SQLite (barkod eşleşen) |
+| Maliyetsiz ürün | 161 | eski barkodlar eşleşmedi → elle/CSV tamamlanacak |
+| Net kâr hesaplanan sipariş | 45 (927,93 ₺) | maliyetli ürünlerin siparişleri |
