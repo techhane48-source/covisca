@@ -132,7 +132,9 @@ function admin_customers_page(PDO $db): void {
                 (SELECT s.status FROM subscriptions s JOIN integrations i ON i.id = s.integration_id
                   WHERE i.user_id = u.id ORDER BY s.id DESC LIMIT 1) sub_status,
                 (SELECT s.price_snapshot FROM subscriptions s JOIN integrations i ON i.id = s.integration_id
-                  WHERE i.user_id = u.id ORDER BY s.id DESC LIMIT 1) sub_price
+                  WHERE i.user_id = u.id ORDER BY s.id DESC LIMIT 1) sub_price,
+                (SELECT COUNT(*) FROM products pp WHERE pp.user_id = u.id AND (pp.cost IS NULL OR pp.cost <= 0)) no_cost_products,
+                (SELECT COUNT(*) FROM oo WHERE oo.user_id = u.id AND oo.cost_missing = 1) cost_missing_orders
          FROM users u WHERE $whereSql ORDER BY u.id DESC LIMIT $per OFFSET " . (($page - 1) * $per)
     );
     $st->execute($args);
@@ -159,7 +161,7 @@ function admin_customers_page(PDO $db): void {
     </div>
     <div class="card">
       <h2><?= number_format($total, 0, ',', '.') ?> müşteri</h2>
-      <table><thead><tr><th>#</th><th>E-posta</th><th>Ad</th><th class="num">Mağaza</th><th>Abonelik</th><th class="num">Fiyat</th><th>Kayıt</th><th>Son giriş</th><th></th></tr></thead><tbody>
+      <table><thead><tr><th>#</th><th>E-posta</th><th>Ad</th><th class="num">Mağaza</th><th>Abonelik</th><th class="num">Fiyat</th><th class="num">Maliyetsiz ürün</th><th class="num">Maliyet bekleyen sipariş</th><th>Kayıt</th><th>Son giriş</th><th></th></tr></thead><tbody>
       <?php foreach ($rows as $u): ?>
         <tr>
           <td><?= (int)$u['id'] ?></td>
@@ -168,6 +170,8 @@ function admin_customers_page(PDO $db): void {
           <td class="num"><?= (int)$u['store_count'] ?></td>
           <td><?= $u['sub_status'] ? admin_badge((string)$u['sub_status']) : '<span class="muted">yok</span>' ?></td>
           <td class="num"><?= admin_money($u['sub_price'] !== null ? (float)$u['sub_price'] : null) ?></td>
+          <td class="num"><?= (int)$u['no_cost_products'] > 0 ? '<span class="adm-badge warn">' . number_format((int)$u['no_cost_products'], 0, ',', '.') . '</span>' : '<span class="adm-badge ok">tam</span>' ?></td>
+          <td class="num"><?= (int)$u['cost_missing_orders'] > 0 ? number_format((int)$u['cost_missing_orders'], 0, ',', '.') : '—' ?></td>
           <td class="small"><?= admin_dt((string)$u['created_at'], false) ?></td>
           <td class="small"><?= admin_dt((string)($u['last_login_at'] ?? ''), false) ?></td>
           <td><a class="btn ghost sm" href="/admin/musteri?id=<?= (int)$u['id'] ?>">Detay</a></td>
@@ -322,6 +326,36 @@ function admin_customer_detail_page(PDO $db): void {
         </form>
       </div>
       <?php endif; ?>
+    </div>
+
+    <div class="card">
+      <h2>Veri Sağlığı <span class="hint" style="font-weight:400">— müşteri desteği için: maliyet/kâr eksikleri</span></h2>
+      <?php
+        $ph = $db->prepare("SELECT COUNT(*) total, COALESCE(SUM(CASE WHEN cost IS NOT NULL AND cost > 0 THEN 1 ELSE 0 END),0) with_cost FROM products WHERE user_id = ?");
+        $ph->execute([$uid]);
+        $prod = $ph->fetch(PDO::FETCH_ASSOC);
+        $oh = $db->prepare("SELECT COUNT(*) total, COALESCE(SUM(CASE WHEN profit IS NOT NULL AND profit <> 0 THEN 1 ELSE 0 END),0) with_profit, COALESCE(SUM(CASE WHEN cost_missing = 1 THEN 1 ELSE 0 END),0) cost_missing FROM orders WHERE user_id = ?");
+        $oh->execute([$uid]);
+        $ord = $oh->fetch(PDO::FETCH_ASSOC);
+        $pTotal = (int)$prod['total']; $pCost = (int)$prod['with_cost']; $pMissing = $pTotal - $pCost;
+        $oTotal = (int)$ord['total']; $oProfit = (int)$ord['with_profit']; $oMissing = (int)$ord['cost_missing'];
+        $pPct = $pTotal > 0 ? round($pCost / $pTotal * 100) : 100;
+        $oPct = $oTotal > 0 ? round($oProfit / $oTotal * 100) : 100;
+      ?>
+      <div class="grid g2">
+        <div>
+          <p><strong>Ürünler</strong> — toplam <?= number_format($pTotal, 0, ',', '.') ?></p>
+          <p class="small">Maliyet girilmiş: <span class="adm-badge <?= $pPct >= 90 ? 'ok' : ($pPct > 0 ? 'warn' : 'bad') ?>"><?= number_format($pCost, 0, ',', '.') ?> (<?= $pPct ?>%)</span></p>
+          <p class="small">Maliyet girilmemiş: <span class="adm-badge <?= $pMissing > 0 ? 'warn' : 'ok' ?>"><?= number_format($pMissing, 0, ',', '.') ?></span></p>
+          <p class="small muted">Destek notu: maliyetsiz ürünler Ürünler ekranından CSV ile toplu yüklenebilir.</p>
+        </div>
+        <div>
+          <p><strong>Siparişler</strong> — toplam <?= number_format($oTotal, 0, ',', '.') ?></p>
+          <p class="small">Kârı hesaplanan: <span class="adm-badge <?= $oPct >= 90 ? 'ok' : ($oPct > 0 ? 'warn' : 'bad') ?>"><?= number_format($oProfit, 0, ',', '.') ?> (<?= $oPct ?>%)</span></p>
+          <p class="small">Maliyet bekleyen: <span class="adm-badge <?= $oMissing > 0 ? 'warn' : 'ok' ?>"><?= number_format($oMissing, 0, ',', '.') ?></span></p>
+          <p class="small muted">Maliyet girildikten sonra senkron koşunca kârlar otomatik dolar.</p>
+        </div>
+      </div>
     </div>
 
     <div class="card">

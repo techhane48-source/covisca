@@ -580,3 +580,17 @@ post ediyor (çalışan onay akışı: confirm + kurtarma kodları üret + göst
 
 **Kanıt (otomatik uçtan uca curl testi):** parola → setup ekranı (yeni secret) → TOTP hesapla →
 setup_2fa POST → **twofa_enabled=1 + 10 kurtarma kodu üretildi** → temiz başlangıç için reset.
+
+
+---
+
+## 27. ADMIN PANELDE MÜŞTERİ VERİ SAĞLIĞI (11 Aralık 2026)
+
+Teknik destek için: admin panelde müşteri başına maliyet/kâr eksikleri görünür.
+
+- **Müşteriler listesi** (`/admin/musteriler`): iki yeni kolon — "Maliyetsiz ürün" (varsa sarı
+  rozet, yoksa "tam") ve "Maliyet bekleyen sipariş" sayısı.
+- **Müşteri detayı** (`/admin/musteri?id=N`): "Veri Sağlığı" kartı — ürün toplam/maliyetli/
+  maliyetsiz (%), sipariş toplam/kârı hesaplanan/maliyet bekleyen (%), destek notları.
+- Amaç: müşteriyi arayıp "X ürününüzün maliyeti girilmemiş, kâr raporunuz %Y doğrulukta"
+  diyebilmek; CSV toplu yükleme yönlendirmesi.
