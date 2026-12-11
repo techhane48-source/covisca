@@ -460,3 +460,33 @@ bilgisi içerir" — puffy/ilya varyantları). Trendyol panel davranışı; mü�
 
 **Panel döngüsü tamamı kanıtlı:** Excel Oluştur → Covisca yükle → seçim → şablon-korunan export →
 Trendyol'a yükle → Trendyol başarıyla işler. Müşteri akışı Trendyol panelinde birebir çalışıyor.
+
+
+---
+
+## 22. TEK SATIRLIK CRON — 6 İŞ TEK NOKTADAN (11 Aralık 2026)
+
+hPanel'e 6 ayrı cron girmek yerine **tek dağıtıcı** kuruldu:
+`server/php/lib/cron.php` (cron_dispatch) + korumalı web tetikleyici `cron-tick.php`.
+
+- Koruma: `?k=COVISCA_CRON_KEY` (server/.env'de; hash_equals, key sızdırılmaz)
+- Kilit: `cron.lock` — hPanel + trafik çakışması güvenli
+- Bütçe: çağrı başına ~240 sn; ağır iş sonraki çağrıya devreder (idempotent)
+- İlk canlı çağrı: **senkron 194 yeni sipariş çekti, şifreli yedek alındı (22 MB → .enc),
+  tatbikat integrity:ok, e-posta kuyruğu temiz** — hepsi 1.5 saniyede
+
+| Görev | Periyot | İlk koşu |
+|---|---|---|
+| mail_queue (e-posta kuyruğu) | 5 dk | ✅ |
+| ops-queue (dead-letter yeniden deneme) | 10 dk | ✅ |
+| sync (senkron, auto: ≥20 saatte tam) | 30 dk | ✅ 194 sipariş |
+| notify (kurucu bildirimi) | günlük | ✅ |
+| backup (şifreli + 14 gün saklama) | günlük | ✅ 22 MB |
+| restore-drill (bütünlük tatbikatı) | haftalık | ✅ |
+
+**hPanel'de girilecek TEK satır** (Websites → covisca.com → Gelişmiş → Cron İşleri, her 5 dakika):
+```
+wget -q -O /dev/null "https://covisca.com/cron-tick.php?k=2a90ae4452a07e994e983a84d23c83aa"
+```
+Cron girilmeden önce dağıtıcıyı denemek: üstteki adresi tarayıcıda açmak yeterli (idempotent).
+`/healthz` cron nabızları 'ok' → 'stale'e düşmezse cron çalışıyor demektir.
