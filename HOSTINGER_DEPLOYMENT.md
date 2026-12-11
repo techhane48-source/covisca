@@ -192,3 +192,20 @@ sandbox provaları (§8) tamamlanmadan açılmaz.
 3. **Domain yönlendirme teyidi:** hPanel'de document root `~/domains/covisca.com/public_html` olarak doğrulandı (otomatik çalışıyor).
 4. **Trendyol API test bilgileri:** mağaza bağlantısı + ilk senkron + net kâr akışının gerçektestirilmesi için satıcı API anahtarları.
 5. Kurucu admin: `info@covisca.com` — ilk girişte 2FA kurulumu (installer çıktısındaki parola).
+
+
+---
+
+## 13. Canlı prova durumu — SMTP + Trendyol (11 Aralık 2026)
+
+| Adım | Durum | Engel |
+|---|---|---|
+| Site yayını (23eb01a) | ✅ tamam — https://covisca.com | — |
+| SMTP şifresi | ⏳ **FTP şifresi e-posta şifresi değil (535 auth failed)** — info@covisca.com'un gerçek e-posta parolası .env'e girilecek | kullanıcı |
+| Kayıt e-postası teslimi | ⏳ kod üretimi + kuyruk çalışıyor; SMTP parolası gelince teslim kanıtlanır | kullanıcı |
+| Trendyol mağaza bağlantısı | ⏳ **kendi Trendyol API bilgileri (Entegrasyon paneli: App ID/Secret + Seller ID)** — eski prototip bu bilgileri kullanıcıdan istiyor, sunucuda saklı değil; eski MySQL verisine girilmedi | kullanıcı |
+| İlk senkron + net kâr raporu | ⏳ mağaza bağlantısına bağlı; bağlanınca `sync_trendyol_locked` tam senkron çalışır | bağlı |
+| Cron | ⏳ hPanel'de elle eklenecek (HOSTINGER_DEPLOYMENT.md §5) — /healthz cron nabzı sonra 'ok' | kullanıcı (hPanel) |
+| Davet kapısının kaldırılması | ✅ bu dört adım tamamlanınca `/admin/kurucu` → BETA/PRODUCTION kayıt açılır | bağlı |
+
+**Güvenlik notu:** FTP parolası ile denenen SMTP girişi 535 döndü; kaba deneme yapılmadı. Şifreler kullanıcıdan istenir, sunucuda .env'e girilir.
