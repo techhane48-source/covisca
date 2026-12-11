@@ -227,9 +227,10 @@ final class IyzicoPaymentProvider implements CoviscaPaymentProvider {
         ];
     }
 
-    /** Tek seferlik ödemenin sonucunu sorgular (callback/webhook bağımsız kaynak). */
-    public function retrieveOneTime(string $token): array {
-        $payload = ['locale' => 'tr', 'conversationId' => 'cf-sonuc', 'token' => $token];
+    /** Tek seferlik ödemenin sonucunu sorgular (callback/webhook bağımsız kaynak).
+     *  $conversationId: form başlatılırken gönderilen checkout token'ı (aynısı geri dönmeli). */
+    public function retrieveOneTime(string $token, string $conversationId = ''): array {
+        $payload = ['locale' => 'tr', 'conversationId' => $conversationId !== '' ? $conversationId : 'cf-sonuc', 'token' => $token];
         $r = $this->request('POST', '/payment/iyzipos/checkoutform/auth/retrieve', $payload);
         $body = is_array($r['body']) ? $r['body'] : [];
         return [

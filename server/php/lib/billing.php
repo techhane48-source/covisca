@@ -477,7 +477,7 @@ function billing_link_callback(PDO $db, string $token): void {
     if (($meta['flow'] ?? '') === 'one_time') {
         $formToken = (string)($checkout['provider_ref'] ?? '');
         if ($formToken === '' || !method_exists(payment_provider(), 'retrieveOneTime')) return;
-        $r = payment_provider()->retrieveOneTime($formToken);
+        $r = payment_provider()->retrieveOneTime($formToken, $token);
         if (!empty($r['ok']) && ($r['paymentStatus'] ?? '') === 'SUCCESS' && ($r['paymentId'] ?? '') !== '') {
             billing_apply_payment($db, [
                 'provider' => 'iyzico',

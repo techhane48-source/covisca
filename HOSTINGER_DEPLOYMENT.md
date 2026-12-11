@@ -765,3 +765,27 @@ form + manuel yenileme** modeli seçildi (kurucu kararı). Bu model yasal metinl
 **BETA SÜRÜMÜ BİTTİ (11 Aralık):** launch_mode=PRODUCTION ile kayıt herkese açık — davetsiz
 yabancı e-posta ile kayıt test edildi (ok:true, id:5). Davet kapısı kaldırıldı. Doğrulama e-postası
 + PIN'li giriş + otomatik 7 gün deneme akışı tüm yeni müşterilere uygulanır.
+
+
+---
+
+## 35. 🎉 İLK GERİK MÜŞTERİ ÖDEMESİ ALINDI — SİSTEM TAM ÇEVRİMDÖNGÜDE (11 Aralık 2026)
+
+İlk gerçek müşteri: **İdil Yılmaz** (idilylmz9@gmail.com, user 6) — mağaza: **Perde Vagonu** (seller 1284150).
+
+| Adım | Kanıt |
+|---|---|
+| Kayıt (davetsiz, açık kayıt) | ✅ user 6 |
+| E-posta doğrulama | ✅ 19:38 |
+| Mağaza bağlantısı (Trendyol API) | ✅ entegrasyon 4, Perde Vagonu |
+| Pro paketi seçti (999,90 ₺/ay) | ✅ checkout chk_20261211_f51a9ec02e18ce98 |
+| iyzico ödeme formu gerçek kartla | ✅ **Ödeme No 4353619990 · 1.057,46 ₺ (taksitli) · Başarılı** |
+| Ödemenin sisteme işlenmesi | ✅ payments #1 (999,90 · first · paid) |
+| **Abonelik: PROFESYONEL aktif** | ✅ 11 Aralık → 11 Ocak 2027 |
+
+**Tüm döngü gerçek para ve gerçek müşteriyle kanıtlandı.** iyzico panelinde tahsilat görünüyor.
+
+Notlar: alıcı taksitli ödemiş (banka faiziyle 1.057,46 tahsil; abonelik fiyata 999,90 işlendi —
+fark bankaya ait vade farkı). Callback akışı tek seferlik retrieveOneTime conversationId düzeltmesiyle
+(warning: iyzico form token'ları kısa süre geçerli; callback doğrulama başarısızsa ödeme
+İşlem Listesi'nden sorgulanıp manuel uygulanabilir — şeffaf yedek yol mevcut).
