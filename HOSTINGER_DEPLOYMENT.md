@@ -542,3 +542,21 @@ Yamalar:
    mağazanın deneme hakkı kullanılmışsa entegrasyon arşivlenir + upgrade hatası döner.
 2. Deneme planı artık **tüm özellikleri** içeriyor (`api.access` dahil) — tohum + tek seferlik
    migration (`trial_features_full`). Deneme = ürünü tam görmek.
+
+
+---
+
+## 25. HATA İZLEME CANLIDA (11 Aralık 2026)
+
+Harici servis (Sentry vb.) yerine kendi kendine yeten sistem kuruldu:
+
+| Bileşen | Davranış |
+|---|---|
+| `lib/monitor.php` → `monitor_boot()` | Web isteklerinde fatal + exception + warning yakalar (`index.php` başında bağlandı) |
+| `error_events` tablosu | Aynı hata **hits ile birleştirilir** (spam yok); son 80 kayıt saklanır |
+| `/admin/hatalar` | Admin panelde son hatalar (seviye/×n/zaman/mesaj/yer/URL+kullanıcı) — yetki: system.view |
+| E-posta uyarısı | Cron `notify` görevinde: son 1 saatte **fatal/exception** varsa kurucuya bildirim (saatte ≤1, dedupe'li) |
+| Kullanıcı deneyimi | Yakalanan exception → temiz Türkçe hata sayfası ("Sorun kaydedildi") — boş 500 yok |
+
+**Kanıt:** TEST kaydı yazıldı → `monitor_recent` okudu → silindi (temiz_sonra_toplam: 0).
+Migration: `error_events` tablosu + `last_seen` index (healthz db/migrations ok).

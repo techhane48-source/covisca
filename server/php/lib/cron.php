@@ -133,6 +133,11 @@ function cron_dispatch(PDO $db, float $budgetSec = 240.0): array {
             $h = (array)($r['health'] ?? []);
             // ok = sağlık iyi, YA DA sorun var ama bildirim başarıyla iletildi
             $r['ok'] = empty($h) || !empty($h['ok']) || !empty($r['notified']);
+            // hata izleme: son 1 saatte fatal/exception varsa kurucuya uyarı (saatte ≤1)
+            require_once __DIR__ . '/monitor.php';
+            $m = monitor_notify_if_new($db);
+            $r['errors_monitor'] = $m;
+            if (empty($m['ok'])) $r['ok'] = false;
             return $r;
         }],
 

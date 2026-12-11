@@ -1562,6 +1562,22 @@ LEGALTXT],
         $db->exec("INSERT INTO schema_meta (key, value) VALUES ('sub_trial_slots', datetime('now'))");
     }
 
+    // Hata izleme tablosu (aynı hata tekrarları hits ile birleştirilir).
+    $db->exec("CREATE TABLE IF NOT EXISTS error_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        first_seen TEXT NOT NULL,
+        last_seen TEXT NOT NULL,
+        level TEXT NOT NULL,
+        message_hash TEXT NOT NULL UNIQUE,
+        message TEXT NOT NULL,
+        file TEXT NOT NULL DEFAULT '',
+        line INTEGER NOT NULL DEFAULT 0,
+        url TEXT NOT NULL DEFAULT '',
+        user_id INTEGER NOT NULL DEFAULT 0,
+        hits INTEGER NOT NULL DEFAULT 1
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_error_events_seen ON error_events(last_seen)');
+
     // Tek seferlik: deneme süresince TÜM özellikler açık (deneme = ürünü tam görmek; api.access dahil).
     if ($db->query("SELECT value FROM schema_meta WHERE key = 'trial_features_full'")->fetchColumn() === false) {
         $trialPlanId = (int)($db->query("SELECT id FROM plans WHERE code = 'trial' LIMIT 1")->fetchColumn() ?: 0);

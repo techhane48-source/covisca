@@ -84,6 +84,10 @@ if (str_starts_with($route, '/assets/')) {
 
 $db = covisca_db();
 
+/* Hata izleme: fatal/warning/exception → error_events (admin: /admin/hatalar). */
+require_once __DIR__ . '/../lib/monitor.php';
+monitor_boot($db);
+
 function covisca_respond_json(array $data): never {
     header('Content-Type: application/json; charset=utf-8');
     header('X-Content-Type-Options: nosniff');

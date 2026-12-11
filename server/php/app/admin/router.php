@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../lib/admin.php';
 require_once __DIR__ . '/layout.php';
 require_once __DIR__ . '/pages_core.php';
 require_once __DIR__ . '/pages_ops.php';
+require_once __DIR__ . '/pages_errors.php';
 
 function admin_route(PDO $db, string $route, string $method): void {
     /* Giriş */
@@ -64,6 +65,7 @@ function admin_route(PDO $db, string $route, string $method): void {
         '/admin/eposta' => ['admin_email_page', 'email.view'],
         '/admin/entegrasyon' => ['admin_integrations_page', 'integrations.view'],
         '/admin/sistem' => ['admin_system_page', 'system.view'],
+        '/admin/hatalar' => ['admin_errors_page', 'system.view'],
         '/admin/kurucu' => ['admin_founder_page', 'system.view'],
         '/admin/crm' => ['admin_crm_page', 'crm.view'],
         '/admin/destek' => ['admin_support_page', 'support.view'],
