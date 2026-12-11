@@ -490,3 +490,11 @@ wget -q -O /dev/null "https://covisca.com/cron-tick.php?k=2a90ae4452a07e994e983a
 ```
 Cron girilmeden önce dağıtıcıyı denemek: üstteki adresi tarayıcıda açmak yeterli (idempotent).
 `/healthz` cron nabızları 'ok' → 'stale'e düşmezse cron çalışıyor demektir.
+
+
+**CRON KURULDU VE ÇALIŞIYOR (11 Aralık 2026):** hPanel'de tek iş aktif —
+`*/5 * * * * /usr/bin/php /home/u544161219/domains/covisca.com/server/php/cron-tick-cli.php`
+İlk panel çalıştırması: `{"ok":true,"ran":{"mail_queue":{"ok":true}},"elapsed_s":0}` (vakti gelen
+iş kalmadığı için boş — beklenen). /healthz cron nabzı: **6/6 "ok"**. Cron konusu kapandı;
+sistem artık otonom (senkron 30 dk'da bir, yedek günlük, e-posta kuyruğu 5 dk'da bir).
+`/healthz`'in tek "fail"i `provider:not_configured` — iyzico anahtarları bekleniyor (beklenen).
