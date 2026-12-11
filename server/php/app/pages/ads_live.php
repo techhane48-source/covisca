@@ -40,9 +40,9 @@ function app_report_ads_page(PDO $db): void {
     $st = $db->prepare(
         "SELECT
             (SELECT COUNT(*) FROM orders WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
-                AND LOWER(status) NOT IN ('cancelled','unsupplied') AND cost_missing = 0) c,
+                AND LOWER(status) NOT IN ('cancelled','unsupplied')) c,
             (SELECT COALESCE(SUM(sale),0) FROM orders WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
-                AND LOWER(status) NOT IN ('cancelled','unsupplied') AND cost_missing = 0) sale,
+                AND LOWER(status) NOT IN ('cancelled','unsupplied')) sale,
             (SELECT COALESCE(SUM(profit),0) FROM orders WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
                 AND LOWER(status) NOT IN ('cancelled','unsupplied')) profit"
     );
@@ -197,14 +197,16 @@ function app_live_page(PDO $db): void {
 
     // Melontik "günlük finans raporu": satış/maliyet yalnız maliyeti TAM siparişlerden,
     // kâr tüm siparişlerden (maliyeti eksiklerde 0). İade/iade edilmiş siparişler DAHİL, iptal hariç.
-    $aggSql = "SELECT COUNT(*) c, COALESCE(SUM(sale),0) sale, COALESCE(SUM(cost),0) cost,
+    $aggSql = "SELECT COUNT(*) c, COALESCE(SUM(sale),0) sale, COALESCE(SUM(CASE WHEN cost_missing = 0 THEN cost END),0) cost,
                 COALESCE(SUM(extra_expense),0) extra_expense,
-                COALESCE(SUM(profit),0) profit, COALESCE(SUM(commission),0) commission,
+                COALESCE(SUM(CASE WHEN cost_missing = 0 THEN profit END),0) profit, COALESCE(SUM(commission),0) commission,
                 COALESCE(SUM(cargo),0) cargo, COALESCE(SUM(service_fee),0) service_fee,
                 COALESCE(SUM(net_kdv),0) net_kdv, COALESCE(SUM(stopaj),0) stopaj,
-                COALESCE(SUM(discount),0) discount, COALESCE(SUM(return_count),0) ret
+                COALESCE(SUM(discount),0) discount, COALESCE(SUM(return_count),0) ret,
+                COALESCE(SUM(CASE WHEN cost_missing = 1 THEN 1 ELSE 0 END),0) missing_count,
+                COALESCE(SUM(CASE WHEN cost_missing = 1 THEN sale ELSE 0 END),0) missing_sale
          FROM orders WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
-           AND LOWER(status) NOT IN ('cancelled','unsupplied') AND cost_missing = 0";
+           AND LOWER(status) NOT IN ('cancelled','unsupplied')";
     $st = $db->prepare($aggSql);
     $st->execute([$uid, $mk, $from, $to]);
     $o = $st->fetch(PDO::FETCH_ASSOC) ?: [];
@@ -227,7 +229,7 @@ function app_live_page(PDO $db): void {
     // Saatlik KÜMÜLATİF kâr (bugün ve dün)
     $hourSql = "SELECT CAST(strftime('%H', order_date) AS INTEGER) h, COALESCE(SUM(profit),0) profit
          FROM orders WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
-           AND LOWER(status) NOT IN ('cancelled','unsupplied') AND cost_missing = 0
+           AND LOWER(status) NOT IN ('cancelled','unsupplied')
          GROUP BY h ORDER BY h";
     $hs = $db->prepare($hourSql);
     $todayH = array_fill(0, 24, 0.0);

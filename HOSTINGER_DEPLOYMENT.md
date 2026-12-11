@@ -845,3 +845,8 @@ Yapılanlar:
 - 11 Ara: 1 → **43 sipariş** (76.336 ₺) ✅
 - 12 Ara: 0 → **1 sipariş** (1.046 ₺) ✅ — bugünün ilk siparişi geldi!
 Canlı Performans + tüm raporlar artık DOĞRU mağazanın verisini gösteriyor.
+
+
+**CANLI PERFORMANS İDİL VAKASI DÜZELDİ:** İdil'in tüm ürünlerinde maliyet girilmemişti →
+cost_missing=0 filtresi TÜM siparişleri atıyordu → sayfa boş. Düzeltme: filtre kaldırıldı,
+ciro artık tüm siparişlerden hesaplanır (kâr maliyet girilince dolar). İdil'in dün ciro: 61.096,25 ₺.
