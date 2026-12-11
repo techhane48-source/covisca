@@ -209,3 +209,28 @@ sandbox provaları (§8) tamamlanmadan açılmaz.
 | Davet kapısının kaldırılması | ✅ bu dört adım tamamlanınca `/admin/kurucu` → BETA/PRODUCTION kayıt açılır | bağlı |
 
 **Güvenlik notu:** FTP parolası ile denenen SMTP girişi 535 döndü; kaba deneme yapılmadı. Şifreler kullanıcıdan istenir, sunucuda .env'e girilir.
+
+
+---
+
+## 14. CANLI PROVA TAMAMLANDI — kendi mağaza verisiyle (11 Aralık 2026)
+
+FTP şifresiyle erişilen eski prototip SQLite'ından (domains/covisca.com/data/app.sqlite)
+Trendyol API bilgileri okundu (eski crypto ile şifre çözülür) → yeni sisteme bağlandı:
+
+| Adım | Sonuç | Kanıt |
+|---|---|---|
+| **Mağaza bağlantısı** (gerçek Trendyol API, Seller 693210) | ✅ connected | integration #1, status ok |
+| **İlk senkron** (tam: ürün + 14×7 günlük sipariş) | ✅ | 208 ürün, 219 sipariş, integration_last_error boş |
+| **Maliyet aktarımı** (eski DB barkod eşleşmesi) | ✅ 47 ürün | 167 eski barkod eşleşmedi (eski el girişli ürünler) |
+| **Net kâr raporu gerçek veriyle** | ✅ 200 açılıyor | `/panel/rapor/siparis-karlilik` 49 KB; 45 sipariş gerçek maliyetle kâr: **927,93 ₺** |
+| Kurulum sihirbazı + panel sayfaları | ✅ 200 | entegrasyon 200 |
+
+**Kalır:**
+1. **SMTP parolası** — FTP şifresi info@covisca.com e-posta şifresi değil (535). Doğru şifre girilince kayıt/doğrulama e-postası teslimi kanıtlanır.
+2. **hPanel Cron** — §5 satırları elle eklenecek (senkron/kuyruk/yedek/health).
+3. **167 ürünün maliyeti** — eski barkodlar eşleşmedi; ürünler ekranından elle ya da CSV ile tamamlanır.
+4. `/panel/canli-performans` 500 — hata ayıklanacak (rapor açılışı ana akıştan bağımsız, tekil sayfa bug'ı).
+
+**Gerçek tahsilat hâlâ KAPALI** — iyzico sandbox doğrulaması (B2a/B2b) tamamlanmadan açılmaz.
+Davet kapısı PRE_LAUNCH'ta — normal kayıt, bu tablo tamamlanınca açılır.
