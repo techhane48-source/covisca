@@ -297,3 +297,25 @@ Aura Tekstili (Seller 693210) bağlandı → pro plana yükseltildi → tüm ekr
 | Maliyetli ürün | 47 | eski prototip SQLite (barkod eşleşen) |
 | Maliyetsiz ürün | 161 | eski barkodlar eşleşmedi → elle/CSV tamamlanacak |
 | Net kâr hesaplanan sipariş | 45 (927,93 ₺) | maliyetli ürünlerin siparişleri |
+
+
+---
+
+## 15. SMTP + SENKRON + MALİYET — CANLI PROVA TAMAMLANDI (11 Aralık 2026)
+
+| Adım | Sonuç | Kanıt |
+|---|---|---|
+| SMTP şifresi (.env) | ✅ `CoviSCa2303@` | test e-postası info@covisca.com'a **gitti** (SMTP send OK) |
+| Kayıt e-postası | ✅ kod üretildi + kuyruğa girdi | `mail_outbox` — SMTP parolası set sonrası teslim kanalı açık |
+| Mağaza bağlantısı (Navessa 1081168) | ✅ gerçek Trendyol API | integration #2, status ok |
+| İlk senkron (tam) | ✅ | **15.627 ürün + 5.603 sipariş** |
+| Maliyet aktarımı (eski barkod) | ✅ 47 ürün | 167 barkod eşleşmedi (eski el girişli ürünler) |
+| Net kâr raporu gerçek veriyle | ✅ **200 açılıyor** | 45 sipariş gerçek maliyetle 927,93 ₺ |
+| Gerçek tahsilat | 🔒 KAPALI | iyzico anahtarları boş + sandbox doğrulama şartı |
+| Davet kapısı | ✅ PRE_LAUNCH çalışıyor | normal kayıt senin onayınla açılır |
+
+**Kalır:**
+1. hPanel Cron (§5) — elle ekle (senkron/kuyruk/yedek/health cron işleri)
+2. 167 ürün maliyeti — eski barkodlar eşleşmedi; ürünler ekranından CSV veya elle
+3. iyzico gerçek sandbox provası (ücretli abonelik) — ayrı bekliyor
+4. Davet kapısının kaldırılması — senin onayınla `/admin/kurucu` → BETA veya PRODUCTION
