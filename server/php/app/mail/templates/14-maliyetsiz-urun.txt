@@ -1,0 +1,14 @@
+COVISCA | Kâr raporunuz eksik maliyetler nedeniyle tam değil
+
+Merhaba {{CUSTOMER_NAME}},
+
+{{STORE_NAME}} mağazanızda maliyeti girilmemiş ürünler var. Maliyeti girilmeyen ürünlerin satışları kâr raporlarına "maliyet bekliyor" olarak düşüyor.
+
+Maliyeti girilmemiş ürün: {{MISSING_PRODUCTS}} ürün
+Kârı bekleyen satış: {{MISSING_ORDERS}} sipariş
+
+Maliyetleri Gir: {{PRODUCTS_URL}}
+
+İpucu: Ürünler ekranından CSV şablonunu indirip maliyetleri Excel'de doldurabilir, tek yüklemeyle tamamlayabilirsiniz. Maliyetler girildikten sonra bir sonraki senkronda kârlar otomatik hesaplanır.
+
+© {{YEAR}} Covisca.

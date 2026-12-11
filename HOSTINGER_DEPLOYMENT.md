@@ -594,3 +594,18 @@ Teknik destek için: admin panelde müşteri başına maliyet/kâr eksikleri gö
   maliyetsiz (%), sipariş toplam/kârı hesaplanan/maliyet bekleyen (%), destek notları.
 - Amaç: müşteriyi arayıp "X ürününüzün maliyeti girilmemiş, kâr raporunuz %Y doğrulukta"
   diyebilmek; CSV toplu yükleme yönlendirmesi.
+
+
+---
+
+## 28. OTOMATİK VERİ SAĞLIĞI NUDGE E-POSTASI (11 Aralık 2026)
+
+Müşteriye teknik destek aramadan önce otomatik hatırlatma: cron'a 'nudge' görevi eklendi.
+
+- **Şablon:** `14-maliyetsiz-urun` (manifest + HTML + text) — mağaza, maliyetsiz ürün sayısı,
+  kârı bekleyen sipariş sayısı, "Maliyetleri Gir" butonu (/panel/urunler), CSV ipucu
+- **mail_event_data_health()**: haftalık dedupe anahtarı (nudge:user:haftaNo) → müşteriye
+  haftada en fazla 1 e-posta
+- **Cron görevi:** her 3 günde bir; aktif entegrasyonlu tüm kullanıcılar taranır,
+  maliyetsiz ürün >0 veya kârı bekleyen sipariş >0 ise e-posta kuyruğa girer
+- **İlk canlı koşu:** 2/2 müşteriye kuyruğa düştü (info@ + umitasln047@gmail.com) ✅

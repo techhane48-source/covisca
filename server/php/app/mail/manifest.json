@@ -193,5 +193,19 @@
     ],
     "html": "templates/13-abonelik-bitis.html",
     "text": "templates/13-abonelik-bitis.txt"
+  },
+  {
+    "id": "14-maliyetsiz-urun",
+    "subject": "Covisca | Kâr raporunuzu tamamlamak için birkaç maliyet kaldı",
+    "variables": [
+      "CUSTOMER_NAME",
+      "MISSING_ORDERS",
+      "MISSING_PRODUCTS",
+      "PRODUCTS_URL",
+      "STORE_NAME",
+      "YEAR"
+    ],
+    "html": "templates/14-maliyetsiz-urun.html",
+    "text": "templates/14-maliyetsiz-urun.txt"
   }
 ]

@@ -196,6 +196,27 @@ function mail_event_sync_error(PDO $db, int $userId, int $integrationId, string 
     return true;
 }
 
+/**
+ * 15 — Veri sağlığı hatırlatması: maliyetsiz ürün + kârı bekleyen sipariş.
+ * Haftada en fazla 1 (dedupe anahtarı hafta numarası).
+ */
+function mail_event_data_health(PDO $db, int $userId, int $missingProducts, int $missingOrders): bool {
+    if ($missingProducts <= 0 && $missingOrders <= 0) return false;
+
+    $st = $db->prepare('SELECT email FROM users WHERE id = ?');
+    $st->execute([$userId]);
+    $email = (string)($st->fetchColumn() ?: '');
+    if ($email === '') return false;
+
+    return mail_enqueue($db, $userId, '14-maliyetsiz-urun', $email, [
+        'CUSTOMER_NAME' => mail_customer_name($db, $userId),
+        'STORE_NAME' => mail_store_name($db, $userId, 'trendyol', true),
+        'MISSING_PRODUCTS' => number_format($missingProducts, 0, ',', '.'),
+        'MISSING_ORDERS' => number_format($missingOrders, 0, ',', '.'),
+        'PRODUCTS_URL' => covisca_app_url() . '/panel/urunler',
+    ], 'nudge:' . $userId . ':' . gmdate('oW')) !== null;
+}
+
 /** 13 şablonun bağlantı durumu (panel/rapor için). */
 function mail_template_coverage(): array {
     $connected = [
@@ -205,6 +226,7 @@ function mail_template_coverage(): array {
         '04-yeni-giris' => 'Yeni cihazdan giriş',
         '10-gunluk-kar-raporu' => 'Günlük cron',
         '11-trendyol-baglanti' => 'Senkron hatası',
+        '14-maliyetsiz-urun' => 'Veri sağlığı hatırlatması (cron, haftada 1)',
     ];
     $pending = [
         '05-abonelik-aktif' => 'Abonelik altyapısı yok',

@@ -212,6 +212,27 @@ function cron_dispatch(PDO $db, float $budgetSec = 240.0): array {
         }],
     ];
 
+    // ── 7) Veri sağlığı hatırlatması (3 günde bir; kullanıcıya haftada ≤1 e-posta) ──
+    $tasks[] = ['name' => 'nudge', 'every' => 3 * 86400, 'fn' => static function (PDO $db): array {
+        require_once __DIR__ . '/mail_events.php';
+        $users = $db->query(
+            "SELECT DISTINCT user_id FROM integrations WHERE status = 'ok' AND marketplace = 'trendyol'"
+        )->fetchAll(PDO::FETCH_COLUMN);
+        $sent = 0; $skipped = 0;
+        foreach ($users as $uid) {
+            $uid = (int)$uid;
+            $st = $db->prepare('SELECT COUNT(*) FROM products WHERE user_id = ? AND (cost IS NULL OR cost <= 0)');
+            $st->execute([$uid]);
+            $missingProducts = (int)$st->fetchColumn();
+            $st = $db->prepare('SELECT COUNT(*) FROM orders WHERE user_id = ? AND cost_missing = 1');
+            $st->execute([$uid]);
+            $missingOrders = (int)$st->fetchColumn();
+            if ($missingProducts <= 0 && $missingOrders <= 0) { $skipped++; continue; }
+            if (mail_event_data_health($db, $uid, $missingProducts, $missingOrders)) $sent++; else $skipped++;
+        }
+        return ['ok' => true, 'users' => count($users), 'sent' => $sent, 'skipped' => $skipped];
+    }];
+
     foreach ($tasks as $t) {
         $name = (string)$t['name'];
         $every = (int)$t['every'];
