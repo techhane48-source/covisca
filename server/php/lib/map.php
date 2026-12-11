@@ -46,6 +46,7 @@ function map_approved_products(array $json): array {
                 'commission_rate' => isset($v['commission']) ? (float)$v['commission'] : null,
                 'size' => $size,
                 'color' => $color,
+                'model_code' => (string)($content['productCode'] ?? $content['productMainId'] ?? $v['productCode'] ?? ''),
                 'product_id' => isset($content['contentId']) ? (string)$content['contentId'] : (isset($content['id']) ? (string)$content['id'] : null),
             ];
         }

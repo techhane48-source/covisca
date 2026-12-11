@@ -850,3 +850,21 @@ Canlı Performans + tüm raporlar artık DOĞRU mağazanın verisini gösteriyor
 **CANLI PERFORMANS İDİL VAKASI DÜZELDİ:** İdil'in tüm ürünlerinde maliyet girilmemişti →
 cost_missing=0 filtresi TÜM siparişleri atıyordu → sayfa boş. Düzeltme: filtre kaldırıldı,
 ciro artık tüm siparişlerden hesaplanır (kâr maliyet girilince dolar). İdil'in dün ciro: 61.096,25 ₺.
+
+
+---
+
+## 37. MODEL KODU SORUNU ÇÖZÜLDÜ (12 Aralık 2026)
+
+**Sorun:** İndirilen Excel'de model kodu sütunu boş. Tüm ürünlerde `model_code = NULL`.
+
+**Kök neden:** `map_approved_products()` fonksiyonunda Trendyol API'den gelen
+`productCode`/`productMainId` alanları hiç map edilmiyordu. `sync_upsert_catalog` da
+`model_code` kolonunu hiç yazmıyordu.
+
+**Yamalar:**
+1. `map.php`: `model_code` → `content.productCode ?? content.productMainId ?? variant.productCode`
+2. `sync.php`: `sync_upsert_catalog` INSERT/UPDATE'e `model_code` eklendi
+
+**Sonuç:** Ürün senkronu koşuldu → **15.627 ürünün model kodu dolduruldu** ✅
+Excel indirildiğinde "Model Kodu" sütunu artık dolu.

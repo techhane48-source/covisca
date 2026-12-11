@@ -543,8 +543,8 @@ function reconcile_cargo_invoices(PDO $db, int $userId, string $marketplace, arr
 function sync_upsert_catalog(PDO $db, int $userId, string $marketplace, array $rows): array {
     $marketplace = $marketplace === 'hepsiburada' ? 'hepsiburada' : 'trendyol';
     $st = $db->prepare(
-        "INSERT INTO products (user_id, marketplace, barcode, name, category, price, kdv, commission_rate, size, color, product_id, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        "INSERT INTO products (user_id, marketplace, barcode, name, category, price, kdv, commission_rate, size, color, product_id, model_code, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
          ON CONFLICT(user_id, marketplace, barcode) DO UPDATE SET
              name = excluded.name,
              category = excluded.category,
@@ -554,6 +554,7 @@ function sync_upsert_catalog(PDO $db, int $userId, string $marketplace, array $r
              size = COALESCE(excluded.size, products.size),
              color = COALESCE(excluded.color, products.color),
              product_id = COALESCE(excluded.product_id, products.product_id),
+             model_code = COALESCE(excluded.model_code, products.model_code),
              updated_at = datetime('now')"
     );
     $upserted = 0;
@@ -575,6 +576,7 @@ function sync_upsert_catalog(PDO $db, int $userId, string $marketplace, array $r
                 isset($row['size']) ? trim((string)$row['size']) : null,
                 isset($row['color']) ? trim((string)$row['color']) : null,
                 isset($row['product_id']) ? trim((string)$row['product_id']) : null,
+                isset($row['model_code']) ? trim((string)$row['model_code']) : null,
             ]);
             $upserted++;
         }
