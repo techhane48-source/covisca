@@ -142,6 +142,107 @@ final class IyzicoPaymentProvider implements CoviscaPaymentProvider {
     }
 
     /**
+     * TEK SEFERLİK ödeme (manuel yenileme modeli): standart checkout form.
+     * iyzico Abonelik ürününe ihtiyaç yoktur; tutar = Covisca Ön Bilgilendirme tutarı.
+     */
+    public function createOneTimeCheckout(array $checkout, array $context): array {
+        if (!$this->isConfigured()) {
+            return ['ok' => false, 'error' => 'iyzico yapılandırılmadı (IYZICO_API_KEY / SECRET / MERCHANT_ID).'];
+        }
+        $plan = $context['plan'] ?? [];
+        $profile = $context['profile'] ?? [];
+        if (empty($profile['identity_number']) || empty($profile['gsm'])) {
+            return ['ok' => false, 'error' => 'Fatura için kimlik ve telefon bilgisi gerekli.'];
+        }
+        $amount = round((float)($checkout['amount'] ?? 0), 2);
+        if ($amount <= 0) return ['ok' => false, 'error' => 'Tutar geçersiz.'];
+        $token = (string)($checkout['token'] ?? '');
+        $periodLabel = (string)($context['period'] ?? 'monthly') === 'yearly' ? '1 yıl' : '1 ay';
+        $nameParts = preg_split('/\s+/u', trim((string)($profile['name'] ?? '')) ?: 'Covisca') ?: ['Covisca'];
+        $firstName = array_shift($nameParts);
+        $lastName = trim(implode(' ', $nameParts)) ?: 'Müşteri';
+
+        $payload = [
+            'locale' => 'tr',
+            'conversationId' => $token,
+            'price' => $amount,
+            'paidPrice' => $amount,
+            'currency' => (string)($checkout['currency'] ?? 'TRY'),
+            'basketId' => $token,
+            'paymentGroup' => 'SUBSCRIPTION',
+            'paymentChannel' => 'WEB',
+            'installment' => 1,
+            'billingAddress' => [
+                'address' => (string)($profile['address'] ?? ''),
+                'contactName' => trim((string)($profile['name'] ?? '') . ' ' . (string)($profile['surname'] ?? '')),
+                'city' => (string)($profile['city'] ?? 'İstanbul'),
+                'country' => (string)($profile['country'] ?? 'Türkiye'),
+                'zipCode' => '34920',
+            ],
+            'shippingAddress' => [
+                'address' => (string)($profile['address'] ?? ''),
+                'contactName' => trim((string)($profile['name'] ?? '') . ' ' . (string)($profile['surname'] ?? '')),
+                'city' => (string)($profile['city'] ?? 'İstanbul'),
+                'country' => (string)($profile['country'] ?? 'Türkiye'),
+                'zipCode' => '34920',
+            ],
+            'buyer' => [
+                'id' => (string)($profile['user_id'] ?? ''),
+                'name' => (string)$firstName,
+                'surname' => (string)$lastName,
+                'email' => (string)($profile['email'] ?? ''),
+                'ip' => (string)($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'),
+                'gsmNumber' => (string)($profile['gsm'] ?? ''),
+                'identityNumber' => (string)($profile['identity_number'] ?? ''),
+                'city' => (string)($profile['city'] ?? 'İstanbul'),
+                'country' => (string)($profile['country'] ?? 'Türkiye'),
+                'address' => (string)($profile['address'] ?? ''),
+                'registrationAddress' => (string)($profile['address'] ?? ''),
+                'zipCode' => '34920',
+                'registrationDate' => gmdate('Y-m-d H:i:s', time() - 86400 * 30),
+                'lastLoginDate' => gmdate('Y-m-d H:i:s'),
+            ],
+            'basketItems' => [[
+                'id' => (string)($plan['code'] ?? 'plan'),
+                'name' => 'Covisca ' . (string)($plan['name'] ?? 'Paket') . ' (' . $periodLabel . ')',
+                'category1' => 'Yazılım Hizmeti',
+                'category2' => 'Abonelik',
+                'itemType' => 'VIRTUAL',
+                'price' => $amount,
+            ]],
+            'callbackUrl' => (string)($context['callback_url'] ?? ''),
+            'enabledInstallments' => [1, 3, 6, 9, 12],
+        ];
+        $r = $this->request('POST', '/payment/iyzipos/checkoutform/initialize/auth/ecom', $payload);
+        $body = is_array($r['body']) ? $r['body'] : [];
+        if (($body['status'] ?? '') !== 'success') {
+            return ['ok' => false, 'error' => (string)($body['errorMessage'] ?? ('iyzico hatası (HTTP ' . $r['http'] . ')')), 'raw' => $r['body']];
+        }
+        return [
+            'ok' => true,
+            'token' => (string)($body['token'] ?? ''),
+            'html' => (string)($body['checkoutFormContent'] ?? ''),
+            'provider_ref' => (string)($body['token'] ?? ''),
+            'raw' => $body,
+        ];
+    }
+
+    /** Tek seferlik ödemenin sonucunu sorgular (callback/webhook bağımsız kaynak). */
+    public function retrieveOneTime(string $token): array {
+        $payload = ['locale' => 'tr', 'conversationId' => 'cf-sonuc', 'token' => $token];
+        $r = $this->request('POST', '/payment/iyzipos/checkoutform/auth/retrieve', $payload);
+        $body = is_array($r['body']) ? $r['body'] : [];
+        return [
+            'ok' => is_array($body) && ($body['status'] ?? '') === 'success',
+            'paymentStatus' => (string)($body['paymentStatus'] ?? ''),
+            'paymentId' => (string)($body['paymentId'] ?? ''),
+            'paidPrice' => (float)($body['paidPrice'] ?? 0),
+            'currency' => (string)($body['currency'] ?? 'TRY'),
+            'raw' => $body,
+        ];
+    }
+
+    /**
      * İndirimli tutar için aynı üründe fiyatı birebir eşit olan fiyat planını bulur;
      * yoksa oluşturur (GET ürün planları → POST yeni plan). Sonuç: iyzico formundaki
      * tutar = Covisca Ön Bilgilendirme tutarı.

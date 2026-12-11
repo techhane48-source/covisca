@@ -737,3 +737,26 @@ ve base64("apiKey:...&randomKey:...&signature:...") + x-iyzi-rnd header'ı gerek
 pricing plan referansları) → B2a checkout prova → B2b iptal prova → webhook URL panelde
 İşyeri Bildirimleri'ne girilir (https://covisca.com/webhook/odeme) → X-IYZ-SIGNATURE-V3 imza
 özelliği için entegrasyon@iyzico.com talep edilir → PRODUCTION modu.
+
+
+---
+
+## 34. GERÇEK ÖDEME AKIŞI CANLIDA — TEK SEFERLİ MODEL (11 Aralık 2026)
+
+**Kritik mimari karar:** iyzico Abonelik ürünü etkinleştirme süreci yerine **tek seferlik checkout
+form + manuel yenileme** modeli seçildi (kurucu kararı). Bu model yasal metinlerle birebir uyumlu
+("dönem sonunda abonelik sona erer; yenileme yeni sipariş ve onayla başlar").
+
+**Yapılanlar:**
+- `payment_iyzico.php`: createOneTimeCheckout() + retrieveOneTime() eklendi
+  (standart CF: /auth/ecom + paymentChannel + installment + billing/shippingAddress + buyer full).
+- `billing.php`: checkout_create tek seferlik formu tercih eder; aktif abonelikte dönem bitişi
+  ≤30 gün kaldıysa yenileme ödemesine izin verir (ödeme dönem sonuna eklenir); callback
+  tek seferlik sonucu sorgulayıp (retrieve) ödemeyi uygular.
+- **Canlı config:** PAYMENT_PROVIDER=iyzico · base=api.iyzipay.com · launch=PRODUCTION ·
+  real_payment_enabled=true ✅ (provchk: provider=iyzico, ready=true)
+- Test kuponu: `TEST99` (pro aylık %99 → 9,99 ₺, 5 kullanım)
+- user 4 abonelik dönemi 20 güne çekildi (yenileme provası için)
+
+**Kalan tek adım (müşteri/gurucu kartıyla):** panel/abonelik → yenile → kupon TEST99 →
+ön bilgilendirme → iyzico form → 9,99 ₺ öde → callback → abonelik uzatılır. Gerçek ücret.

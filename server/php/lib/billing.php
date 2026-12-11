@@ -156,7 +156,12 @@ function billing_checkout_create(PDO $db, int $userId, int $integrationId, strin
 
     $sub = sub_for_integration($db, $integrationId);
     if ($sub !== null && in_array((string)$sub['status'], ['active', 'past_due'], true)) {
-        return ['ok' => false, 'error' => 'Bu mağaza için zaten aktif abonelik var. Paket değişikliği kullanın.'];
+        // Yenileme: aktif aboneliğin dönem bitişine ≤30 gün kalmışsa yeni ödeme kabul edilir
+        // (ödeme, dönem sonuna eklenecek şekilde uygulanır). Daha erken çift ödeme engellenir.
+        $endTs = sub_ts((string)($sub['current_period_end'] ?? ''));
+        if ($endTs > time() + 30 * 86400) {
+            return ['ok' => false, 'error' => 'Bu mağaza için zaten aktif abonelik var. Paket değişikliği kullanın.'];
+        }
     }
 
     if (!payment_ready()) {
@@ -210,7 +215,9 @@ function billing_checkout_create(PDO $db, int $userId, int $integrationId, strin
         'profile' => array_merge($profile, ['email' => billing_user_email($db, $userId)]),
         'callback_url' => covisca_app_url() . '/odeme/sonuc?token=' . urlencode($token),
     ];
-    $res = payment_provider()->createCheckout($checkout, $ctx);
+    $res = method_exists(payment_provider(), 'createOneTimeCheckout')
+        ? payment_provider()->createOneTimeCheckout($checkout, $ctx)          // tek seferlik (manuel yenileme modeli)
+        : payment_provider()->createCheckout($checkout, $ctx);                // abonelik ürünü etkinse
     if (empty($res['ok'])) {
         $db->prepare("UPDATE payment_checkouts SET status = 'failed', provider_payload = ?, updated_at = ? WHERE id = ?")
             ->execute([json_encode($res, JSON_UNESCAPED_UNICODE), billing_now(), $checkoutId]);
@@ -220,7 +227,8 @@ function billing_checkout_create(PDO $db, int $userId, int $integrationId, strin
     $db->prepare('UPDATE payment_checkouts SET provider_ref = ?, provider_payload = ?, updated_at = ? WHERE id = ?')
         ->execute([
             (string)($res['provider_ref'] ?? ''),
-            json_encode(['redirect_url' => $res['redirect_url'] ?? null, 'raw' => $res['raw'] ?? null], JSON_UNESCAPED_UNICODE),
+            json_encode(['redirect_url' => $res['redirect_url'] ?? null, 'raw' => $res['raw'] ?? null,
+                         'flow' => method_exists(payment_provider(), 'createOneTimeCheckout') ? 'one_time' : 'subscription'], JSON_UNESCAPED_UNICODE),
             billing_now(),
             $checkoutId,
         ]);
@@ -463,6 +471,26 @@ function billing_mock_complete(PDO $db, string $token, string $outcome): array {
 function billing_link_callback(PDO $db, string $token): void {
     $checkout = billing_checkout_by_token($db, $token);
     if ($checkout === null || (string)$checkout['provider'] !== 'iyzico' || (string)$checkout['status'] !== 'pending') return;
+
+    // Tek seferlik akış: iyzico form sonucunu sorgula → success ise ödemeyi uygula.
+    $meta = json_decode((string)($checkout['provider_payload'] ?? ''), true) ?: [];
+    if (($meta['flow'] ?? '') === 'one_time') {
+        $formToken = (string)($checkout['provider_ref'] ?? '');
+        if ($formToken === '' || !method_exists(payment_provider(), 'retrieveOneTime')) return;
+        $r = payment_provider()->retrieveOneTime($formToken);
+        if (!empty($r['ok']) && ($r['paymentStatus'] ?? '') === 'SUCCESS' && ($r['paymentId'] ?? '') !== '') {
+            billing_apply_payment($db, [
+                'provider' => 'iyzico',
+                'provider_payment_id' => (string)$r['paymentId'],
+                'checkout_token' => $token,
+                'amount' => (float)$r['paidPrice'],
+                'currency' => (string)($r['currency'] ?? 'TRY'),
+            ]);
+        }
+        return;
+    }
+
+    // Abonelik ürünü akışı (gelecekte otomatik yenileme açılırsa kullanılır).
     // iyzico checkoutform doğrulaması iyzico'nun FORM token'ı ile yapılır (provider_ref), Covisca token'ı ile değil.
     $formToken = (string)($checkout['provider_ref'] ?? '');
     if ($formToken === '') return;
