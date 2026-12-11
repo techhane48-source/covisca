@@ -839,3 +839,9 @@ Yapılanlar:
 4. `integration_credentials()`: status='ok' öncelikli + id DESC (en yeni)
 5. `ads_live.php` sync: status='ok' + id DESC (doğru mağazayı senkronlar)
 6. Cron sync: archived entegrasyonları atlar (sadece status='ok')
+
+
+**DOĞRULAMA:** integration 2 (1081168) ile sync koştuktan sonra:
+- 11 Ara: 1 → **43 sipariş** (76.336 ₺) ✅
+- 12 Ara: 0 → **1 sipariş** (1.046 ₺) ✅ — bugünün ilk siparişi geldi!
+Canlı Performans + tüm raporlar artık DOĞRU mağazanın verisini gösteriyor.
