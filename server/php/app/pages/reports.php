@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/reports.php';
+require_once __DIR__ . '/../../lib/how_modal.php';
+require_once __DIR__ . '/../../lib/prodphoto.php';
 
 function app_report_period(): array {
     $tz = new DateTimeZone('Europe/Istanbul');
@@ -188,6 +190,7 @@ function app_report_products_page(PDO $db): void {
     }
     $groups = array_values($groups);
     usort($groups, static fn($a, $b) => $b['profit'] <=> $a['profit']);
+    $imgMap = products_image_map($db, $uid, $mk, array_column($rows, 'barcode'));
 
     if (isset($_GET['export'])) {
         $out = [];
@@ -244,13 +247,15 @@ function app_report_products_page(PDO $db): void {
             <?php foreach ($groups as $g): ?>
               <tr>
                 <td style="min-width:240px">
+                  <div class="pcell"><?= prod_img($imgMap[(string)$g['items'][0]['barcode']] ?? '', mb_substr($g['title'] !== '' ? $g['title'] : $g['pid'], 0, 1)) ?><div>
                   <div class="mprod-title"><?= view_e($g['title'] !== '' ? $g['title'] : $g['pid']) ?></div>
                   <div class="mprod-meta mono"><?= count($g['items']) ?> varyant · <a href="?<?= view_e(http_build_query(array_merge($_GET, ['period' => $period, 'q' => $g['items'][0]['barcode']]))) ?>">detay</a></div>
+                  </div></div>
                 </td>
                 <td><?= view_e($g['category'] !== '' ? $g['category'] : '—') ?></td>
                 <td class="num"><?= view_money($g['sale']) ?></td>
                 <td class="num"><?= (int)$g['qty'] ?></td>
-                <td class="num"><strong><?= view_money($g['profit']) ?></strong></td>
+                <td class="num"><strong><?= view_money($g['profit']) ?></strong> <?= how_button(['price' => (float)$g['sale'], 'cost' => (float)$g['cost'], 'cargo' => 0, 'reklam' => (float)$g['return_cargo'], 'kar' => (float)$g['profit'], 'title' => (string)$g['title'], 'size' => count($g['items']) . ' varyant · ' . (int)$g['qty'] . ' adet', 'barcode' => (string)$g['items'][0]['barcode'], 'foto' => (string)($imgMap[(string)$g['items'][0]['barcode']] ?? ''), 'lab' => 'Ürün kartı net kârı']) ?></td>
                 <td class="num"><?= view_money($g['return_cargo']) ?></td>
                 <td class="num"><?= $g['cost'] > 0 ? view_pct($g['profit'] / $g['cost'] * 100) : '—' ?></td>
                 <td class="num"><?= $g['sale'] > 0 ? view_pct($g['profit'] / $g['sale'] * 100) : '—' ?></td>
@@ -277,7 +282,7 @@ function app_report_products_page(PDO $db): void {
                             <td style="max-width:320px;white-space:normal"><?= view_e($it['name'] !== '' ? $it['name'] : $it['barcode']) ?></td>
                             <td class="num"><?= view_money($it['sale']) ?></td>
                             <td class="num"><?= (int)$it['qty'] ?></td>
-                            <td class="num"><?= view_money($it['profit']) ?></td>
+                            <td class="num"><?= view_money($it['profit']) ?> <?= how_button(['price' => (float)$it['sale'], 'cost' => (float)$it['cost'], 'cargo' => 0, 'kom' => (float)$it['sale'] * (float)($it['commission_rate'] ?? 0) / 100, 'kar' => (float)$it['profit'], 'title' => (string)$it['name'], 'size' => (string)$it['barcode'], 'barcode' => (string)$it['barcode'], 'foto' => (string)($imgMap[(string)$it['barcode']] ?? ''), 'lab' => 'Varyant net kârı']) ?></td>
                             <td class="num"><?= $it['sale'] > 0 ? view_pct($it['profit'] / $it['sale'] * 100) : '—' ?></td>
                           </tr>
                         <?php endforeach; ?>
@@ -294,7 +299,7 @@ function app_report_products_page(PDO $db): void {
               <td>Toplam</td><td></td>
               <td class="num"><?= view_money($totSale) ?></td>
               <td class="num"><?= $totQty ?></td>
-              <td class="num"><?= view_money($totProfit) ?></td>
+              <td class="num"><?= view_money($totProfit) ?> <?= how_button(['price' => (float)$totSale, 'cost' => (float)$totCost, 'cargo' => 0, 'reklam' => (float)$totReturn, 'kar' => (float)$totProfit, 'title' => 'Tüm ürün kartları', 'lab' => 'Toplam net kâr']) ?></td>
               <td class="num"><?= view_money($totReturn) ?></td>
               <td class="num"><?= $totCost > 0 ? view_pct($totProfit / $totCost * 100) : '—' ?></td>
               <td class="num"><?= $totSale > 0 ? view_pct($totProfit / $totSale * 100) : '—' ?></td>
@@ -304,6 +309,8 @@ function app_report_products_page(PDO $db): void {
       </div>
     </div>
     <?php
+    echo how_modal_html();
+    echo how_modal_js();
     app_layout_end();
 }
 
@@ -348,7 +355,7 @@ function app_report_categories_page(PDO $db): void {
                 <td><?= view_e($r['category']) ?></td>
                 <td class="num"><?= view_money($r['sale']) ?></td>
                 <td class="num"><?= (int)$r['qty'] ?></td>
-                <td class="num"><strong><?= view_money($r['profit']) ?></strong></td>
+                <td class="num"><strong><?= view_money($r['profit']) ?></strong> <?= how_button(['price' => (float)$r['sale'], 'cost' => (float)$r['cost'], 'cargo' => 0, 'kar' => (float)$r['profit'], 'title' => (string)$r['category'], 'size' => (int)$r['qty'] . ' adet', 'lab' => 'Kategori net kârı']) ?></td>
                 <td class="num"><?= $r['cost'] > 0 ? view_pct($r['profit'] / $r['cost'] * 100) : '—' ?></td>
                 <td class="num"><?= $r['sale'] > 0 ? view_pct($r['profit'] / $r['sale'] * 100) : '—' ?></td>
               </tr>
@@ -359,7 +366,7 @@ function app_report_categories_page(PDO $db): void {
               <td>Toplam</td>
               <td class="num"><?= view_money($totSale) ?></td>
               <td class="num"></td>
-              <td class="num"><?= view_money($totProfit) ?></td>
+              <td class="num"><?= view_money($totProfit) ?> <?= how_button(['price' => (float)$totSale, 'cost' => (float)$totCost, 'cargo' => 0, 'kar' => (float)$totProfit, 'title' => 'Tüm kategoriler', 'lab' => 'Toplam net kâr']) ?></td>
               <td class="num"><?= $totCost > 0 ? view_pct($totProfit / $totCost * 100) : '—' ?></td>
               <td class="num"><?= $totSale > 0 ? view_pct($totProfit / $totSale * 100) : '—' ?></td>
             </tr>
@@ -368,6 +375,8 @@ function app_report_categories_page(PDO $db): void {
       </div>
     </div>
     <?php
+    echo how_modal_html();
+    echo how_modal_js();
     app_layout_end();
 }
 
@@ -406,7 +415,7 @@ function app_report_returns_page(PDO $db): void {
       <div class="kpi">
         <div class="kpi-label">Toplam iade zararı</div>
         <div class="kpi-value"><?= view_money((float)($sum['return_cargo'] ?? 0) + (float)($sum['return_micro_loss'] ?? 0)) ?></div>
-        <div class="kpi-foot">kargo + mikro</div>
+        <div class="kpi-foot">kargo + mikro <?= how_button(['price' => (float)$sum['return_sale'], 'cost' => (float)$sum['return_sale'], 'cargo' => (float)$sum['return_cargo'], 'reklam' => (float)($sum['return_micro_loss'] ?? 0), 'kom' => 0, 'kar' => -((float)($sum['return_cargo'] ?? 0) + (float)($sum['return_micro_loss'] ?? 0)), 'title' => 'Toplam iade zararı', 'lab' => 'Toplam iade zararı']) ?></div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Toplam satış</div>
@@ -420,6 +429,7 @@ function app_report_returns_page(PDO $db): void {
       </div>
     </div>
 
+    <?php $imgMap = products_image_map($db, $uid, $mk, array_column($byProduct, 'barcode')); ?>
     <div class="mcard">
       <div class="mtable-wrap">
         <table class="mtable">
@@ -431,13 +441,15 @@ function app_report_returns_page(PDO $db): void {
             <?php foreach ($byProduct as $r): ?>
               <tr>
                 <td style="min-width:240px">
+                  <div class="pcell"><?= prod_img($imgMap[(string)$r['barcode']] ?? '', mb_substr($r['name'] !== '' ? $r['name'] : $r['barcode'], 0, 1)) ?><div>
                   <div class="mprod-title"><?= view_e($r['name'] !== '' ? $r['name'] : $r['barcode']) ?></div>
                   <div class="mprod-meta mono"><?= view_e($r['barcode']) ?></div>
+                  </div></div>
                 </td>
                 <td><?= view_e($r['category'] !== '' ? $r['category'] : '—') ?></td>
                 <td class="num"><?= view_money($r['return_sale']) ?></td>
                 <td class="num"><?= (int)$r['return_qty'] ?></td>
-                <td class="num"><strong><?= view_money($r['return_cargo']) ?></strong></td>
+                <td class="num"><strong><?= view_money($r['return_cargo']) ?></strong> <?= how_button(['price' => (float)$r['return_sale'], 'cost' => (float)$r['return_sale'], 'cargo' => (float)$r['return_cargo'], 'kom' => 0, 'kar' => -(float)$r['return_cargo'], 'title' => (string)$r['name'], 'size' => (string)$r['barcode'] . ' · ' . (int)$r['return_qty'] . ' iade', 'barcode' => (string)$r['barcode'], 'foto' => (string)($imgMap[(string)$r['barcode']] ?? ''), 'lab' => 'İade net etkisi']) ?></td>
               </tr>
             <?php endforeach; ?>
           </tbody>
@@ -445,5 +457,7 @@ function app_report_returns_page(PDO $db): void {
       </div>
     </div>
     <?php
+    echo how_modal_html();
+    echo how_modal_js();
     app_layout_end();
 }
