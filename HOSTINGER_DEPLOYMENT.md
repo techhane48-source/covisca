@@ -1048,3 +1048,31 @@ promo.tools, export.excel, reports.basic/advanced/penalty_detail).
 **Canlı remediation:** user 8 için tam senkron manuel koşturuldu → **14.904 ürün · 1.534 sipariş**
 çekildi, last_full_sync 01:43:19. (Not: seller 401616 hem user 4 test hesabında hem user 8'de
 bağlı — veri user bazında ayrı tutulur, karışma yok.)
+
+
+---
+
+## 45. ÜRÜN KAPAK FOTOĞRAFLARI — TİLYA FEED (Trendyol CDN) (12 Aralık 2026)
+
+**Talep:** Melontik'teki gibi ürün komisyon tarifesi ekranında ürünün kapak fotoğrafı görünsün.
+
+**Uygulama (4 katman):**
+1. `lib/db.php` migration → `products.image_url TEXT` (PRAGMA pattern).
+2. `lib/map.php map_approved_products()` → Trendyol approved-products API'sindeki
+   `content.images[0].url` (kapak) yakalanır. DİKKAT: alan adı `imagesUrl` DEĞİL, `images` (obje dizisi, `url` alanlı).
+3. `lib/sync.php sync_upsert_catalog()` → `image_url` yazılır; güncellemede COALESCE ile mevcut korunur.
+4. `promo_tariff.php` + `star.php` → grup temsilcilerinin barkodları için products.image_url
+   toplu (IN) eşleştirme; varsa `<img loading="lazy" onerror=fallback>`, yoksa harf placeholder.
+   CSS: `.mprod-img img{object-fit:cover}` + `.has-photo`.
+
+**Backfill:** Geçici script ile 5 entegrasyonda tam ürün senkronu koşuldu →
+user 2: 15.627/15.831 · user 4: 14.903/14.904 · user 6: 1.867/1.867 · user 8: 14.903/14.904.
+
+**Doğrulama:** promo_items/promo_star barkodlarının products.image_url eşleşmesi %100:
+user 2 tarife 1733/1733 + star 3773/3773 · user 6 tarife 561/561 + star 696/696 ·
+user 8 tarife 1162/1162. Smoke 17/20 (3 fail bilinen: cost_missing user2/user8 + eski test fatal'ları).
+
+**Dersler (operasyonel):**
+- killed PHP istekleri `sync_locks`'ta 15 dk TTL'li ÖLÜ kilit bırakır → `?force=1` temizlik script'i kullanıldı
+  (normalize edilebilir: cronda `sync_locks_stale()` zaten var, ama ilk 15 dk içinde manuel temizlik gerekti).
+- Cron ile eşzamanlı yazışmada "database is locked": geçici script'lerde `PRAGMA busy_timeout` + retry döngüsü eklendi.
