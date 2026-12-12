@@ -886,3 +886,41 @@ sipariş satırlarını yeniden eşleştirdi → tüm `cost_missing` bayrakları
 | Maliyet bekleyen sipariş | 732 | **0** ✅ |
 | Kâr hesaplanan sipariş | 133 | **865** ✅ |
 | **Toplam net kâr** | 10.192,30 ₺ | **52.965,43 ₺** ✅ |
+
+
+---
+
+## 39. 🛡️ ÖNLEME SİSTEMİ — DUMAN TESTİ + VERİ SAĞLIĞI İZLEME (12 Aralık 2026)
+
+Bugüne kadar çıkan tüm hatalar 3 kökten geldi. Karşılarına 3 savunma katmanı kuruldu:
+
+### Hata kökleri ve savunmalar
+
+| Kök | Örnekler | Savunma |
+|---|---|---|
+| **Veri senkron boşluğu** | model_code NULL, cost_missing takılı, canlı performans yarım | Duman testi (model_code %, cost_missing, sync freshness) |
+| **Yanlış entegrasyon/mağaza** | ORDER BY id LIMIT 1 eski hesabı seçti, 2 mağaza karıştı | Duman testi (arşivli-ok çakışması) + credentials status='ok' + id DESC |
+| **Kod yolu/hatı** | ../../lib/founder.php, kayıt formu silindi, 2FA döngü | Hata izleme (monitor.php) + fatalsız exception sayfası |
+
+### 🛡️ Duman Testi (`/smoke.php?k=CRON_KEY`)
+
+**16 otomatik test** — her deploy sonrası koşturulmalı. Çıktı: PASS/FAIL tablo.
+
+| Test | Ne kontrol eder |
+|---|---|
+| Model kodu (her kullanıcı) | Trendyol sync'ten model_code dolu mu? |
+| Cost_missing (her kullanıcı) | Maliyetli ürünü olup siparişleri maliyet bekleyen var mı? |
+| Sync freshness (her entegrasyon) | Son senkron 2 saatten yeni mi? |
+| Abonelik dönemi | Aktif abonelik bitmemiş mi? |
+| Stuck checkout | 24 saat bekleyen ödeme var mı? |
+| Arşivli-ok çakışma | Aynı kullanıcıda 2 entegrasyon karışmış mı? |
+| Ödeme-abonelik tutarlılık | iyzico ödemesi olan ama aboneliği aktif değil olan var mı? |
+| Fatal hata (24s) | Son 24 saatte ölümcül hata var mı? |
+
+**Canlı koşu sonucu:** 14/16 PASS · 2 FAIL (beklenen: user 2'nin eski cost_missing siparişleri + test fatal'ları)
+
+### Kullanım
+
+- **Her deploy sonrası:** tarayıcıda `covisca.com/smoke.php?k=CRON_KEY` aç → tüm PASS görünmeli
+- **Cron'a ekle:** günlük 1 kez koştur → FAIL olursa error_events'e yaz → hata izleme uyarısı
+- **Müşteri şikayetinde:** önce smoke test koş → FAIL varsa direkt kök neden gör
