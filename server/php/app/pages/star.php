@@ -55,21 +55,30 @@ function app_star_page(PDO $db): void {
         }
 
         if ($action === 'select' || $action === 'deselect') {
-            if ($action === 'select') {
-                $band = (int)($_POST['band'] ?? 0);
-                if (in_array($band, [1, 2, 3], true)) {
-                    $col = 's' . $band . '_high';
-                    $db->prepare("UPDATE promo_star SET selected_price = $col, selected_band = ? WHERE id = ? AND user_id = ?")
-                        ->execute([$band, $fid, $uid]);
+            // Yıldız bandı ürün bazında uygulanır: aynı ürünün tüm varyantlarına uygula.
+            $st = $db->prepare('SELECT * FROM promo_star WHERE id = ? AND user_id = ?');
+            $st->execute([$fid, $uid]);
+            $src = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+            if ($src !== null) {
+                // Grup anahtarı = title|model_code (tarife ekranıyla aynı)
+                $gWhere = 'user_id = ? AND title = ? AND model_code = ?';
+                $gArgs = [$uid, (string)$src['title'], (string)$src['model_code']];
+                if ($action === 'select') {
+                    $band = (int)($_POST['band'] ?? 0);
+                    if (in_array($band, [1, 2, 3], true)) {
+                        $col = 's' . $band . '_high';
+                        $db->prepare("UPDATE promo_star SET selected_price = $col, selected_band = ? WHERE $gWhere")
+                            ->execute(array_merge([$band], $gArgs));
+                    }
+                } else {
+                    $db->prepare("UPDATE promo_star SET selected_price = NULL, selected_band = NULL WHERE $gWhere")
+                        ->execute($gArgs);
                 }
-            } else {
-                $db->prepare('UPDATE promo_star SET selected_price = NULL, selected_band = NULL WHERE id = ? AND user_id = ?')
-                    ->execute([$fid, $uid]);
             }
             if ($ajax) {
-                $st = $db->prepare('SELECT * FROM promo_star WHERE id = ? AND user_id = ?');
-                $st->execute([$fid, $uid]);
-                $row = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+                $st2 = $db->prepare('SELECT * FROM promo_star WHERE id = ? AND user_id = ?');
+                $st2->execute([$fid, $uid]);
+                $row = $st2->fetch(PDO::FETCH_ASSOC) ?: null;
                 $total = (int)$db->query("SELECT COUNT(*) FROM promo_star WHERE user_id = {$uid} AND selected_price IS NOT NULL")->fetchColumn();
                 covisca_respond_json([
                     'ok' => true,
@@ -182,18 +191,43 @@ function app_star_page(PDO $db): void {
 
     $items = [];
     $total = 0;
+    $totalGroups = 0;
     $selectedCount = 0;
+    $groupList = [];
     if ($uploadId > 0) {
         $where = ['upload_id = ?'];
         $args = [$uploadId];
         if ($q !== '') { $where[] = '(barcode LIKE ? OR title LIKE ? OR model_code LIKE ?)'; array_push($args, "%$q%", "%$q%", "%$q%"); }
         $whereSql = implode(' AND ', $where);
-        $st = $db->prepare("SELECT COUNT(*) FROM promo_star WHERE $whereSql");
+        // Tarife ekranıyla birebir: tüm satırlar çekilir, ürün (title|model_code) bazında
+        // gruplanır, sayfalama gruplar üzerinden yapılır — varyantlar sayfalara bölünmez.
+        $st = $db->prepare("SELECT * FROM promo_star WHERE $whereSql ORDER BY title, model_code, barcode");
         $st->execute($args);
-        $total = (int)$st->fetchColumn();
-        $st = $db->prepare("SELECT * FROM promo_star WHERE $whereSql ORDER BY title, barcode LIMIT $per OFFSET " . (($page - 1) * $per));
-        $st->execute($args);
-        $items = $st->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        $total = count($rows);
+        $groups = [];
+        foreach ($rows as $it) {
+            $key = (string)$it['title'] . '|' . (string)$it['model_code'];
+            if (!isset($groups[$key])) {
+                $groups[$key] = ['model_code' => (string)$it['model_code'], 'title' => (string)$it['title'], 'items' => [], 'variants' => 0];
+            }
+            $groups[$key]['items'][] = $it;
+            $groups[$key]['variants']++;
+        }
+        $allGroups = array_values($groups);
+        usort($allGroups, static fn($a, $b) => strcmp($a['title'], $b['title']));
+        $totalGroups = count($allGroups);
+        $groupList = array_slice($allGroups, ($page - 1) * $per, $per);
+        // Sayfadaki ürünlerin maliyet/vergi bilgilerini tek sorguda çek (N+1 yok)
+        $pageBarcodes = [];
+        foreach ($groupList as $grp) { foreach ($grp['items'] as $git) $pageBarcodes[(string)$git['barcode']] = true; }
+        $prodMap = [];
+        if ($pageBarcodes) {
+            $in = implode(',', array_fill(0, count($pageBarcodes), '?'));
+            $st = $db->prepare("SELECT barcode, cost, cost_vat, desi, kdv, commission_rate FROM products WHERE user_id = ? AND marketplace = 'trendyol' AND barcode IN ($in)");
+            $st->execute(array_merge([$uid], array_keys($pageBarcodes)));
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $prodMap[(string)$r['barcode']] = $r;
+        }
         $selectedCount = (int)$db->query("SELECT COUNT(*) FROM promo_star WHERE user_id = {$uid} AND selected_price IS NOT NULL")->fetchColumn();
     }
 
@@ -206,7 +240,7 @@ function app_star_page(PDO $db): void {
     $email = app_user_email($db, $uid);
 
     app_layout_start('Avantajlı Ürün Etiketi', $base, ['email' => $email]);
-    app_page_head('Avantajlı Ürün Etiketi', $active ? (int)$active['row_count'] . ' ürün' : 'Avantajlı etiket dosyasını yükle');
+    app_page_head('Avantajlı Ürün Etiketi', $active ? $totalGroups . ' ürün · ' . (int)$active['row_count'] . ' varyant' : 'Avantajlı etiket dosyasını yükle');
     flash_render();
     ?>
 
@@ -227,7 +261,7 @@ function app_star_page(PDO $db): void {
           <input class="input" id="file" name="file" type="file" accept=".xlsx,.csv" required>
         </div>
         <button class="btn" type="submit">Yükle</button>
-        <span class="small muted" style="margin-left:auto"><?= $total ?> ürün · <?= $selectedCount ?> seçili</span>
+        <span class="small muted" style="margin-left:auto"><?= $totalGroups ?> ürün · <?= $total ?> varyant · <?= $selectedCount ?> seçili</span>
       </form>
     </div>
 
@@ -267,29 +301,38 @@ function app_star_page(PDO $db): void {
         <table class="mtable">
           <thead><tr><th>Ürün</th><th class="num">Stok</th><th class="num">Güncel fiyat</th><th class="c-band">1 Yıldız</th><th class="c-band">2 Yıldız</th><th class="c-band">3 Yıldız</th></tr></thead>
           <tbody>
-            <?php if (!$items): ?><tr><td colspan="6" style="padding:24px;text-align:center;color:var(--muted)">Kayıt yok.</td></tr><?php endif; ?>
-            <?php foreach ($items as $it):
-                $st = $db->prepare("SELECT cost, cost_vat, desi, kdv, commission_rate FROM products WHERE user_id=? AND marketplace='trendyol' AND barcode=?");
-                $st->execute([$uid, (string)$it['barcode']]);
-                $prod = $st->fetch(PDO::FETCH_ASSOC) ?: null;
-                $selBand = $it['selected_band'] !== null ? (int)$it['selected_band'] : 0;
+            <?php if (!$groupList): ?><tr><td colspan="6" style="padding:24px;text-align:center;color:var(--muted)">Kayıt yok.</td></tr><?php endif; ?>
+            <?php foreach ($groupList as $grp):
+                $firstIt = $grp['items'][0];
+                $selBand = $firstIt['selected_band'] !== null ? (int)$firstIt['selected_band'] : 0;
+                $expandId = 'stg-' . md5($grp['model_code']);
             ?>
-              <tr class="mrow" id="st-<?= (int)$it['id'] ?>">
+              <tr class="mrow" id="<?= $expandId ?>">
                 <td style="min-width:260px">
-                  <div class="mprod-title"><?= view_e((string)$it['title']) ?></div>
-                  <div class="mprod-meta mono"><?= view_e((string)$it['barcode']) ?></div>
-                  <div class="mprod-meta"><?= view_e((string)$it['category']) ?></div>
-                  <?php if ($prod === null || (float)$prod['cost'] <= 0): ?><span class="badge warn" style="margin-top:4px">maliyet yok</span><?php endif; ?>
+                  <div style="display:flex;gap:6px;align-items:center">
+                    <a href="?<?= view_e(http_build_query(array_merge($_GET, ['q' => $grp['title']]))) ?>" class="mpill"><?= (int)$grp['variants'] ?> varyant</a>
+                  </div>
+                  <div class="mprod-title"><?= view_e($grp['title']) ?></div>
+                  <div class="mprod-meta mono"><?= view_e($grp['model_code']) ?></div>
+                  <?php $grpHasCost = false;
+                    foreach ($grp['items'] as $git) {
+                        $pc = $prodMap[(string)$git['barcode']]['cost'] ?? null;
+                        if ($pc !== null && (float)$pc > 0) { $grpHasCost = true; break; }
+                    }
+                  ?>
+                  <?php if (!$grpHasCost): ?><span class="badge warn" style="margin-top:4px">maliyet yok</span><?php endif; ?>
                 </td>
-                <td class="num"><?= $it['stock'] !== null ? number_format((float)$it['stock'], 0, ',', '.') : '—' ?></td>
-                <td class="num"><?= $it['shown_price'] !== null ? view_money((float)$it['shown_price']) : '—' ?></td>
+                <td class="num"><?php $totStock = 0; foreach ($grp['items'] as $git) $totStock += (float)($git['stock'] ?? 0); echo number_format($totStock, 0, ',', '.') ?></td>
+                <td class="num"><?= $firstIt['shown_price'] !== null ? view_money((float)$firstIt['shown_price']) : '—' ?></td>
 
                 <?php for ($b = 1; $b <= 3; $b++):
-                    $price = $it['s' . $b . '_high'] !== null ? (float)$it['s' . $b . '_high'] : null;
-                    $hit = ($price !== null) ? tariff_lookup($db, $uid, 'trendyol', (string)$it['barcode'], $price) : null;
+                    $price = $firstIt['s' . $b . '_high'] !== null ? (float)$firstIt['s' . $b . '_high'] : null;
+                    $firstBc = (string)($firstIt['barcode'] ?? '');
+                    $prod = $prodMap[$firstBc] ?? null;
+                    $hit = ($price !== null) ? tariff_lookup($db, $uid, 'trendyol', $firstBc, $price) : null;
                     $rate = $hit !== null ? (float)$hit['rate'] : (float)($prod['commission_rate'] ?? 21.0);
                     $lv = ($prod !== null && $price !== null) ? promo_profit_at($price, $rate, $prod, $settings, $rates) : null;
-                    $isSel = $selBand === $b;
+                    $isSel = $firstIt['selected_band'] !== null && (int)$firstIt['selected_band'] === $b;
                 ?>
                   <td class="c-band<?= $isSel ? ' is-sel' : '' ?>" data-box="<?= $b ?>">
                     <?php if ($price === null): ?>
@@ -304,7 +347,7 @@ function app_star_page(PDO $db): void {
                         <form method="post" action="<?= $base ?>" class="star-select-form">
                           <?= csrf_field() ?>
                           <input type="hidden" name="action" value="<?= $isSel ? 'deselect' : 'select' ?>">
-                          <input type="hidden" name="fid" value="<?= (int)$it['id'] ?>">
+                          <input type="hidden" name="fid" value="<?= (int)$firstIt['id'] ?>">
                           <input type="hidden" name="band" value="<?= $b ?>">
                           <button class="mselect-btn<?= $isSel ? ' is-on' : '' ?>" type="submit"><span class="mtick"><?= $isSel ? '✓' : '○' ?></span><span><?= $isSel ? 'Seçimi Kaldır' : 'Bu Fiyatı Seç' ?></span></button>
                         </form>
@@ -313,6 +356,30 @@ function app_star_page(PDO $db): void {
                   </td>
                 <?php endfor; ?>
               </tr>
+              <?php if ($grp['variants'] > 1): ?>
+                <tr>
+                  <td colspan="6" style="padding:0 0 10px 0;background:#fafafa">
+                    <details>
+                      <summary style="cursor:pointer;padding:6px 10px;font-size:12px;color:var(--muted)">Varyantları göster (<?= (int)$grp['variants'] ?> adet)</summary>
+                      <table class="data" style="margin:6px 0 0">
+                        <thead><tr><th>Barkod</th><th class="num">Stok</th><th class="num">1 Yıldız</th><th class="num">2 Yıldız</th><th class="num">3 Yıldız</th><th>Seçim</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($grp['items'] as $it): ?>
+                          <tr>
+                            <td class="mono"><?= view_e((string)$it['barcode']) ?></td>
+                            <td class="num"><?= $it['stock'] !== null ? number_format((float)$it['stock'], 0, ',', '.') : '—' ?></td>
+                            <td class="num"><?= $it['s1_high'] !== null ? view_money((float)$it['s1_high']) : '—' ?></td>
+                            <td class="num"><?= $it['s2_high'] !== null ? view_money((float)$it['s2_high']) : '—' ?></td>
+                            <td class="num"><?= $it['s3_high'] !== null ? view_money((float)$it['s3_high']) : '—' ?></td>
+                            <td><?= $it['selected_band'] !== null ? '<span class="badge ok">' . (int)$it['selected_band'] . '. fiyat seçili</span>' : '' ?></td>
+                          </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                      </table>
+                    </details>
+                  </td>
+                </tr>
+              <?php endif; ?>
             <?php endforeach; ?>
           </tbody>
         </table>
@@ -329,7 +396,7 @@ function app_star_page(PDO $db): void {
               .then(function (r) { return r.json(); })
               .then(function (d) {
                 if (!d || !d.ok) return;
-                var row = document.getElementById('st-' + d.fid);
+                var row = f.closest('tr.mrow');
                 if (!row) return;
                 row.querySelectorAll('[data-box]').forEach(function (cell) {
                   cell.classList.remove('is-sel');
@@ -343,6 +410,14 @@ function app_star_page(PDO $db): void {
                     var b = cell.querySelector('.mselect-btn');
                     if (b) { b.classList.add('is-on'); var t = b.querySelector('.mtick'); if (t) t.textContent = '✓'; var s = b.querySelectorAll('span'); if (s[1]) s[1].textContent = 'Seçimi Kaldır'; }
                   }
+                }
+                var det = row.nextElementSibling;
+                if (det && det.querySelector('details')) {
+                  det.querySelectorAll('tbody tr').forEach(function (tr) {
+                    var last = tr.lastElementChild;
+                    if (!last) return;
+                    last.innerHTML = d.band ? '<span class="badge ok">' + d.band + '. fiyat seçili</span>' : '';
+                  });
                 }
                 var cnt = document.getElementById('star-count'); if (cnt) cnt.textContent = d.total + ' ürün seçili';
               }).catch(function () {});

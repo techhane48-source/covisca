@@ -924,3 +924,27 @@ Bugüne kadar çıkan tüm hatalar 3 kökten geldi. Karşılarına 3 savunma kat
 - **Her deploy sonrası:** tarayıcıda `covisca.com/smoke.php?k=CRON_KEY` aç → tüm PASS görünmeli
 - **Cron'a ekle:** günlük 1 kez koştur → FAIL olursa error_events'e yaz → hata izleme uyarısı
 - **Müşteri şikayetinde:** önce smoke test koş → FAIL varsa direkt kök neden gör
+
+
+---
+
+## 40. AVANTAJLI ÜRÜN ETİKETİ: ÜRÜN KARTI + VARYANT GÖSTER (12 Aralık 2026)
+
+**Şikayet:** Star (avantajlı ürün) ekranı satırları tek tek gösteriyordu; bir ürünün
+beden/renk varyantları (barkodları) ve hangi barkodun hangi kârı verdiği görünmüyordu.
+Ayrıca sayaç satır sayısını gösteriyordu, kullanıcı "600 ürün var ama hepsini göstermiyor" sanıyordu
+(sayfalama 50 satır/sayfa olduğu için).
+
+**Çözüm — tarife ekranıyla birebir aynı yapı (`promo_tariff.php` modeli):**
+- Gruplama anahtarı: `title|model_code` (tarife ile aynı).
+- TÜM satırlar çekilir → ürün kartına gruplanır → sayfalama gruplar üzerinden (varyantlar sayfalara bölünmez).
+- Her ürün kartında "Varyantları göster (N adet)" açılır details tablosu: barkod, stok, 1/2/3 yıldız fiyatları, seçim durumu.
+- Seçim (AJAX select/deselect) ARTIK GRUP BAZLI: yıldız bandı ürün bazında uygulanır, grubun TÜM varyantlarına
+  `selected_price = s{band}_high` yazılır (tarife `tariff_set_selection($uploadId, $title, $model, ...)` ile aynı semantik).
+- Sayaçlar: "X ürün · Y varyant · Z seçili" (ürün = grup sayısı, varyant = satır sayısı).
+- Performans: sayfadaki barkodların maliyet/vergi bilgileri tek IN sorgusuyla (`$prodMap`) — N+1 sorgu yok.
+
+**Canlı prova (İdil, user 6, upload 20 — 696 varyant):**
+- 12 ürün kartı · 7 varyant butonu · 691 varyant satırı (696 − 5 tek varyantlı) — birebir tutarlı.
+- 0 "maliyet yok" uyarısı, hata yok, 364 KB render.
+- AJAX select: seçili 163→318 (+155 = grubun tüm varyantları) · deselect: 318→163 (temiz geri alma).
