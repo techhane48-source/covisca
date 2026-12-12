@@ -343,27 +343,8 @@ function app_promo_tariff_page(PDO $db): void {
             }
         }
 
-        // Ürün kapak fotoğrafları (Trendyol CDN): sayfadaki grup temsilcileri products.image_url'den barkodla eşlenir
-        $repBarcodes = [];
-        foreach ($groups as $gImg) {
-            $bc = trim((string)($gImg['rep']['barcode'] ?? ''));
-            if ($bc !== '') $repBarcodes[] = $bc;
-        }
-        if ($repBarcodes !== []) {
-            $inImg = implode(',', array_fill(0, count($repBarcodes), '?'));
-            $imSt = $db->prepare("SELECT barcode, image_url FROM products WHERE user_id = ? AND marketplace = ? AND barcode IN ($inImg)");
-            $imSt->execute(array_merge([$uid, $mk], $repBarcodes));
-            $imgMap = [];
-            foreach ($imSt->fetchAll(PDO::FETCH_ASSOC) as $rImg) {
-                if (!empty($rImg['image_url'])) $imgMap[(string)$rImg['barcode']] = (string)$rImg['image_url'];
-            }
-            foreach ($groups as $kImg => $gImg) {
-                $bc = trim((string)($gImg['rep']['barcode'] ?? ''));
-                $groups[$kImg]['image'] = $imgMap[$bc] ?? '';
-            }
-        }
-
-        $cats = $db->prepare('SELECT DISTINCT category FROM promo_items WHERE upload_id = ? AND category IS NOT NULL AND category <> "" ORDER BY category');        $cats->execute([$uploadId]);
+        $cats = $db->prepare('SELECT DISTINCT category FROM promo_items WHERE upload_id = ? AND category IS NOT NULL AND category <> "" ORDER BY category');
+        $cats->execute([$uploadId]);
         $cats = array_column($cats->fetchAll(PDO::FETCH_ASSOC), 'category');
         $brands = $db->prepare('SELECT DISTINCT brand FROM promo_items WHERE upload_id = ? AND brand IS NOT NULL AND brand <> "" ORDER BY brand');
         $brands->execute([$uploadId]);
@@ -690,11 +671,7 @@ function app_promo_tariff_page(PDO $db): void {
                   <?php endif; ?>
                 </td>
                 <td class="c-prod">
-                    <?php if (!empty($g['image'])): ?>
-                    <div class="mprod-img has-photo"><img src="<?= view_e($g['image']) ?>" alt="" loading="lazy" onerror="this.parentElement.classList.remove('has-photo'); this.remove()"></div>
-                  <?php else: ?>
-                    <div class="mprod-img"><?= view_e(mb_substr($g['brand'] !== '' ? $g['brand'] : $g['title'], 0, 1)) ?></div>
-                  <?php endif; ?>
+                  <div class="mprod-img"><?= view_e(mb_substr($g['brand'] !== '' ? $g['brand'] : $g['title'], 0, 1)) ?></div>
                   <div class="mprod-body">
                     <div class="mprod-title"><?= view_e($g['title']) ?></div>
                     <div class="mprod-meta">Kategori : <?= view_e($g['category']) ?></div>

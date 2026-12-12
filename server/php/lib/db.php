@@ -626,12 +626,6 @@ function covisca_migrate(PDO $db): void {
         $db->exec('ALTER TABLE products ADD COLUMN stock_code TEXT');
     }
 
-    // Ürün kapak fotoğrafı (Trendyol CDN) — komisyon tarifesi/star ekranlarında gösterilir
-    $prodCols3 = array_column($db->query('PRAGMA table_info(products)')->fetchAll(PDO::FETCH_ASSOC), 'name');
-    if (!in_array('image_url', $prodCols3, true)) {
-        $db->exec('ALTER TABLE products ADD COLUMN image_url TEXT');
-    }
-
     // Satıcı paneli ürünleri için Trendyol ürün içerik ID'si (buybox eşleştirmesi)
     $prodCols2 = array_column($db->query('PRAGMA table_info(products)')->fetchAll(PDO::FETCH_ASSOC), 'name');
     if (!in_array('product_id', $prodCols2, true)) {
