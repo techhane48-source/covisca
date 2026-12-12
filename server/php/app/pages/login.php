@@ -116,15 +116,36 @@ function app_login_page(PDO $db): void {
   <div class="auth-card">
     <aside class="auth-side">
       <div>
-        <div class="brand-name"><img src="/assets/brand/covisca-logo.svg" alt="Covisca" style="height:30px;display:block;filter:brightness(0) invert(1)"></div>
-        <p style="margin-top:8px">Trendyol ve Hepsiburada satıcıları için gerçek net kâr.</p>
+        <div class="brand-name"><img src="/assets/brand/covisca-logo-koyu-zemin.svg" alt="Covisca"></div>
+        <h2 class="auth-side-h">Trendyol kârını<br><span class="grad-text">kuruşuna kadar</span> gör.</h2>
+        <p style="margin-top:12px">Maliyet, kargo, komisyon ve reklam tek ekranda birleşir — panel senkron edildikçe hesap kendiliğinden akar.</p>
       </div>
       <div style="display:grid;gap:10px">
         <span class="badge">Komisyon · Kargo · Net KDV · Stopaj</span>
         <span class="badge">Sipariş ve ürün bazında kârlılık</span>
         <span class="badge">Saatlik otomatik senkron</span>
       </div>
-      <p class="small" style="color:#A2938F">Trendyol satıcıları için gerçek net kâr takibi.</p>
+      <div class="calc playing" id="calc" aria-hidden="true">
+        <div class="c-order">
+          <div class="c-thumb"><img src="/assets/brand/covisca-simge.svg" alt=""></div>
+          <div>
+            <div style="font-size:12.5px;font-weight:700;color:#fff">ROMA Fon Perde 300×250</div>
+            <div style="font-size:10.5px;color:#8fa0c4">Sipariş #11929168797 · Trendyol</div>
+          </div>
+          <span style="margin-left:auto;font-size:9.5px;font-weight:800;color:#7ee2a8;letter-spacing:.08em">CANLI</span>
+        </div>
+        <div class="c-row"><span>Satış tutarı</span><b>429,90 ₺</b></div>
+        <div class="c-row cost"><span>Ürün maliyeti</span><b>−142,50 ₺</b></div>
+        <div class="c-row cost"><span>Kargo (desi 4)</span><b>−34,90 ₺</b></div>
+        <div class="c-row cost"><span>Trendyol komisyonu (%12,5)</span><b>−53,74 ₺</b></div>
+        <div class="c-row cost"><span>Reklam (Beyaz Rakip)</span><b>−21,00 ₺</b></div>
+        <div class="c-total">
+          <span class="lab">NET KÂR</span>
+          <span class="v" id="calcProfit">+0,00 ₺</span>
+          <span class="c-badge">KÂRLI ✓</span>
+        </div>
+        <div class="c-foot">Bu hesap panelinde her sipariş için otomatik yapılır</div>
+      </div>
     </aside>
 
     <div class="auth-form">
@@ -233,6 +254,30 @@ function app_login_page(PDO $db): void {
     </div>
   </div>
 </div>
+<script>
+(function () {
+  var el = document.getElementById('calc');
+  if (!el) return;
+  var target = 177.76;
+  function fmt(v) { return '+' + v.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺'; }
+  function play() {
+    el.classList.remove('playing'); void el.offsetWidth; el.classList.add('playing');
+    var p = document.getElementById('calcProfit');
+    if (!p) return;
+    var t0 = performance.now(), delay = 2200, dur = 1400;
+    p.textContent = '+0,00 ₺';
+    var iv = setInterval(function () {
+      var e = performance.now() - t0;
+      if (e < delay) return;
+      var k = Math.min(1, (e - delay) / dur);
+      p.textContent = fmt(target * k);
+      if (k >= 1) clearInterval(iv);
+    }, 50);
+  }
+  play();
+  setInterval(play, 6200);
+})();
+</script>
 </body>
 </html>
 <?php

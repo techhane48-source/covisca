@@ -75,7 +75,7 @@ function app_verify_page(PDO $db): void {
   <div class="auth-card">
     <aside class="auth-side">
       <div>
-        <div class="brand-name">covisca</div>
+        <div class="brand-name"><img src="/assets/brand/covisca-logo-koyu-zemin.svg" alt="Covisca"></div>
         <p style="margin-top:8px">Hesap güvenliği</p>
       </div>
       <div style="display:grid;gap:10px">
@@ -83,7 +83,7 @@ function app_verify_page(PDO $db): void {
         <span class="badge">5 dakika geçerli</span>
         <span class="badge">5 yanlış deneme sınırı</span>
       </div>
-      <p class="small" style="color:#A2938F">Doğrulama tamamlanmadan panel yetkileri açılmaz.</p>
+      <p class="small" style="color:#8fa0c4">Doğrulama tamamlanmadan panel yetkileri açılmaz.</p>
     </aside>
 
     <div class="auth-form">
@@ -102,9 +102,9 @@ function app_verify_page(PDO $db): void {
         <input type="hidden" name="action" value="verify">
         <div class="field">
           <label for="code">Doğrulama kodu</label>
-          <input class="input" id="code" name="code" inputmode="numeric" autocomplete="one-time-code"
-                 pattern="[0-9]{6}" maxlength="6" placeholder="000000" required autofocus
-                 style="letter-spacing:6px;font-size:22px;text-align:center">
+          <input class="input code-input" id="code" name="code" inputmode="numeric" autocomplete="one-time-code"
+                 pattern="[0-9]{6}" maxlength="6" placeholder="000000" required autofocus>
+          <div class="hint" style="text-align:center">Bu kod 5 dakika boyunca geçerlidir.</div>
         </div>
         <button class="btn" type="submit" style="width:100%">Doğrula</button>
       </form>
