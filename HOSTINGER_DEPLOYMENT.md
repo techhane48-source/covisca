@@ -1076,3 +1076,37 @@ user 8 tarife 1162/1162. Smoke 17/20 (3 fail bilinen: cost_missing user2/user8 +
 - killed PHP istekleri `sync_locks`'ta 15 dk TTL'li ÖLÜ kilit bırakır → `?force=1` temizlik script'i kullanıldı
   (normalize edilebilir: cronda `sync_locks_stale()` zaten var, ama ilk 15 dk içinde manuel temizlik gerekti).
 - Cron ile eşzamanlı yazışmada "database is locked": geçici script'lerde `PRAGMA busy_timeout` + retry döngüsü eklendi.
+
+
+---
+
+## 46. DESIGN SYSTEM v1 — ÖNİZLEMEYLE BİREBİR TAMAMLANDI (12 Aralık 2026)
+
+**Kapsam:** Kurucu onaylı `tasarim-onizleme/` galerisi canlıya birebir uygulandı.
+Commit'ler: `c8e8c1b` (Faz 0) → `f0bdd1b` (1a) → `d5c7baa` (1b) → `ff30dce` (2a) →
+`a5a78ff` (2b) → `af5fb8f` (2b+) → `7a1c778` (2c) → `c1413a6` (Faz 3) →
+`6ebeaae` (tarife birebir) → `8c2b421` (Star) → `980451c` (Adım A) →
+`c78e7fa` (Plus/Flash) → `9a29a12` (İndirim/Kampanya/Uyarı/barlar).
+
+**Tamamlananlar:**
+- Faz 0-3: tokens.css + app.css reskin (sınıf sözleşmeleri korundu), dark sidebar,
+  breadcrumb/avatar topbar, login oynayan kâr animasyonu, verify segmentli kod,
+  Dashboard premium alan grafiği + gider donut'ı + son sipariş fotoğrafları,
+  ortak `lib/how_modal.php` v2 modal (banner + sol ürün kartı + gider kalemleri).
+- Fotoğraf zinciri: `products.image_url` her promosyon/rapor hücresinde (harf fallback).
+- Tarife/Star/Plus/Flash: aynı `.pcard/.prow/.bgrid/.bcell` kart düzeni, v2 modal,
+  bant hücresine tıklayınca seçim (`how_modal_js` ortak handler), varyant kartları.
+- İndirimler/Kampanyalar: bilgi bandı + zoom başlığı + kart tablosu; seçim/ihracat
+  sözleşmeleri (`pick[]`, Kampanya `camp-pick`) korundu; kampanyada fotoğraf + how eklendi.
+- Uyarılar: `urow` kartları (ikon | metin | aksiyon); Kategori/Reklam: gradyan `hbar` barları.
+- Sidebar: katlanır gruplar (localStorage) + menü arama. Dashboard: bugün/dün → saatlik grafik.
+- Public site metinleri önizlemeyle birebir (hero, adımlar, özellikler, fiyat başlığı, CTA).
+
+**Doğrulama (son tur):** tüm rotalar pageprobe (u=6) fatal'sız — Flash 202 bcell/200 how,
+Star expanded varyantlar, İndirim/Kampanya/Uyarı/Kategori/Reklam render. Smoke: **17/20 PASS**
+(kalan 3 FAIL bilinen veri durumu: user2/user8 cost_missing + 1 eski fatal; regresyon yok).
+
+**Dersler:**
+- Probe scripti REQUEST_URI'yi kurar ama `$_GET` kendi parametrelerinde kalır →
+  dönem parametreli sayfalar (dashboard saatlik) probda `&period=today` olarak probe GET'ine eklenmeli.
+- PowerShell curl çıktısı UTF-8'i bozuyor; Türkçe metin sayımı PHP üzerinden (dosyaya yazıp) yapılmalı.
