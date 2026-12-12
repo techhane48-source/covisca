@@ -342,6 +342,15 @@ function app_report_categories_page(PDO $db): void {
     app_report_tabs('/panel/rapor/kategori-karlilik', $period);
     ?>
 
+    <?php if ($rows): $maxP = 0.0; foreach ($rows as $r0) { $maxP = max($maxP, abs((float)$r0['profit'])); } ?>
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-head"><h3>Kategori kâr dağılımı</h3></div>
+      <?php foreach (array_slice($rows, 0, 8) as $r): $w = $maxP > 0 ? max(4.0, abs((float)$r['profit']) / $maxP * 100) : 0.0; ?>
+        <div class="hbar-row"><span><?= view_e((string)$r['category']) ?></span><div class="hbar-track"><div class="hbar-fill<?= (float)$r['profit'] < 0 ? ' neg' : '' ?>" style="width:<?= calc_format($w) ?>%"></div></div><b class="num"><?= view_money((float)$r['profit']) ?></b></div>
+      <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
+
     <div class="mcard">
       <div class="mtable-wrap">
         <table class="mtable">

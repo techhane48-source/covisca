@@ -73,7 +73,7 @@ function app_report_ads_page(PDO $db): void {
       <div class="kpi">
         <div class="kpi-label">Kâr tutarı</div>
         <div class="kpi-value"><?= view_money($profit) ?></div>
-        <div class="kpi-foot">reklam hariç</div>
+        <div class="kpi-foot">reklam hariç · tüm siparişler <?= how_button(['price' => $sale, 'cost' => max(0.0, $sale - $profit), 'cargo' => 0, 'kar' => $profit, 'title' => 'Dönem toplam kârı', 'size' => view_date_range($fromSql, $toSql), 'lab' => 'Toplam net kâr']) ?></div>
       </div>
       <div class="kpi is-hero">
         <div class="kpi-label">Reklam / Satış</div>
@@ -81,6 +81,15 @@ function app_report_ads_page(PDO $db): void {
         <div class="kpi-foot">Reklam / Kâr <?= $profit > 0 ? view_pct($ads / $profit * 100) : '—' ?></div>
       </div>
     </div>
+
+    <?php if ($types): $maxD = 0.0; foreach ($types as $t0) { $maxD = max($maxD, (float)$t0['d']); } ?>
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-head"><h3>Reklam gider dağılımı</h3><span class="spacer"></span><span class="badge info">ACOS / ROAS</span></div>
+      <?php foreach ($types as $t): $w = $maxD > 0 ? max(4.0, (float)$t['d'] / $maxD * 100) : 0.0; ?>
+        <div class="hbar-row"><span><?= view_e((string)$t['transaction_type']) ?></span><div class="hbar-track"><div class="hbar-fill" style="width:<?= calc_format($w) ?>%"></div></div><b class="num"><?= view_money((float)$t['d']) ?></b></div>
+      <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
 
     <div class="mcard">
       <div class="mtable-wrap">

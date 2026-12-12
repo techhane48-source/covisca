@@ -250,6 +250,7 @@ function app_discounts_page(PDO $db): void {
         ? view_date((string)$upload['created_at']) . ' · ' . (int)$upload['row_count'] . ' ürün · ' . count($groups) . ' ürün kartı'
         : 'Trendyol İndirim Excel dosyanızı yükleyin');
     ?>
+    <div class="info-banner"><span>ℹ</span><span>Kargo tutarı, ürün ayarlarınızdaki desi ve teslimat tipiyle tahmini hesaplanır. Gerçek siparişte pazaryerinin bildirdiği desi ve kargo faturası farklı olabilir.</span><a href="/panel/urunler" style="margin-left:auto">Ürün ayarlarında desiyi düzenle ›</a></div>
 
     <div class="card" style="margin-bottom:14px">
       <form method="post" enctype="multipart/form-data" action="<?= view_e($base) ?>">
@@ -303,6 +304,8 @@ function app_discounts_page(PDO $db): void {
       <div class="mcard">
         <div class="mcard-head" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">
           <strong>İndirimler Kârlılık Analizi</strong>
+          <span class="small muted"><?= count($rows) ?> kayıt · <?= count($groups) ?> ürün kartı</span>
+          <div class="mzoom"><button type="button" class="mzoom-btn" data-zoom="0.85">A−</button><span class="mzoom-val" id="zoom-label">100%</span><button type="button" class="mzoom-btn" data-zoom="1">A+</button></div>
           <div style="display:flex;gap:8px;align-items:center">
             <select class="input input-sm" id="disc-basis" style="width:auto">
               <option value="margin">Kâr Marjı %</option>
@@ -310,8 +313,8 @@ function app_discounts_page(PDO $db): void {
               <option value="profit">Kâr Tutarı ₺</option>
             </select>
             <input class="input input-sm" id="disc-min" placeholder="Eşik" inputmode="decimal" style="width:82px">
-            <button class="btn btn-ghost btn-sm" type="button" id="discThreshold">Eşiğe göre seç</button>
-            <button class="btn btn-ghost btn-sm" type="button" id="selectAll">Toplu Seçim</button>
+            <button class="btn btn-sm" type="button" id="discThreshold">Eşiğe göre seç</button>
+            <button class="btn btn-ghost btn-sm" type="button" id="selectAll">Toplu Seçim ▾</button>
             <button class="btn btn-sm" type="submit">Seçimlerimi Kaydet ve İndir</button>
           </div>
         </div>
@@ -320,47 +323,105 @@ function app_discounts_page(PDO $db): void {
         foreach ($groups as $gg) { foreach ($gg['items'] as $ii) { $allBc[] = (string)$ii['barcode']; } }
         $imgMap = products_image_map($db, $uid, 'trendyol', $allBc);
         ?>
-        <div class="mtable-wrap">
-          <table class="mtable">
-            <thead>
-              <tr>
-                <th></th><th>Ürün</th><th>Model</th><th class="num">Güncel Fiyat</th><th class="num">İndirimli Fiyat</th>
-                <th class="num">Kâr</th><th class="num">Kâr Marjı</th><th class="num">Kâr Oranı</th><th class="num">İndirim Maksimum Fiyatı</th>
-              </tr>
-            </thead>
-            <tbody>
-              <?php if (!$rows): ?><tr><td colspan="9" style="padding:26px;text-align:center;color:var(--muted)">Kayıt yok.</td></tr><?php endif; ?>
-              <?php foreach ($groups as $g): ?>
-                <?php foreach ($g['items'] as $i => $it): ?>
-                  <tr>
-                    <td><?php if ($i === 0): ?>
-                      <input type="checkbox" class="pick" name="pick[]" value="<?= view_e($it['barcode']) ?>"
-                             data-profit="<?= $it['calc'] !== null ? view_e((string)$it['calc']['profit']) : '' ?>"
-                             data-margin="<?= $it['calc'] !== null ? view_e((string)$it['calc']['margin']) : '' ?>"
-                             data-ratio="<?= $it['calc'] !== null ? view_e((string)$it['calc']['ratio']) : '' ?>">
-                    <?php endif; ?></td>
-                    <td style="min-width:240px">
-                      <div class="pcell"><?= prod_img($imgMap[(string)$it['barcode']] ?? '', mb_substr($it['title'] !== '' ? $it['title'] : $it['barcode'], 0, 1)) ?><div>
-                      <div class="mprod-title"><?= view_e($it['title'] !== '' ? $it['title'] : $it['barcode']) ?></div>
-                      <div class="mprod-meta mono"><?= view_e($it['barcode']) ?><?= $it['size'] !== '' ? ' · ' . view_e($it['size']) : '' ?><?= $it['rate'] !== null ? ' · komisyon %' . view_e((string)$it['rate']) : ' · komisyon oranı yok' ?></div>
-                      </div></div>
-                    </td>
-                    <td><?= view_e($it['model_code']) ?></td>
-                    <td class="num"><?= view_money((float)$it['price']) ?></td>
-                    <td class="num"><?= view_money((float)$it['discounted']) ?></td>
-                    <td class="num"><?php if ($it['calc'] !== null): ?><strong><?= view_money($it['calc']['profit']) ?></strong> <?= how_button(['price' => (float)$it['discounted'], 'cost' => (float)($it['cost'] ?? 0), 'cargo' => (float)($cargoOverride ?? 0), 'kom' => (float)$it['discounted'] * (float)($it['rate'] ?? 0) / 100, 'kar' => (float)$it['calc']['profit'], 'title' => (string)$it['title'], 'size' => (string)$it['barcode'], 'foto' => (string)($imgMap[(string)$it['barcode']] ?? ''), 'lab' => 'İndirimli net kâr']) ?><?php else: ?>—<?php endif; ?></td>
-                    <td class="num"><?= $it['calc'] !== null ? view_pct($it['calc']['margin']) : '—' ?></td>
-                    <td class="num"><?= $it['calc'] !== null ? view_pct($it['calc']['ratio']) : '—' ?></td>
-                    <td class="num"><?= $it['break_even'] !== null ? view_money($it['break_even']) : '—' ?></td>
-                  </tr>
-                <?php endforeach; ?>
+        <div class="cards-wrap" id="cardsWrap">
+          <div class="thead" style="grid-template-columns:86px minmax(230px,1.3fr) repeat(4,minmax(150px,1fr)) 108px">
+            <div>Seçim</div><div>Ürün</div>
+            <div class="c">Güncel Fiyat</div><div class="c">İndirimli Fiyat</div><div class="c">Başabaş Fiyat</div><div class="c">Kâr Marjı</div>
+            <div>İndirim</div>
+          </div>
+          <?php if (!$rows): ?><div class="empty">Kayıt yok.</div><?php endif; ?>
+          <?php foreach ($groups as $g): $first = $g['items'][0]; ?>
+            <div class="pcard mrow">
+              <div class="prow" style="grid-template-columns:86px minmax(230px,1.3fr) repeat(4,minmax(150px,1fr)) 108px">
+                <div class="cvar">
+                  <input type="checkbox" class="pick" name="pick[]" value="<?= view_e($first['barcode']) ?>"
+                         data-profit="<?= $first['calc'] !== null ? view_e((string)$first['calc']['profit']) : '' ?>"
+                         data-margin="<?= $first['calc'] !== null ? view_e((string)$first['calc']['margin']) : '' ?>"
+                         data-ratio="<?= $first['calc'] !== null ? view_e((string)$first['calc']['ratio']) : '' ?>"
+                         style="width:18px;height:18px">
+                  <div class="vtoggle"><?= count($g['items']) ?><span>varyant</span></div>
+                </div>
+                <div class="cprod">
+                  <div class="pcell"><?= prod_img($imgMap[(string)$first['barcode']] ?? '', mb_substr($first['title'] !== '' ? $first['title'] : $first['barcode'], 0, 1)) ?><div>
+                  <div class="mprod-title"><?= view_e($first['title'] !== '' ? $first['title'] : $first['barcode']) ?></div>
+                  <div class="mprod-meta mono"><?= view_e($first['barcode']) ?><?= $first['size'] !== '' ? ' · ' . view_e($first['size']) : '' ?></div>
+                  <div class="mprod-meta">Model: <?= view_e($g['model_code'] !== '' ? $g['model_code'] : '—') ?> · Marka: <?= view_e($g['brand'] !== '' ? $g['brand'] : '—') ?><?= $first['rate'] !== null ? ' · komisyon %' . view_e((string)$first['rate']) : ' · komisyon oranı yok' ?></div>
+                  </div></div>
+                </div>
+                <div class="bgrid" style="grid-column:3 / span 4;grid-template-columns:repeat(4,minmax(0,1fr))">
+                  <div class="bcell">
+                    <div class="brange">Güncel fiyat</div>
+                    <div class="bd-price"><?= view_money((float)$first['price']) ?></div>
+                    <div class="bd-sub">komisyon <?= $first['rate'] !== null ? '%' . view_e((string)$first['rate']) : '—' ?></div>
+                  </div>
+                  <div class="bcell">
+                    <div class="brange">İndirimli fiyat</div>
+                    <div class="bd-price"><?= view_money((float)$first['discounted']) ?></div>
+                    <?php if ($first['calc'] !== null): ?>
+                      <div class="bd-profit num <?= $first['calc']['profit'] < 0 ? 'neg' : 'pos' ?>"><?= view_money($first['calc']['profit']) ?> <span class="bmarj">marj <?= view_pct($first['calc']['margin']) ?></span></div>
+                      <?= how_button(['price' => (float)$first['discounted'], 'cost' => (float)$first['calc']['cost'], 'cargo' => (float)$first['calc']['cargo'], 'kom' => (float)$first['calc']['commission'], 'stopaj' => (float)$first['calc']['stopaj'], 'kdv' => (float)$first['calc']['net_kdv'], 'hizmet' => (float)$first['calc']['service'], 'kar' => (float)$first['calc']['profit'], 'title' => (string)$first['title'], 'size' => (string)$first['barcode'], 'foto' => (string)($imgMap[(string)$first['barcode']] ?? ''), 'lab' => 'İndirimli net kâr']) ?>
+                    <?php else: ?><div class="mband-empty">hesaplanamadı</div><?php endif; ?>
+                  </div>
+                  <div class="bcell">
+                    <div class="brange">İndirim Maksimum Fiyatı</div>
+                    <div class="bd-price"><?= $first['break_even'] !== null ? view_money($first['break_even']) : '—' ?></div>
+                    <div class="bd-sub">bu fiyatın altına inilmemeli</div>
+                  </div>
+                  <div class="bcell">
+                    <div class="brange">Kâr Marjı / Oranı</div>
+                    <div class="bd-price"><?= $first['calc'] !== null ? view_pct($first['calc']['margin']) : '—' ?></div>
+                    <div class="bd-sub">oran <?= $first['calc'] !== null ? view_pct($first['calc']['ratio']) : '—' ?></div>
+                  </div>
+                </div>
+                <div class="cman">
+                  <div class="kpi-label">İndirim</div>
+                  <div class="bd-price" style="font-size:15px;font-weight:800"><?= str_contains($type, 'percentage') ? view_e((string)$value) . '%' : view_money($value) ?></div>
+                </div>
+              </div>
+              <?php foreach ($g['items'] as $it): ?>
+                <div class="vrow2">
+                  <div class="vrowhead">
+                    <span class="mprod-img sm<?= !empty($imgMap[(string)$it['barcode']] ?? '') ? ' has-photo' : '' ?>"><?php if (!empty($imgMap[(string)$it['barcode']] ?? '')): ?><img src="<?= view_e((string)$imgMap[(string)$it['barcode']]) ?>" alt="" loading="lazy" onerror="this.remove()"><?php else: ?>?<?php endif; ?></span>
+                    <div class="vheadinfo"><b><?= $it['size'] !== '' ? view_e($it['size']) : view_e($it['barcode']) ?></b><span class="mono"><?= view_e($it['barcode']) ?></span></div>
+                    <div class="vprice num"><?= view_money((float)$it['price']) ?> → <?= view_money((float)$it['discounted']) ?></div>
+                    <div class="vmatch">komisyon <?= $it['rate'] !== null ? '%' . view_e((string)$it['rate']) : 'yok' ?></div>
+                  </div>
+                  <div class="bgrid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+                    <div class="bcell">
+                      <div class="brange">İndirimli net kâr</div>
+                      <?php if ($it['calc'] !== null): ?>
+                        <div class="bd-profit num <?= $it['calc']['profit'] < 0 ? 'neg' : 'pos' ?>"><?= view_money($it['calc']['profit']) ?> <span class="bmarj">marj <?= view_pct($it['calc']['margin']) ?></span></div>
+                        <?= how_button(['price' => (float)$it['discounted'], 'cost' => (float)$it['calc']['cost'], 'cargo' => (float)$it['calc']['cargo'], 'kom' => (float)$it['calc']['commission'], 'stopaj' => (float)$it['calc']['stopaj'], 'kdv' => (float)$it['calc']['net_kdv'], 'hizmet' => (float)$it['calc']['service'], 'kar' => (float)$it['calc']['profit'], 'title' => (string)$it['title'], 'size' => (string)$it['barcode'], 'foto' => (string)($imgMap[(string)$it['barcode']] ?? ''), 'lab' => 'İndirimli net kâr']) ?>
+                      <?php else: ?><div class="mband-empty">hesaplanamadı</div><?php endif; ?>
+                    </div>
+                    <div class="bcell">
+                      <div class="brange">Başabaş fiyat</div>
+                      <div class="bd-price"><?= $it['break_even'] !== null ? view_money($it['break_even']) : '—' ?></div>
+                    </div>
+                    <div class="bcell">
+                      <div class="brange">Kâr oranı</div>
+                      <div class="bd-price"><?= $it['calc'] !== null ? view_pct($it['calc']['ratio']) : '—' ?></div>
+                    </div>
+                  </div>
+                </div>
               <?php endforeach; ?>
-            </tbody>
-          </table>
+            </div>
+          <?php endforeach; ?>
         </div>
       </div>
     </form>
     <script>
+      (function () {
+        var table = document.getElementById('cardsWrap');
+        var label = document.getElementById('zoom-label');
+        document.querySelectorAll('[data-zoom]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var z = parseFloat(b.getAttribute('data-zoom')) || 1;
+            if (table) table.style.fontSize = (z * 100) + '%';
+            if (label) label.textContent = Math.round(z * 100) + '%';
+          });
+        });
+      })();
       document.getElementById('selectAll')?.addEventListener('click', function () {
         var boxes = document.querySelectorAll('input.pick');
         var all = Array.prototype.every.call(boxes, function (b) { return b.checked; });

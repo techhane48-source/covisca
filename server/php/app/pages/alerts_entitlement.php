@@ -142,46 +142,39 @@ function app_alerts_page(PDO $db): void {
       <a class="btn btn-ghost" href="/panel/uyarilar">Temizle</a>
     </form>
 
-    <div class="mcard">
-      <div class="mtable-wrap">
-        <?php if ($tab === 'marj'): ?>
-        <table class="mtable">
-          <thead><tr><th>Ürün</th><th>Barkod</th><th>Kategori</th><th class="num">Satış</th><th class="num">Maliyet</th><th class="num">Kâr</th><th class="num">Marj</th><th></th></tr></thead>
-          <tbody>
-            <?php if (!$rows): ?><tr><td colspan="8" style="padding:26px;text-align:center;color:var(--muted)">Eşiğin altında ürün yok.</td></tr><?php endif; ?>
-            <?php foreach ($rows as $r): ?>
-              <tr>
-                <td style="min-width:220px;white-space:normal"><div class="pcell"><?= prod_img($imgMap[(string)$r['barcode']] ?? '', mb_substr((string)($r['name'] ?? '?'), 0, 1)) ?><div class="ptitle"><?= view_e((string)($r['name'] ?? '')) ?></div></div></td>
-                <td class="mono"><?= view_e((string)$r['barcode']) ?></td>
-                <td><?= view_e((string)($r['category'] !== '' ? $r['category'] : '—')) ?></td>
-                <td class="num"><?= view_money((float)$r['price']) ?></td>
-                <td class="num"><?= view_money((float)$r['cost']) ?></td>
-                <td class="num" style="color:<?= (float)$r['profit'] < 0 ? '#c01048' : 'inherit' ?>"><strong><?= view_money((float)$r['profit']) ?></strong> <?= how_button(['price' => (float)$r['price'], 'cost' => (float)$r['cost'], 'cargo' => 0, 'kar' => (float)$r['profit'], 'title' => (string)($r['name'] ?? ''), 'size' => 'Marj %' . calc_format((float)$r['margin']), 'barcode' => (string)$r['barcode'], 'foto' => (string)($imgMap[(string)$r['barcode']] ?? ''), 'lab' => 'Ürün net kârı']) ?></td>
-                <td class="num"><?= view_pct((float)$r['margin']) ?></td>
-                <td><a class="btn btn-sm" href="/panel/urunler?q=<?= urlencode((string)$r['barcode']) ?>">Düzenle</a></td>
-              </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
-        <?php else: ?>
-        <table class="mtable">
-          <thead><tr><th>Ürün</th><th>Barkod</th><th>Kategori</th><th class="num">Satış</th><th class="num">Stok</th><th></th></tr></thead>
-          <tbody>
-            <?php if (!$rows): ?><tr><td colspan="6" style="padding:26px;text-align:center;color:var(--muted)">Maliyeti eksik ürün yok.</td></tr><?php endif; ?>
-            <?php foreach ($rows as $r): ?>
-              <tr>
-                <td style="min-width:240px;white-space:normal"><div class="pcell"><?= prod_img($imgMap[(string)$r['barcode']] ?? '', mb_substr((string)($r['name'] ?? '?'), 0, 1)) ?><div class="ptitle"><?= view_e((string)($r['name'] ?? '')) ?></div></div></td>
-                <td class="mono"><?= view_e((string)$r['barcode']) ?></td>
-                <td><?= view_e((string)($r['category'] ?? '—')) ?></td>
-                <td class="num"><?= $r['price'] !== null ? view_money((float)$r['price']) : '—' ?></td>
-                <td class="num"><?= $r['stock'] !== null ? calc_format((float)$r['stock']) : '—' ?></td>
-                <td><a class="btn btn-sm" href="/panel/urunler?q=<?= urlencode((string)$r['barcode']) ?>">Maliyet gir</a></td>
-              </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
+    <div class="mcard" style="background:none;border:0;box-shadow:none;padding:0">
+      <?php if ($tab === 'marj'): ?>
+        <?php if (!$rows): ?>
+          <div class="urow"><div class="uicon" style="background:var(--success-tint)">✓</div><div class="utext"><b>Sistem sağlıklı</b><span>Eşiğin altında ürün yok — tüm ürünler hedef marjın üstünde.</span></div><div class="uact"></div></div>
         <?php endif; ?>
-      </div>
+        <?php foreach ($rows as $r): $neg = (float)$r['profit'] < 0; ?>
+          <div class="urow">
+            <div class="uicon" style="background:<?= $neg ? 'var(--danger-tint)' : 'var(--warn-tint)' ?>"><?= $neg ? '!' : '⚠' ?></div>
+            <div class="utext">
+              <b><?= view_e((string)($r['name'] ?? '')) ?></b>
+              <span><?= view_e((string)($r['category'] !== '' ? $r['category'] : '—')) ?> · <span class="mono"><?= view_e((string)$r['barcode']) ?></span> · Satış <?= view_money((float)$r['price']) ?> · Maliyet <?= view_money((float)$r['cost']) ?> · Kâr <strong style="color:<?= $neg ? 'var(--danger)' : 'inherit' ?>"><?= view_money((float)$r['profit']) ?></strong> (marj <?= view_pct((float)$r['margin']) ?>)</span>
+            </div>
+            <div class="uact">
+              <a class="btn btn-ghost btn-sm" href="/panel/urunler?q=<?= urlencode((string)$r['barcode']) ?>">Düzenle</a>
+              <?= how_button(['price' => (float)$r['price'], 'cost' => (float)$r['cost'], 'cargo' => 0, 'kar' => (float)$r['profit'], 'title' => (string)($r['name'] ?? ''), 'size' => 'Marj %' . calc_format((float)$r['margin']), 'barcode' => (string)$r['barcode'], 'foto' => (string)($imgMap[(string)$r['barcode']] ?? ''), 'lab' => 'Ürün net kârı']) ?>
+            </div>
+          </div>
+        <?php endforeach; ?>
+      <?php else: ?>
+        <?php if (!$rows): ?>
+          <div class="urow"><div class="uicon" style="background:var(--success-tint)">✓</div><div class="utext"><b>Sistem sağlıklı</b><span>Maliyeti eksik ürün yok — tüm ürünlerin maliyeti girilmiş.</span></div><div class="uact"></div></div>
+        <?php endif; ?>
+        <?php foreach ($rows as $r): ?>
+          <div class="urow">
+            <div class="uicon" style="background:var(--warn-tint)">⚠</div>
+            <div class="utext">
+              <b><?= view_e((string)($r['name'] ?? '')) ?></b>
+              <span><?= view_e((string)($r['category'] ?? '—')) ?> · <span class="mono"><?= view_e((string)$r['barcode']) ?></span> · Satış <?= $r['price'] !== null ? view_money((float)$r['price']) : '—' ?> · Stok <?= $r['stock'] !== null ? calc_format((float)$r['stock']) : '—' ?></span>
+            </div>
+            <div class="uact"><a class="btn btn-ghost btn-sm" href="/panel/urunler?q=<?= urlencode((string)$r['barcode']) ?>">Maliyet gir</a></div>
+          </div>
+        <?php endforeach; ?>
+      <?php endif; ?>
       <?php if ($count > 500): ?><div class="hint">İlk 500 ürün gösteriliyor — daraltmak için filtre kullanın.</div><?php endif; ?>
     </div>
     <?php

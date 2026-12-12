@@ -792,3 +792,17 @@ table.data tbody tr:hover td, table.table tbody tr:hover td { background: #f8faf
 .nav-group.collapsed .nav-title-btn::after { transform: rotate(-90deg); }
 .nav-item.nav-hide { display: none; }
 .nav-group.nav-hide { display: none; }
+/* bant alt açıklama + yatay gradyan barlar (kategori/reklam raporları) */
+.bd-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.hbar-row {
+  display: grid; grid-template-columns: minmax(140px,220px) 1fr 110px;
+  gap: 10px; align-items: center; padding: 5px 0; font-size: 12px;
+}
+.hbar-row > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hbar-row .hbar-track {
+  height: 12px; background: #eef2fb; border-radius: 6px;
+  overflow: hidden; display: block; flex: none; width: auto;
+}
+.hbar-row .hbar-fill { height: 100%; border-radius: 6px; min-height: 0; }
+.hbar-row b.num { text-align: right; }
+.uact .btn { margin-right: 6px; }
