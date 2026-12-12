@@ -12,6 +12,8 @@ require_once __DIR__ . '/../../lib/settings.php';
 require_once __DIR__ . '/../../lib/cargo.php';
 require_once __DIR__ . '/../../lib/xlsx.php';
 require_once __DIR__ . '/../../lib/xlsx_write.php';
+require_once __DIR__ . '/../../lib/prodphoto.php';
+require_once __DIR__ . '/../../lib/how_modal.php';
 
 function app_plus_page(PDO $db): void {
     $uid = app_require_user();
@@ -270,8 +272,9 @@ function app_plus_page(PDO $db): void {
           <thead><tr><th>Ürün</th><th class="num">Stok</th><th class="num">Güncel TSF</th><th class="c-band">Plus Fiyatı</th></tr></thead>
           <tbody>
             <?php if (!$items): ?><tr><td colspan="4" style="padding:24px;text-align:center;color:var(--muted)">Kayıt yok.</td></tr><?php endif; ?>
+            <?php $imgMap = products_image_map($db, $uid, 'trendyol', array_column($items, 'barcode')); ?>
             <?php foreach ($items as $it):
-                $st = $db->prepare("SELECT cost, cost_vat, desi, kdv, commission_rate FROM products WHERE user_id=? AND marketplace='trendyol' AND barcode=?");
+                $st = $db->prepare("SELECT cost, cargo, cost_vat, desi, kdv, commission_rate FROM products WHERE user_id=? AND marketplace='trendyol' AND barcode=?");
                 $st->execute([$uid, (string)$it['barcode']]);
                 $prod = $st->fetch(PDO::FETCH_ASSOC) ?: null;
                 $rate = $it['plus_commission'] !== null ? (float)$it['plus_commission'] : (float)($prod['commission_rate'] ?? 21.0);
@@ -281,9 +284,11 @@ function app_plus_page(PDO $db): void {
             ?>
               <tr class="mrow" id="pl-<?= (int)$it['id'] ?>">
                 <td style="min-width:260px">
+                  <div class="pcell"><?= prod_img($imgMap[(string)$it['barcode']] ?? '', mb_substr((string)$it['title'], 0, 1)) ?><div>
                   <div class="mprod-title"><?= view_e((string)$it['title']) ?></div>
                   <div class="mprod-meta mono"><?= view_e((string)$it['barcode']) ?></div>
                   <div class="mprod-meta"><?= view_e((string)$it['category']) ?></div>
+                  </div></div>
                   <?php if ($lv === null): ?><span class="badge warn" style="margin-top:4px">maliyet yok</span><?php endif; ?>
                   <span class="badge ok" style="margin-top:4px<?= $isSel ? '' : ';display:none' ?>">seçili: <?= $isSel ? view_money((float)$it['selected_price']) : '' ?></span>
                 </td>
@@ -294,7 +299,7 @@ function app_plus_page(PDO $db): void {
                     <div class="band-range">Plus müşteri fiyatı</div>
                     <div class="band-price"><?= $price !== null ? view_money($price) : '—' ?></div>
                     <div class="band-row"><span class="band-label">Komisyon</span><span class="band-rate">%<?= calc_format($rate) ?></span></div>
-                    <?php if ($lv !== null): ?><div class="mprofit<?= $lv['profit'] < 0 ? ' neg' : '' ?>"><?= view_money($lv['profit']) ?> Kâr (<?= view_pct($lv['margin']) ?>)</div>
+                    <?php if ($lv !== null): ?><div class="mprofit<?= $lv['profit'] < 0 ? ' neg' : '' ?>"><?= view_money($lv['profit']) ?> Kâr (<?= view_pct($lv['margin']) ?>)</div> <?= how_button(['price' => (float)$price, 'cost' => (float)$prod['cost'], 'cargo' => (float)($prod['cargo'] ?? 0), 'kom' => (float)$price * $rate / 100, 'kar' => (float)$lv['profit'], 'title' => (string)$it['title'], 'size' => (string)$it['barcode'], 'foto' => (string)($imgMap[(string)$it['barcode']] ?? ''), 'lab' => 'Plus net kârı']) ?>
                     <?php else: ?><div class="mprofit" style="background:#F3EFED;color:#8D7F7C">maliyet yok</div><?php endif; ?>
                     <form method="post" action="<?= $base ?>" class="plus-select-form">
                       <?= csrf_field() ?>
@@ -339,6 +344,8 @@ function app_plus_page(PDO $db): void {
       })();
     </script>
     <?php
+    echo how_modal_html();
+    echo how_modal_js();
     app_layout_end();
 }
 

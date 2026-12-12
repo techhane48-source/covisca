@@ -11,6 +11,8 @@ require_once __DIR__ . '/../../lib/discounts.php';
 require_once __DIR__ . '/../../lib/settings.php';
 require_once __DIR__ . '/../../lib/xlsx.php';
 require_once __DIR__ . '/../../lib/xlsx_write.php';
+require_once __DIR__ . '/../../lib/prodphoto.php';
+require_once __DIR__ . '/../../lib/how_modal.php';
 
 function discounts_base(): string {
     return '/panel/promosyon/indirimler';
@@ -313,6 +315,11 @@ function app_discounts_page(PDO $db): void {
             <button class="btn btn-sm" type="submit">Seçimlerimi Kaydet ve İndir</button>
           </div>
         </div>
+        <?php
+        $allBc = [];
+        foreach ($groups as $gg) { foreach ($gg['items'] as $ii) { $allBc[] = (string)$ii['barcode']; } }
+        $imgMap = products_image_map($db, $uid, 'trendyol', $allBc);
+        ?>
         <div class="mtable-wrap">
           <table class="mtable">
             <thead>
@@ -333,13 +340,15 @@ function app_discounts_page(PDO $db): void {
                              data-ratio="<?= $it['calc'] !== null ? view_e((string)$it['calc']['ratio']) : '' ?>">
                     <?php endif; ?></td>
                     <td style="min-width:240px">
+                      <div class="pcell"><?= prod_img($imgMap[(string)$it['barcode']] ?? '', mb_substr($it['title'] !== '' ? $it['title'] : $it['barcode'], 0, 1)) ?><div>
                       <div class="mprod-title"><?= view_e($it['title'] !== '' ? $it['title'] : $it['barcode']) ?></div>
                       <div class="mprod-meta mono"><?= view_e($it['barcode']) ?><?= $it['size'] !== '' ? ' · ' . view_e($it['size']) : '' ?><?= $it['rate'] !== null ? ' · komisyon %' . view_e((string)$it['rate']) : ' · komisyon oranı yok' ?></div>
+                      </div></div>
                     </td>
                     <td><?= view_e($it['model_code']) ?></td>
                     <td class="num"><?= view_money((float)$it['price']) ?></td>
                     <td class="num"><?= view_money((float)$it['discounted']) ?></td>
-                    <td class="num"><strong><?= $it['calc'] !== null ? view_money($it['calc']['profit']) : '—' ?></strong></td>
+                    <td class="num"><?php if ($it['calc'] !== null): ?><strong><?= view_money($it['calc']['profit']) ?></strong> <?= how_button(['price' => (float)$it['discounted'], 'cost' => (float)($it['cost'] ?? 0), 'cargo' => (float)($cargoOverride ?? 0), 'kom' => (float)$it['discounted'] * (float)($it['rate'] ?? 0) / 100, 'kar' => (float)$it['calc']['profit'], 'title' => (string)$it['title'], 'size' => (string)$it['barcode'], 'foto' => (string)($imgMap[(string)$it['barcode']] ?? ''), 'lab' => 'İndirimli net kâr']) ?><?php else: ?>—<?php endif; ?></td>
                     <td class="num"><?= $it['calc'] !== null ? view_pct($it['calc']['margin']) : '—' ?></td>
                     <td class="num"><?= $it['calc'] !== null ? view_pct($it['calc']['ratio']) : '—' ?></td>
                     <td class="num"><?= $it['break_even'] !== null ? view_money($it['break_even']) : '—' ?></td>
@@ -372,5 +381,7 @@ function app_discounts_page(PDO $db): void {
       <div class="card" style="padding:26px;text-align:center;color:var(--muted)">Henüz dosya yüklenmedi.</div>
     <?php endif; ?>
     <?php
+    echo how_modal_html();
+    echo how_modal_js();
     app_layout_end();
 }

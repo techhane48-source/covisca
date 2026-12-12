@@ -625,6 +625,9 @@ function covisca_migrate(PDO $db): void {
     if (!in_array('stock_code', $prodCols, true)) {
         $db->exec('ALTER TABLE products ADD COLUMN stock_code TEXT');
     }
+    if (!in_array('image_url', $prodCols, true)) {
+        $db->exec('ALTER TABLE products ADD COLUMN image_url TEXT');
+    }
 
     // Satıcı paneli ürünleri için Trendyol ürün içerik ID'si (buybox eşleştirmesi)
     $prodCols2 = array_column($db->query('PRAGMA table_info(products)')->fetchAll(PDO::FETCH_ASSOC), 'name');

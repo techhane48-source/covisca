@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/campaigns.php';
+require_once __DIR__ . '/../../lib/prodphoto.php';
+require_once __DIR__ . '/../../lib/how_modal.php';
 require_once __DIR__ . '/reports.php';
 
 function campaigns_base_url(): string {
@@ -58,7 +60,7 @@ function app_campaigns_page(PDO $db): void {
     </form>
 
     <div class="kpi-grid">
-      <div class="kpi"><div class="kpi-label">Kâr</div><div class="kpi-value"><?= view_money($tot['profit']) ?></div><div class="kpi-foot">kampanya toplamı</div></div>
+      <div class="kpi"><div class="kpi-label">Kâr</div><div class="kpi-value"><?= view_money($tot['profit']) ?></div><div class="kpi-foot">kampanya toplamı <?= how_button(['price' => (float)$tot['gross'], 'cost' => (float)$tot['cost'], 'cargo' => 0, 'reklam' => (float)$tot['discount'], 'kar' => (float)$tot['profit'], 'title' => 'Kampanya toplamı', 'lab' => 'Kampanya net kârı']) ?></div></div>
       <div class="kpi"><div class="kpi-label">Satış</div><div class="kpi-value"><?= view_money($tot['sale']) ?></div><div class="kpi-foot"><?= (int)$tot['qty'] ?> adet</div></div>
       <div class="kpi"><div class="kpi-label">Brüt ciro</div><div class="kpi-value"><?= view_money($tot['gross']) ?></div><div class="kpi-foot">indirim öncesi</div></div>
       <div class="kpi"><div class="kpi-label">İndirim</div><div class="kpi-value"><?= view_money($tot['discount']) ?></div><div class="kpi-foot"><?= $tot['gross'] > 0 ? view_pct($tot['discount'] / $tot['gross'] * 100) : '—' ?></div></div>
@@ -77,7 +79,7 @@ function app_campaigns_page(PDO $db): void {
             <?php foreach ($rows as $r): ?>
               <tr>
                 <td style="min-width:260px"><div class="mprod-title"><?= view_e($r['name']) ?></div></td>
-                <td class="num"><strong><?= view_money($r['profit']) ?></strong></td>
+                <td class="num"><strong><?= view_money($r['profit']) ?></strong> <?= how_button(['price' => (float)$r['gross'], 'cost' => (float)$r['cost'], 'cargo' => 0, 'reklam' => (float)$r['discount'], 'kar' => (float)$r['profit'], 'title' => (string)$r['name'], 'size' => 'Kampanya özeti', 'lab' => 'Kampanya net kârı']) ?></td>
                 <td class="num"><?= view_money($r['sale']) ?></td>
                 <td class="num"><?= view_money($r['cost']) ?></td>
                 <td class="num"><?= view_money($r['gross']) ?></td>
@@ -95,6 +97,8 @@ function app_campaigns_page(PDO $db): void {
       </div>
     </div>
     <?php
+    echo how_modal_html();
+    echo how_modal_js();
     app_layout_end();
 }
 
@@ -134,7 +138,7 @@ function app_campaign_detail_page(PDO $db): void {
     app_report_tabs('/panel/rapor/kampanya-karlilik', $period, ['kampanya' => $name]);
     ?>
     <div class="kpi-grid">
-      <div class="kpi"><div class="kpi-label">Kâr</div><div class="kpi-value"><?= view_money($tot['profit']) ?></div><div class="kpi-foot"><?= $tot['sale'] > 0 ? view_pct($tot['profit'] / $tot['sale'] * 100) : '—' ?> marj</div></div>
+      <div class="kpi"><div class="kpi-label">Kâr</div><div class="kpi-value"><?= view_money($tot['profit']) ?></div><div class="kpi-foot"><?= $tot['sale'] > 0 ? view_pct($tot['profit'] / $tot['sale'] * 100) : '—' ?> marj · <?= how_button(['price' => (float)$tot['gross'], 'cost' => (float)$tot['cost'], 'cargo' => 0, 'reklam' => (float)$tot['discount'], 'kar' => (float)$tot['profit'], 'title' => 'Kampanya toplamı', 'lab' => 'Kampanya net kârı']) ?></div></div>
       <div class="kpi"><div class="kpi-label">Satış</div><div class="kpi-value"><?= view_money($tot['sale']) ?></div><div class="kpi-foot"><?= (int)$tot['qty'] ?> adet</div></div>
       <div class="kpi"><div class="kpi-label">Maliyet</div><div class="kpi-value"><?= view_money($tot['cost']) ?></div></div>
       <div class="kpi"><div class="kpi-label">İndirim</div><div class="kpi-value"><?= view_money($tot['discount']) ?></div><div class="kpi-foot"><?= $tot['gross'] > 0 ? view_pct($tot['discount'] / $tot['gross'] * 100) : '—' ?> / brüt</div></div>
@@ -148,13 +152,16 @@ function app_campaign_detail_page(PDO $db): void {
           </thead>
           <tbody>
             <?php if (!$rows): ?><tr><td colspan="9" style="padding:26px;text-align:center;color:var(--muted)">Kayıt yok.</td></tr><?php endif; ?>
+            <?php $imgMap = products_image_map($db, $uid, 'trendyol', array_column($rows, 'barcode')); ?>
             <?php foreach ($rows as $r): ?>
               <tr>
                 <td style="min-width:280px">
+                  <div class="pcell"><?= prod_img($imgMap[(string)$r['barcode']] ?? '', mb_substr($r['title'] !== '' ? $r['title'] : $r['barcode'], 0, 1)) ?><div>
                   <div class="mprod-title"><?= view_e($r['title'] !== '' ? $r['title'] : $r['barcode']) ?></div>
                   <div class="mprod-meta mono"><?= view_e($r['barcode']) ?> · ID <?= view_e($r['product_id']) ?></div>
+                  </div></div>
                 </td>
-                <td class="num"><strong><?= view_money($r['profit']) ?></strong></td>
+                <td class="num"><strong><?= view_money($r['profit']) ?></strong> <?= how_button(['price' => (float)$r['gross'], 'cost' => (float)$r['cost'], 'cargo' => 0, 'reklam' => (float)$r['discount'], 'kar' => (float)$r['profit'], 'title' => (string)($r['title'] !== '' ? $r['title'] : $r['barcode']), 'size' => 'Kampanya · ' . (int)$r['qty'] . ' adet', 'barcode' => (string)$r['barcode'], 'foto' => (string)($imgMap[(string)$r['barcode']] ?? ''), 'lab' => 'Kampanya net kârı']) ?></td>
                 <td class="num"><?= view_money($r['sale']) ?></td>
                 <td class="num"><?= view_money($r['cost']) ?></td>
                 <td class="num"><?= view_money($r['gross']) ?></td>
@@ -169,5 +176,7 @@ function app_campaign_detail_page(PDO $db): void {
       </div>
     </div>
     <?php
+    echo how_modal_html();
+    echo how_modal_js();
     app_layout_end();
 }

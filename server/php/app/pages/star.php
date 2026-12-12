@@ -332,7 +332,7 @@ function app_star_page(PDO $db): void {
     if ($pageGroups) {
         $barcodes = array_map(static fn($g) => (string)$g['rep']['barcode'], $pageGroups);
         $in = implode(',', array_fill(0, count($barcodes), '?'));
-        $st = $db->prepare("SELECT barcode, cost, cost_vat, desi, kdv, commission_rate FROM products WHERE user_id = ? AND marketplace = 'trendyol' AND barcode IN ($in)");
+        $st = $db->prepare("SELECT barcode, cost, cost_vat, desi, kdv, commission_rate, image_url FROM products WHERE user_id = ? AND marketplace = 'trendyol' AND barcode IN ($in)");
         $st->execute(array_merge([$uid], $barcodes));
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) $products[(string)$p['barcode']] = $p;
     }
@@ -348,7 +348,7 @@ function app_star_page(PDO $db): void {
         foreach (array_chunk(array_values(array_unique($vb)), 400) as $chunk) {
             if (!$chunk) continue;
             $in = implode(',', array_fill(0, count($chunk), '?'));
-            $st = $db->prepare("SELECT barcode, cost, cost_vat, desi, kdv, commission_rate FROM products WHERE user_id = ? AND marketplace = 'trendyol' AND barcode IN ($in)");
+            $st = $db->prepare("SELECT barcode, cost, cost_vat, desi, kdv, commission_rate, image_url FROM products WHERE user_id = ? AND marketplace = 'trendyol' AND barcode IN ($in)");
             $st->execute(array_merge([$uid], $chunk));
             foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) $variantProducts[(string)$p['barcode']] = $p;
         }
@@ -376,7 +376,7 @@ function app_star_page(PDO $db): void {
             }
             $prod = $products[$hitBarcode] ?? null;
             if ($prod === null) {
-                $st = $db->prepare("SELECT barcode, cost, cost_vat, desi, kdv, commission_rate FROM products WHERE user_id = ? AND marketplace = 'trendyol' AND barcode = ?");
+                $st = $db->prepare("SELECT barcode, cost, cost_vat, desi, kdv, commission_rate, image_url FROM products WHERE user_id = ? AND marketplace = 'trendyol' AND barcode = ?");
                 $st->execute([$uid, $hitBarcode]);
                 $prod = $st->fetch(PDO::FETCH_ASSOC) ?: null;
             }
@@ -530,7 +530,7 @@ function app_star_page(PDO $db): void {
                   <?php endif; ?>
                 </td>
                 <td class="c-prod">
-                  <div class="mprod-img"><?= view_e(mb_substr($g['brand'] !== '' ? $g['brand'] : $g['title'], 0, 1)) ?></div>
+                  <div class="mprod-img<?= !empty($prod['image_url'] ?? '') ? ' has-photo' : '' ?>"><?php if (!empty($prod['image_url'] ?? '')): ?><img src="<?= view_e((string)$prod['image_url']) ?>" alt="" loading="lazy" onerror="this.remove()"><?php else: ?><?= view_e(mb_substr($g['brand'] !== '' ? $g['brand'] : $g['title'], 0, 1)) ?><?php endif; ?></div>
                   <div class="mprod-body">
                     <div class="mprod-title"><?= view_e($g['title']) ?></div>
                     <div class="mprod-meta">Kategori : <?= view_e($g['category']) ?></div>

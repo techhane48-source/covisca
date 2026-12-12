@@ -48,6 +48,9 @@ function map_approved_products(array $json): array {
                 'color' => $color,
                 'model_code' => (string)($content['productCode'] ?? $content['productMainId'] ?? $v['productCode'] ?? ''),
                 'product_id' => isset($content['contentId']) ? (string)$content['contentId'] : (isset($content['id']) ? (string)$content['id'] : null),
+                'image_url' => (isset($content['images'][0]['url']) && is_string($content['images'][0]['url']) && trim((string)$content['images'][0]['url']) !== '')
+                    ? trim((string)$content['images'][0]['url'])
+                    : (isset($v['images'][0]['url']) && is_string($v['images'][0]['url']) && trim((string)$v['images'][0]['url']) !== '' ? trim((string)$v['images'][0]['url']) : null),
             ];
         }
     }

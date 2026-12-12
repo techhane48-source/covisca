@@ -12,6 +12,8 @@ require_once __DIR__ . '/../../lib/reports.php';
 require_once __DIR__ . '/../../lib/products.php';
 require_once __DIR__ . '/../../lib/csv.php';
 require_once __DIR__ . '/../../lib/recalc.php';
+require_once __DIR__ . '/../../lib/prodphoto.php';
+require_once __DIR__ . '/../../lib/how_modal.php';
 require_once __DIR__ . '/../../lib/settings.php';
 require_once __DIR__ . '/../../lib/integration.php';
 require_once __DIR__ . '/../../lib/sync_run.php';
@@ -107,6 +109,8 @@ function app_report_ads_page(PDO $db): void {
       bu yüzden toplam reklam harcaması içinde gösteriliyor.
     </p>
     <?php
+    echo how_modal_html();
+    echo how_modal_js();
     app_layout_end();
 }
 
@@ -348,14 +352,17 @@ function app_live_page(PDO $db): void {
           </thead>
           <tbody>
             <?php if (!$top): ?><tr><td colspan="8" style="padding:26px;text-align:center;color:var(--muted)">Bugün henüz sipariş yok.</td></tr><?php endif; ?>
+            <?php $imgMap = products_image_map($db, $uid, 'trendyol', array_column($top, 'barcode')); ?>
             <?php foreach ($top as $r):
                 $info = $prodInfo[$r['barcode']] ?? null;
                 $unitCost = $r['qty'] > 0 ? $r['cost'] / $r['qty'] : $r['cost'];
             ?>
               <tr>
                 <td style="min-width:240px">
+                  <div class="pcell"><?= prod_img($imgMap[(string)$r['barcode']] ?? '', mb_substr($r['name'] !== '' ? $r['name'] : $r['barcode'], 0, 1)) ?><div>
                   <div class="mprod-title"><?= view_e($r['name'] !== '' ? $r['name'] : $r['barcode']) ?></div>
                   <div class="mprod-meta mono"><?= view_e($r['barcode']) ?></div>
+                  </div></div>
                 </td>
                 <td class="num">
                   <form method="post" action="/panel/canli-performans" style="display:flex;gap:4px;justify-content:flex-end">
@@ -366,7 +373,7 @@ function app_live_page(PDO $db): void {
                     <button class="btn btn-ghost btn-sm" type="submit">Kaydet</button>
                   </form>
                 </td>
-                <td class="num"><strong><?= view_money($r['profit']) ?></strong></td>
+                <td class="num"><strong><?= view_money($r['profit']) ?></strong> <?= how_button(['price' => (float)$r['sale'], 'cost' => (float)$r['cost'], 'cargo' => 0, 'reklam' => 0, 'kar' => (float)$r['profit'], 'title' => (string)($r['name'] !== '' ? $r['name'] : $r['barcode']), 'size' => 'Bugün · ' . (int)$r['qty'] . ' adet', 'barcode' => (string)$r['barcode'], 'foto' => (string)($imgMap[(string)$r['barcode']] ?? ''), 'lab' => 'Bugünkü net kâr']) ?></td>
                 <td class="num"><?= $r['sale'] > 0 ? view_pct($r['profit'] / $r['sale'] * 100) : '—' ?></td>
                 <td class="num muted">—</td>
                 <td class="num"><?= $info && $info['return_rate'] !== null ? view_pct((float)$info['return_rate']) : '—' ?></td>
@@ -384,5 +391,7 @@ function app_live_page(PDO $db): void {
       İade oranı, teslimat tipi ve ekstra gider alanları ürün ayarları fazında eklenecek.
     </p>
     <?php
+    echo how_modal_html();
+    echo how_modal_js();
     app_layout_end();
 }
