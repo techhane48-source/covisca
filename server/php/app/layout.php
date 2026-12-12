@@ -166,6 +166,28 @@ function app_layout_start(string $title, string $route, array $opts = []): void 
             if ($href === $route) { $group = $g; break 2; }
         }
     }
+    $sbStore = ''; $sbPlan = '';
+    try {
+        $db = $GLOBALS['db'] ?? null;
+        $uid = covisca_current_user();
+        if ($db instanceof PDO && $uid !== null) {
+            $ent = sub_entitlements($db, $uid);
+            $plan = $ent['plan'] ?? null;
+            if (is_array($plan)) {
+                $sbPlan = (string)($plan['name'] ?? $plan['plan_name'] ?? '');
+                if ($sbPlan === '' && !empty($plan['code'])) {
+                    $sbPlan = ['start' => 'Başlangıç', 'pro' => 'Profesyonel', 'enterprise' => 'Kurumsal'][(string)$plan['code']] ?? (string)$plan['code'];
+                }
+            }
+            $intg = $ent['integration'] ?? null;
+            if (is_array($intg)) $sbStore = (string)($intg['store_name'] ?? '');
+            if ($sbStore === '') {
+                $st = $db->prepare("SELECT store_name FROM integrations WHERE user_id = ? ORDER BY id DESC LIMIT 1");
+                $st->execute([$uid]);
+                $sbStore = (string)($st->fetchColumn() ?: '');
+            }
+        }
+    } catch (Throwable $e) { /* kabuk süsü: hata paneli bozmaz */ }
     header('Content-Type: text/html; charset=utf-8');
     ?><!doctype html>
 <html lang="tr">
@@ -173,15 +195,17 @@ function app_layout_start(string $title, string $route, array $opts = []): void 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= view_e($title) ?> · covisca</title>
-<link rel="stylesheet" href="/assets/app.css">
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/tokens.css?v=<?= (int)@filemtime(__DIR__ . '/../public/assets/tokens.css') ?>">
+<link rel="stylesheet" href="/assets/app.css?v=<?= (int)@filemtime(__DIR__ . '/../public/assets/app.css') ?>">
 </head>
 <body>
 <div class="app" id="app">
   <div class="scrim" data-close-nav></div>
   <aside class="sidebar">
     <a class="brand" href="/panel">
-      <span class="brand-mark">c</span>
-      <span class="brand-name">covisca</span>
+      <img class="brand-logo" src="/assets/brand/covisca-logo-koyu-zemin.svg" alt="covisca">
     </a>
     <nav class="nav">
       <?php foreach (app_nav() as $navGroup => $navItems): ?>
@@ -193,14 +217,20 @@ function app_layout_start(string $title, string $route, array $opts = []): void 
         </div>
       <?php endforeach; ?>
     </nav>
+    <?php if ($sbStore !== '' || $sbPlan !== ''): ?>
+    <div class="sb-foot">
+      <?php if ($sbStore !== ''): ?><div class="sb-store"><?= view_e($sbStore) ?></div><?php endif; ?>
+      <?php if ($sbPlan !== ''): ?><div class="sb-plan"><i></i><?= view_e($sbPlan) ?></div><?php endif; ?>
+    </div>
+    <?php endif; ?>
   </aside>
 
   <div class="main">
     <header class="topbar">
       <button class="icon-btn nav-toggle" type="button" data-open-nav aria-label="Menü">☰</button>
-      <span class="page-title"><?= view_e($group !== '' ? $group : 'Panel') ?></span>
+      <span class="crumb"><?= view_e($group !== '' ? $group : 'Panel') ?> › <b><?= view_e($title) ?></b></span>
       <div class="topbar-right">
-        <?php if ($email !== ''): ?><span class="user-email"><?= view_e($email) ?></span><?php endif; ?>
+        <?php if ($email !== ''): ?><span class="avatar"><?= view_e(mb_strtoupper(mb_substr($email, 0, 1))) ?></span><span class="user-email"><?= view_e($email) ?></span><?php endif; ?>
         <form method="post" action="/cikis" class="inline">
           <?= csrf_field() ?>
           <button class="btn btn-ghost btn-sm" type="submit">Çıkış</button>

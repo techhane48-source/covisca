@@ -1,0 +1,54 @@
+/* covisca — tasarım tokenları (Design System v1 "Deep Blue Finance")
+   Marka paleti: lacivert #0B1220 · marka mavisi #3B82F6 · akışan mor #8B5CF6 · açık zemin #EAF2FF · Inter
+   Bu dosya app.css'ten ÖNCE yüklenir; değişken isimleri eski app.css ile uyumludur. */
+:root {
+  --primary: #3B82F6;
+  --primary-hover: #2563eb;
+  --primary-dark: #1d4ed8;
+  --primary-tint: #EAF2FF;
+  --primary-border: #cfe0fb;
+
+  --dark: #0B1220;
+  --dark-2: #101a2e;
+
+  --navy-950: #070c17;
+  --navy-900: #0B1220;
+  --blue-600: #2563eb;
+  --blue-500: #3B82F6;
+  --purple-500: #8B5CF6;
+  --grad: linear-gradient(110deg, #3B82F6 0%, #8B5CF6 100%);
+  --grad-soft: linear-gradient(110deg, rgba(59,130,246,.14), rgba(139,92,246,.14));
+
+  --bg: #f4f7fd;
+  --surface: #ffffff;
+  --surface-2: #EAF2FF;
+  --border: #e3e9f4;
+  --border-2: #d3dcef;
+  --line: #e3e9f4;
+
+  --text: #0f1a2e;
+  --text-soft: #3d4c66;
+  --muted: #7181a0;
+  --muted-2: #96a3bd;
+
+  --success: #12b76a;
+  --success-tint: #e8f8f1;
+  --warn: #b45309;
+  --warn-tint: #fdf3d8;
+  --danger: #e5484d;
+  --danger-tint: #fdebec;
+  --info: #0e7490;
+  --info-tint: #e0f5fa;
+
+  --radius: 16px;
+  --radius-sm: 10px;
+  --r-ctl: 10px;
+  --r-card: 16px;
+  --r-modal: 20px;
+  --shadow: 0 1px 2px rgba(11,18,32,.05), 0 8px 24px rgba(11,18,32,.06);
+  --sh-sm: 0 1px 2px rgba(11,18,32,.05);
+  --sh-md: 0 8px 24px rgba(11,18,32,.06);
+  --sh-lg: 0 24px 60px rgba(11,18,32,.18);
+  --font: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}

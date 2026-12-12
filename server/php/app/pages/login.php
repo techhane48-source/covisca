@@ -106,7 +106,10 @@ function app_login_page(PDO $db): void {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= $mode === 'register' ? 'Kayıt' : 'Giriş' ?> · covisca</title>
-<link rel="stylesheet" href="/assets/app.css">
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/tokens.css?v=<?= (int)@filemtime(__DIR__ . '/../../public/assets/tokens.css') ?>">
+<link rel="stylesheet" href="/assets/app.css?v=<?= (int)@filemtime(__DIR__ . '/../../public/assets/app.css') ?>">
 </head>
 <body>
 <div class="auth-wrap">
