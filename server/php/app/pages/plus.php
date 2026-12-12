@@ -267,12 +267,36 @@ function app_plus_page(PDO $db): void {
           <form method="post" action="<?= $base ?>" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="clear"><button class="mbtn-outline" type="submit" <?= $selectedCount === 0 ? 'disabled' : '' ?>>Tüm Seçimleri Kaldır</button></form>
         </div>
       </div>
-      <div class="mtable-wrap">
-        <table class="mtable">
-          <thead><tr><th>Ürün</th><th class="num">Stok</th><th class="num">Güncel TSF</th><th class="c-band">Plus Fiyatı</th></tr></thead>
-          <tbody>
-            <?php if (!$items): ?><tr><td colspan="4" style="padding:24px;text-align:center;color:var(--muted)">Kayıt yok.</td></tr><?php endif; ?>
-            <?php $imgMap = products_image_map($db, $uid, 'trendyol', array_column($items, 'barcode')); ?>
+      <div class="cards-wrap" id="cardsWrap">
+        <div class="thead" style="grid-template-columns:86px minmax(230px,1.3fr) repeat(4,minmax(150px,1fr)) 108px">
+          <div>Stok</div><div>Ürün</div>
+          <div class="c">1. Fiyat Aralığı</div><div class="c">2. Fiyat Aralığı</div><div class="c">3. Fiyat Aralığı</div><div class="c">4. Fiyat Aralığı</div>
+          <div>Güncel TSF</div>
+        </div>
+        <?php if (!$items): ?><div class="empty">Kayıt yok.</div><?php endif; ?>
+        <?php $imgMap = products_image_map($db, $uid, 'trendyol', array_column($items, 'barcode')); ?>
+        <?php
+        $bandMap = [];
+        $actCs = $db->prepare("SELECT id FROM promo_uploads WHERE user_id = ? AND marketplace = 'trendyol' AND file_type = 'commission' AND is_active = 1 ORDER BY id DESC LIMIT 1");
+        $actCs->execute([$uid]);
+        $actCid = (int)($actCs->fetchColumn() ?: 0);
+        if ($actCid > 0 && $items) {
+            $inB = implode(',', array_fill(0, count($items), '?'));
+            $bsq = $db->prepare("SELECT barcode, p1_start, p1_end, r1, p2_start, p2_end, r2, p3_start, p3_end, r3, p4_start, p4_end, r4 FROM promo_items WHERE upload_id = ? AND barcode IN ($inB)");
+            $bsq->execute(array_merge([$actCid], array_column($items, 'barcode')));
+            foreach ($bsq->fetchAll(PDO::FETCH_ASSOC) as $br) {
+                $bl = [];
+                foreach ([1, 2, 3, 4] as $bi) {
+                    $rk = 'r' . $bi;
+                    if (empty($br[$rk]) || (float)$br[$rk] <= 0) continue;
+                    $sv = (float)($br['p' . $bi . '_start'] ?? 0); $ev = (float)($br['p' . $bi . '_end'] ?? 0);
+                    if ($bi === 1) { $bl[] = ['lo' => $sv, 'hi' => null, 'oran' => (float)$br[$rk]]; }
+                    else { $bl[] = ['lo' => min($sv, $ev), 'hi' => max($sv, $ev), 'oran' => (float)$br[$rk]]; }
+                }
+                if ($bl) $bandMap[(string)$br['barcode']] = $bl;
+            }
+        }
+        ?>
             <?php foreach ($items as $it):
                 $st = $db->prepare("SELECT cost, cargo, cost_vat, desi, kdv, commission_rate FROM products WHERE user_id=? AND marketplace='trendyol' AND barcode=?");
                 $st->execute([$uid, (string)$it['barcode']]);
@@ -282,8 +306,10 @@ function app_plus_page(PDO $db): void {
                 $lv = ($prod !== null && $price !== null) ? promo_profit_at($price, $rate, $prod, $settings, $rates) : null;
                 $isSel = $it['selected_price'] !== null;
             ?>
-              <tr class="mrow" id="pl-<?= (int)$it['id'] ?>">
-                <td style="min-width:260px">
+              <div class="pcard mrow" id="pl-<?= (int)$it['id'] ?>">
+                <div class="prow" style="grid-template-columns:86px minmax(230px,1.3fr) repeat(4,minmax(150px,1fr)) 108px">
+                <div class="cvar"><div class="vtoggle"><?= $it['stock'] !== null ? number_format((float)$it['stock'], 0, ',', '.') : '—' ?><span>STOK</span></div></div>
+                <div class="cprod">
                   <div class="pcell"><?= prod_img($imgMap[(string)$it['barcode']] ?? '', mb_substr((string)$it['title'], 0, 1)) ?><div>
                   <div class="mprod-title"><?= view_e((string)$it['title']) ?></div>
                   <div class="mprod-meta mono"><?= view_e((string)$it['barcode']) ?></div>
@@ -291,28 +317,49 @@ function app_plus_page(PDO $db): void {
                   </div></div>
                   <?php if ($lv === null): ?><span class="badge warn" style="margin-top:4px">maliyet yok</span><?php endif; ?>
                   <span class="badge ok" style="margin-top:4px<?= $isSel ? '' : ';display:none' ?>">seçili: <?= $isSel ? view_money((float)$it['selected_price']) : '' ?></span>
-                </td>
-                <td class="num"><?= $it['stock'] !== null ? number_format((float)$it['stock'], 0, ',', '.') : '—' ?></td>
-                <td class="num"><?= $it['current_tsf'] !== null ? view_money((float)$it['current_tsf']) : '—' ?></td>
-                <td class="c-band<?= $isSel ? ' is-sel' : '' ?>" data-box="plus">
-                  <div class="band">
-                    <div class="band-range">Plus müşteri fiyatı</div>
-                    <div class="band-price"><?= $price !== null ? view_money($price) : '—' ?></div>
-                    <div class="band-row"><span class="band-label">Komisyon</span><span class="band-rate">%<?= calc_format($rate) ?></span></div>
-                    <?php if ($lv !== null): ?><div class="mprofit<?= $lv['profit'] < 0 ? ' neg' : '' ?>"><?= view_money($lv['profit']) ?> Kâr (<?= view_pct($lv['margin']) ?>)</div> <?= how_button(['price' => (float)$price, 'cost' => (float)$prod['cost'], 'cargo' => (float)($prod['cargo'] ?? 0), 'kom' => (float)$price * $rate / 100, 'kar' => (float)$lv['profit'], 'title' => (string)$it['title'], 'size' => (string)$it['barcode'], 'foto' => (string)($imgMap[(string)$it['barcode']] ?? ''), 'lab' => 'Plus net kârı']) ?>
-                    <?php else: ?><div class="mprofit" style="background:#F3EFED;color:#8D7F7C">maliyet yok</div><?php endif; ?>
+                </div>
+                <div class="bgrid" style="grid-column:3 / span 4;grid-template-columns:repeat(4,minmax(0,1fr))">
+                <?php
+                $cbands = $bandMap[(string)$it['barcode']] ?? [];
+                $pPrice = $price !== null ? (float)$price : 0.0;
+                $matchBi = null;
+                foreach ($cbands as $cbi => $cb) {
+                    if ($cb['hi'] === null) { if ($pPrice >= $cb['lo']) $matchBi = $cbi; }
+                    elseif ($pPrice >= $cb['lo'] && $pPrice <= $cb['hi']) { $matchBi = $cbi; break; }
+                }
+                $fallbackBand = false;
+                if (!$cbands || $matchBi === null) { $cbands = [['lo' => 0, 'hi' => null, 'oran' => $rate]]; $matchBi = 0; $fallbackBand = true; }
+                foreach ($cbands as $cbi => $cb):
+                    $isMatch = ($cbi === $matchBi);
+                    $exPrice = $isMatch ? $pPrice : ($cb['hi'] === null ? max((float)$cb['lo'], $pPrice) : round(((float)$cb['lo'] + (float)$cb['hi']) / 2, 2));
+                    $elv = ($prod !== null && $exPrice > 0) ? promo_profit_at($exPrice, (float)$cb['oran'], $prod, $settings, $rates) : null;
+                    $rangetxt = $fallbackBand ? 'Plus müşteri fiyatı' : ($cb['hi'] === null ? view_money((float)$cb['lo']) . ' ₺ ve üzeri' : view_money((float)$cb['lo']) . ' – ' . view_money((float)$cb['hi']) . ' ₺');
+                ?>
+                  <div class="bcell c-band<?= ($isSel && $isMatch) ? ' is-sel' : '' ?>"<?= $isMatch ? ' data-box="plus"' : '' ?>>
+                    <div class="brange"><?= $rangetxt ?></div>
+                    <div class="bd-price"><?= $exPrice > 0 ? view_money($exPrice) : '—' ?> · komisyon <b>%<?= calc_format((float)$cb['oran']) ?></b></div>
+                    <?php if ($elv !== null): ?>
+                      <div class="bd-profit num <?= $elv['profit'] < 0 ? 'neg' : 'pos' ?>"><?= view_money((float)$elv['profit']) ?> <span class="bmarj">marj <?= view_pct((float)$elv['margin']) ?></span></div>
+                    <?php else: ?>
+                      <div class="mband-empty">maliyet yok</div>
+                    <?php endif; ?>
                     <form method="post" action="<?= $base ?>" class="plus-select-form">
                       <?= csrf_field() ?>
                       <input type="hidden" name="action" value="<?= $isSel ? 'deselect' : 'select' ?>">
                       <input type="hidden" name="fid" value="<?= (int)$it['id'] ?>">
-                      <button class="mselect-btn<?= $isSel ? ' is-on' : '' ?>" type="submit"><span class="mtick"><?= $isSel ? '✓' : '○' ?></span><span><?= $isSel ? 'Seçimi Kaldır' : 'Bu Fiyatı Seç' ?></span></button>
+                      <button class="mselect-btn<?= ($isSel && $isMatch) ? ' is-on' : '' ?>" type="submit"><span class="mtick"><?= ($isSel && $isMatch) ? '✓' : '○' ?></span><span><?= ($isSel && $isMatch) ? 'Seçimi Kaldır' : 'Bu Fiyatı Seç' ?></span></button>
                     </form>
+                    <?php if ($elv !== null): ?><?= how_button(['price' => $exPrice, 'cost' => (float)$elv['cost'], 'cargo' => (float)$elv['cargo'], 'kom' => (float)$elv['commission'], 'stopaj' => (float)$elv['stopaj'], 'kdv' => (float)$elv['net_kdv'], 'hizmet' => (float)$elv['service'], 'kar' => (float)$elv['profit'], 'title' => (string)$it['title'], 'size' => ($cbi + 1) . '. Bant · ' . $rangetxt, 'barcode' => (string)$it['barcode'], 'foto' => (string)($imgMap[(string)$it['barcode']] ?? ''), 'lab' => 'Plus net kârı']) ?><?php endif; ?>
                   </div>
-                </td>
-              </tr>
+                <?php endforeach; ?>
+                </div>
+                <div class="cman">
+                  <div class="kpi-label">Güncel TSF</div>
+                  <div class="bd-price" style="font-size:15px;font-weight:800"><?= $it['current_tsf'] !== null ? view_money((float)$it['current_tsf']) : '—' ?></div>
+                </div>
+                </div>
+              </div>
             <?php endforeach; ?>
-          </tbody>
-        </table>
       </div>
     </div>
 
@@ -329,13 +376,17 @@ function app_plus_page(PDO $db): void {
                 var row = document.getElementById('pl-' + d.fid);
                 if (!row) return;
                 var cell = row.querySelector('[data-box="plus"]');
-                var btn = row.querySelector('.mselect-btn');
                 var badge = row.querySelector('.badge.ok');
-                cell.classList.toggle('is-sel', d.selected);
-                btn.classList.toggle('is-on', d.selected);
-                btn.querySelector('.mtick').textContent = d.selected ? '✓' : '○';
-                btn.querySelectorAll('span')[1].textContent = d.selected ? 'Seçimi Kaldır' : 'Bu Fiyatı Seç';
-                var act = f.querySelector('input[name=action]'); if (act) act.value = d.selected ? 'deselect' : 'select';
+                if (cell) cell.classList.toggle('is-sel', d.selected);
+                row.querySelectorAll('.mselect-btn').forEach(function (btn) {
+                  btn.classList.toggle('is-on', d.selected);
+                  var t = btn.querySelector('.mtick'); if (t) t.textContent = d.selected ? '✓' : '○';
+                  var s = btn.querySelectorAll('span'); if (s[1]) s[1].textContent = d.selected ? 'Seçimi Kaldır' : 'Bu Fiyatı Seç';
+                });
+                row.querySelectorAll('form.plus-select-form').forEach(function (of) {
+                  var a = of.querySelector('input[name=action]');
+                  if (a) a.value = d.selected ? 'deselect' : 'select';
+                });
                 if (badge) { badge.style.display = d.selected ? '' : 'none'; if (d.price_text) badge.textContent = 'seçili: ' + d.price_text; }
                 var cnt = document.getElementById('plus-count'); if (cnt) cnt.textContent = d.total + ' ürün seçili';
               }).catch(function () {});

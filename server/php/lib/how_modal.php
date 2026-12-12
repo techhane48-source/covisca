@@ -124,6 +124,14 @@ function how_modal_js(): string {
   document.getElementById('tClose').addEventListener('click', function () { tm.hidden = true; });
   tm.addEventListener('click', function (e) { if (e.target === tm) tm.hidden = true; });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') tm.hidden = true; });
+  /* bant hücresine tıklayınca seçim formu gönderilir (önizlemedeki tık-seç davranışı) */
+  document.querySelectorAll('.bcell').forEach(function (c) {
+    c.addEventListener('click', function (e) {
+      if (e.target.closest('button, a, input, .how-btn')) return;
+      var f = c.querySelector('form.mband-form, form.plus-select-form, form.flash-select-form');
+      if (f) f.requestSubmit();
+    });
+  });
 })();
 </script>
 JS;

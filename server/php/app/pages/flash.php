@@ -405,18 +405,36 @@ function app_flash_page(PDO $db): void {
         </div>
       </div>
 
-      <div class="mtable-wrap">
-        <table class="mtable">
-          <thead>
-            <tr>
-              <th>Ürün</th><th class="num">Stok</th><th class="num">Mevcut Fiyat</th>
-              <th class="c-band">24 Saat Fiyatı</th>
-              <th class="c-manual">Manuel Flaş Fiyatı</th>
-            </tr>
-          </thead>
-          <tbody>
-            <?php if (!$items): ?><tr><td colspan="5" style="padding:26px;text-align:center;color:var(--muted)">Kayıt yok.</td></tr><?php endif; ?>
-            <?php $imgMap = products_image_map($db, $uid, 'trendyol', array_column($items, 'barcode')); ?>
+      <div class="cards-wrap" id="cardsWrap">
+        <div class="thead" style="grid-template-columns:86px minmax(230px,1.3fr) repeat(4,minmax(150px,1fr)) 108px">
+          <div>Stok</div><div>Ürün</div>
+          <div class="c">1. Fiyat Aralığı</div><div class="c">2. Fiyat Aralığı</div><div class="c">3. Fiyat Aralığı</div><div class="c">4. Fiyat Aralığı</div>
+          <div>Manuel Flaş</div>
+        </div>
+        <?php if (!$items): ?><div class="empty">Kayıt yok.</div><?php endif; ?>
+        <?php $imgMap = products_image_map($db, $uid, 'trendyol', array_column($items, 'barcode')); ?>
+        <?php
+        $bandMap = [];
+        $actCs = $db->prepare("SELECT id FROM promo_uploads WHERE user_id = ? AND marketplace = 'trendyol' AND file_type = 'commission' AND is_active = 1 ORDER BY id DESC LIMIT 1");
+        $actCs->execute([$uid]);
+        $actCid = (int)($actCs->fetchColumn() ?: 0);
+        if ($actCid > 0 && $items) {
+            $inB = implode(',', array_fill(0, count($items), '?'));
+            $bsq = $db->prepare("SELECT barcode, p1_start, p1_end, r1, p2_start, p2_end, r2, p3_start, p3_end, r3, p4_start, p4_end, r4 FROM promo_items WHERE upload_id = ? AND barcode IN ($inB)");
+            $bsq->execute(array_merge([$actCid], array_column($items, 'barcode')));
+            foreach ($bsq->fetchAll(PDO::FETCH_ASSOC) as $br) {
+                $bl = [];
+                foreach ([1, 2, 3, 4] as $bi) {
+                    $rk = 'r' . $bi;
+                    if (empty($br[$rk]) || (float)$br[$rk] <= 0) continue;
+                    $sv = (float)($br['p' . $bi . '_start'] ?? 0); $ev = (float)($br['p' . $bi . '_end'] ?? 0);
+                    if ($bi === 1) { $bl[] = ['lo' => $sv, 'hi' => null, 'oran' => (float)$br[$rk]]; }
+                    else { $bl[] = ['lo' => min($sv, $ev), 'hi' => max($sv, $ev), 'oran' => (float)$br[$rk]]; }
+                }
+                if ($bl) $bandMap[(string)$br['barcode']] = $bl;
+            }
+        }
+        ?>
             <?php foreach ($items as $it):
                 $prod = flash_product($db, $uid, (string)$it['barcode']);
                 $rate = $it['commission_rate'] !== null ? (float)$it['commission_rate'] : (float)($prod['commission_rate'] ?? 21.0);
@@ -426,12 +444,15 @@ function app_flash_page(PDO $db): void {
                 $isManual = ($it['selected_source'] ?? '') === 'manual';
                 $manualHere = ($manualRow !== null && (int)$manualRow['id'] === (int)$it['id']) ? $manualResult : null;
             ?>
-              <tr class="mrow" id="f-<?= (int)$it['id'] ?>">
-                <td style="min-width:260px">
+              <div class="pcard mrow" id="f-<?= (int)$it['id'] ?>">
+                <div class="prow" style="grid-template-columns:86px minmax(230px,1.3fr) repeat(4,minmax(150px,1fr)) 108px">
+                <div class="cvar"><div class="vtoggle"><?= $it['stock'] !== null ? number_format((float)$it['stock'], 0, ',', '.') : '—' ?><span>STOK</span></div></div>
+                <div class="cprod">
                   <div class="pcell"><?= prod_img($imgMap[(string)$it['barcode']] ?? '', mb_substr((string)$it['title'], 0, 1)) ?><div>
                   <div class="mprod-title"><?= view_e((string)$it['title']) ?></div>
                   <div class="mprod-meta mono"><?= view_e((string)$it['barcode']) ?></div>
                   <div class="mprod-meta"><?= view_e((string)$it['category']) ?></div>
+                  <div class="mprod-meta">Mevcut fiyat: <?= $it['current_price'] !== null ? view_money((float)$it['current_price']) : '—' ?></div>
                   </div></div>
                   <?php if ($prod === null || (float)$prod['cost'] <= 0): ?>
                     <span class="badge warn" style="margin-top:4px">maliyet yok</span>
@@ -439,33 +460,47 @@ function app_flash_page(PDO $db): void {
                   <?php if ($it['selected_price'] !== null): ?>
                     <span class="badge ok" style="margin-top:4px">seçili: <?= view_money((float)$it['selected_price']) ?></span>
                   <?php endif; ?>
-                </td>
-                <td class="num"><?= $it['stock'] !== null ? number_format((float)$it['stock'], 0, ',', '.') : '—' ?></td>
-                <td class="num"><?= $it['current_price'] !== null ? view_money((float)$it['current_price']) : '—' ?></td>
-
-                <td class="c-band<?= $is24 ? ' is-sel' : '' ?>" data-box="24h">
-                  <div class="band">
-                    <div class="band-range">24 saatlik flash fiyatı</div>
-                    <div class="band-price"><?= $it['price_24h'] !== null ? view_money((float)$it['price_24h']) : '—' ?></div>
-                    <div class="band-row"><span class="band-label">Komisyon</span><span class="band-rate">%<?= calc_format($rate) ?></span></div>
-                    <?php if ($lv24 !== null): ?>
-                      <div class="mprofit<?= $lv24['profit'] < 0 ? ' neg' : '' ?>"><?= view_money($lv24['profit']) ?> Kâr (<?= view_pct($lv24['margin']) ?>)</div> <?= how_button(['price' => (float)$it['price_24h'], 'cost' => (float)$prod['cost'], 'cargo' => max(0.0, (float)$it['price_24h'] - (float)$prod['cost'] - (float)$it['price_24h'] * $rate / 100 - (float)$lv24['profit']), 'kom' => (float)$it['price_24h'] * $rate / 100, 'kar' => (float)$lv24['profit'], 'title' => (string)$it['title'], 'size' => (string)$it['barcode'], 'foto' => (string)($imgMap[(string)$it['barcode']] ?? ''), 'lab' => 'Flash net kârı']) ?>
+                </div>
+                <div class="bgrid" style="grid-column:3 / span 4;grid-template-columns:repeat(4,minmax(0,1fr))">
+                <?php
+                $cbands = $bandMap[(string)$it['barcode']] ?? [];
+                $fPrice = $it['price_24h'] !== null ? (float)$it['price_24h'] : 0.0;
+                $matchBi = null;
+                foreach ($cbands as $cbi => $cb) {
+                    if ($cb['hi'] === null) { if ($fPrice >= $cb['lo']) $matchBi = $cbi; }
+                    elseif ($fPrice >= $cb['lo'] && $fPrice <= $cb['hi']) { $matchBi = $cbi; break; }
+                }
+                $fallbackBand = false;
+                if (!$cbands || $matchBi === null) { $cbands = [['lo' => 0, 'hi' => null, 'oran' => $rate]]; $matchBi = 0; $fallbackBand = true; }
+                foreach ($cbands as $cbi => $cb):
+                    $isMatch = ($cbi === $matchBi);
+                    $exPrice = $isMatch ? $fPrice : ($cb['hi'] === null ? max((float)$cb['lo'], $fPrice) : round(((float)$cb['lo'] + (float)$cb['hi']) / 2, 2));
+                    $elv = ($prod !== null && $exPrice > 0) ? promo_profit_at($exPrice, (float)$cb['oran'], $prod, $settings, $rates) : null;
+                    $rangetxt = $fallbackBand ? '24 saatlik flash fiyatı' : ($cb['hi'] === null ? view_money((float)$cb['lo']) . ' ₺ ve üzeri' : view_money((float)$cb['lo']) . ' – ' . view_money((float)$cb['hi']) . ' ₺');
+                ?>
+                  <div class="bcell c-band<?= ($is24 && $isMatch) ? ' is-sel' : '' ?>"<?= $isMatch ? ' data-box="24h"' : ' data-box="band"' ?>>
+                    <div class="brange"><?= $rangetxt ?></div>
+                    <div class="bd-price"><?= $exPrice > 0 ? view_money($exPrice) : '—' ?> · komisyon <b>%<?= calc_format((float)$cb['oran']) ?></b></div>
+                    <?php if ($elv !== null): ?>
+                      <div class="bd-profit num <?= $elv['profit'] < 0 ? 'neg' : 'pos' ?>"><?= view_money((float)$elv['profit']) ?> <span class="bmarj">marj <?= view_pct((float)$elv['margin']) ?></span></div>
                     <?php else: ?>
-                      <div class="mprofit" style="background:#F3EFED;color:#8D7F7C">maliyet yok</div>
+                      <div class="mband-empty">maliyet yok</div>
                     <?php endif; ?>
                     <form method="post" action="<?= $base ?>" class="mband-form flash-select-form">
                       <?= csrf_field() ?>
                       <input type="hidden" name="action" value="<?= $is24 ? 'deselect' : 'select24' ?>">
                       <input type="hidden" name="fid" value="<?= (int)$it['id'] ?>">
-                      <button class="mselect-btn<?= $is24 ? ' is-on' : '' ?>" type="submit">
-                        <span class="mtick"><?= $is24 ? '✓' : '○' ?></span>
-                        <span><?= $is24 ? 'Seçimi Kaldır' : 'Bu Fiyatı Seç' ?></span>
+                      <button class="mselect-btn<?= ($is24 && $isMatch) ? ' is-on' : '' ?>" type="submit">
+                        <span class="mtick"><?= ($is24 && $isMatch) ? '✓' : '○' ?></span>
+                        <span><?= ($is24 && $isMatch) ? 'Seçimi Kaldır' : 'Bu Fiyatı Seç' ?></span>
                       </button>
                     </form>
+                    <?php if ($elv !== null): ?><?= how_button(['price' => $exPrice, 'cost' => (float)$elv['cost'], 'cargo' => (float)$elv['cargo'], 'kom' => (float)$elv['commission'], 'stopaj' => (float)$elv['stopaj'], 'kdv' => (float)$elv['net_kdv'], 'hizmet' => (float)$elv['service'], 'kar' => (float)$elv['profit'], 'title' => (string)$it['title'], 'size' => ($cbi + 1) . '. Bant · ' . $rangetxt, 'barcode' => (string)$it['barcode'], 'foto' => (string)($imgMap[(string)$it['barcode']] ?? ''), 'lab' => 'Flash net kârı']) ?><?php endif; ?>
                   </div>
-                </td>
+                <?php endforeach; ?>
+                </div>
 
-                <td class="c-manual<?= $isManual ? ' is-sel' : '' ?>" data-box="manual">
+                <div class="cman<?= $isManual ? ' is-sel' : '' ?>" data-box="manual">
                   <form method="get" action="<?= $base ?>" style="display:flex;gap:6px">
                     <input type="hidden" name="fid" value="<?= (int)$it['id'] ?>">
                     <input class="input input-sm" name="fiyat" placeholder="Flaş fiyatı" inputmode="decimal" style="width:100px">
@@ -475,6 +510,7 @@ function app_flash_page(PDO $db): void {
                     <div class="mprofit<?= $manualHere['profit'] < 0 ? ' neg' : '' ?>" style="margin-top:6px">
                       <?= view_money($manualHere['profit']) ?> Kâr (<?= view_pct($manualHere['margin']) ?>)
                     </div>
+                    <?= how_button(['price' => (float)$manualPrice, 'cost' => (float)$manualHere['cost'], 'cargo' => (float)$manualHere['cargo'], 'kom' => (float)$manualHere['commission'], 'stopaj' => (float)$manualHere['stopaj'], 'kdv' => (float)$manualHere['net_kdv'], 'hizmet' => (float)$manualHere['service'], 'kar' => (float)$manualHere['profit'], 'title' => (string)$it['title'], 'size' => 'Manuel flaş fiyatı', 'barcode' => (string)$it['barcode'], 'foto' => (string)($imgMap[(string)$it['barcode']] ?? ''), 'lab' => 'Manuel flaş net kârı']) ?>
                     <form method="post" action="<?= $base ?>" class="flash-select-form" style="margin-top:6px">
                       <?= csrf_field() ?>
                       <input type="hidden" name="action" value="select_manual">
@@ -486,11 +522,10 @@ function app_flash_page(PDO $db): void {
                   <?php if ($isManual): ?>
                     <div class="mmanual-sel">Manuel seçili · <?= view_money((float)$it['selected_price']) ?></div>
                   <?php endif; ?>
-                </td>
-              </tr>
+                </div>
+                </div>
+              </div>
             <?php endforeach; ?>
-          </tbody>
-        </table>
       </div>
 
       <?php if ($total > $per): ?>
@@ -504,7 +539,7 @@ function app_flash_page(PDO $db): void {
 
     <script>
       (function () {
-        var table = document.querySelector('.mtable');
+        var table = document.getElementById('cardsWrap');
         var label = document.getElementById('zoom-label');
         document.querySelectorAll('[data-zoom]').forEach(function (b) {
           b.addEventListener('click', function () {
