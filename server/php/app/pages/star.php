@@ -2,7 +2,11 @@
 declare(strict_types=1);
 
 /*
- * covisca — Avantajlı Ürün Etiketi (1/2/3 yıldız): kart + seçim + Excel.
+ * covisca — Avantajlı Ürün Etiketi (1/2/3 yıldız).
+ * Yapı ÜRÜN KOMİSYON TARİFESİ ekranıyla birebir aynıdır (promo_tariff.php modeli):
+ *   ürün kartı + "⌄ N" ile açılan varyant satırları + her varyantın kendi fiyat kutusu
+ *   + ürün bazlı "Tüm Varyantlarını Seç" + varyant bazlı "Bu Varyantı Seç"
+ *   + toplu seçim + manuel fiyat girişi + "Nasıl hesapladık?" modalı.
  */
 
 require_once __DIR__ . '/../layout.php';
@@ -13,12 +17,41 @@ require_once __DIR__ . '/../../lib/settings.php';
 require_once __DIR__ . '/../../lib/cargo.php';
 require_once __DIR__ . '/../../lib/xlsx.php';
 require_once __DIR__ . '/../../lib/xlsx_write.php';
+require_once __DIR__ . '/promo_tariff.php'; // promo_how_button + ortak sınıflar
+
+/** Yıldız bandının kârı (s{b}_high fiyatı üzerinden). promo_band ile aynı döner yapı. */
+function star_band(PDO $db, int $uid, array $it, int $b, ?array $product, array $settings, array $cargoRates): ?array {
+    $price = $it['s' . $b . '_high'] !== null ? (float)$it['s' . $b . '_high'] : null;
+    if ($price === null || $product === null) return null;
+    $hit = tariff_lookup($db, $uid, 'trendyol', (string)$it['barcode'], $price);
+    $rate = $hit !== null ? (float)$hit['rate'] : (float)($product['commission_rate'] ?? 0);
+    if ($rate <= 0) return null;
+    $r = promo_profit_at($price, $rate, $product, $settings, $cargoRates);
+    if ($r === null) return null;
+    $low = $it['s' . $b . '_low'] ?? null;
+    $r['range'] = ($b === 1 && $low !== null)
+        ? view_money((float)$low) . ' – ' . view_money($price)
+        : view_money($price) . ' ve altı';
+    return $r;
+}
 
 function app_star_page(PDO $db): void {
     $uid = app_require_user();
     app_require_feature('promo.tools');
     $base = '/panel/promosyon/avantajli-urun-etiketi';
     $exportsDir = covisca_data_dir() . '/exports';
+
+    // İşlem sonrası aynı filtre + aynı ürün satırına dön (tarife ile aynı)
+    $backTo = static function (array $extra = []) use ($base): string {
+        $q = array_filter(array_merge([
+            'q' => (string)($_POST['q'] ?? ''), 'qb' => (string)($_POST['qb'] ?? ''),
+            'kategori' => (string)($_POST['kategori'] ?? ''), 'marka' => (string)($_POST['marka'] ?? ''),
+            'stok_min' => (string)($_POST['stok_min'] ?? ''), 'stok_max' => (string)($_POST['stok_max'] ?? ''),
+            'kolon' => (string)($_POST['kolon'] ?? ''), 'sayfa' => (string)($_POST['sayfa'] ?? ''),
+            'p' => (string)($_POST['p'] ?? ''),
+        ], $extra), static fn($v) => $v !== '');
+        return $base . ($q ? '?' . http_build_query($q) : '');
+    };
 
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if (!csrf_valid($_POST['_csrf'] ?? null)) {
@@ -28,7 +61,8 @@ function app_star_page(PDO $db): void {
         }
         $action = (string)($_POST['action'] ?? '');
         $ajax = !empty($_POST['ajax']);
-        $fid = (int)($_POST['fid'] ?? 0);
+        $title = (string)($_POST['title'] ?? '');
+        $model = (string)($_POST['model'] ?? '');
 
         if ($action === 'upload') {
             $file = $_FILES['file'] ?? null;
@@ -55,82 +89,109 @@ function app_star_page(PDO $db): void {
         }
 
         if ($action === 'select' || $action === 'deselect') {
-            // Yıldız bandı ürün bazında uygulanır: aynı ürünün tüm varyantlarına uygula.
-            $st = $db->prepare('SELECT * FROM promo_star WHERE id = ? AND user_id = ?');
-            $st->execute([$fid, $uid]);
-            $src = $st->fetch(PDO::FETCH_ASSOC) ?: null;
-            if ($src !== null) {
-                // Grup anahtarı = title|model_code (tarife ekranıyla aynı)
-                $gWhere = 'user_id = ? AND title = ? AND model_code = ?';
-                $gArgs = [$uid, (string)$src['title'], (string)$src['model_code']];
-                if ($action === 'select') {
-                    $band = (int)($_POST['band'] ?? 0);
-                    if (in_array($band, [1, 2, 3], true)) {
-                        $col = 's' . $band . '_high';
-                        $db->prepare("UPDATE promo_star SET selected_price = $col, selected_band = ? WHERE $gWhere")
-                            ->execute(array_merge([$band], $gArgs));
-                    }
+            // Ürün bazlı seçim: TÜM varyantlara uygulanır (tarife "Tüm Varyantlarını Seç").
+            if ($title !== '' || $model !== '') {
+                if ($action === 'deselect') {
+                    $db->prepare('UPDATE promo_star SET selected_band = NULL, selected_price = NULL
+                                  WHERE user_id = ? AND title = ? AND model_code = ?')
+                        ->execute([$uid, $title, $model]);
                 } else {
-                    $db->prepare("UPDATE promo_star SET selected_price = NULL, selected_band = NULL WHERE $gWhere")
-                        ->execute($gArgs);
+                    $band = (int)($_POST['band'] ?? -1);
+                    if ($band >= 1 && $band <= 3) {
+                        $col = 's' . $band . '_high';
+                        $db->prepare("UPDATE promo_star SET selected_band = {$band}, selected_price = {$col}
+                                      WHERE user_id = ? AND title = ? AND model_code = ?")
+                            ->execute([$uid, $title, $model]);
+                    } elseif ($band === 0) {
+                        $price = isset($_POST['price']) && $_POST['price'] !== '' ? (float)str_replace(',', '.', (string)$_POST['price']) : 0.0;
+                        if ($price > 0) {
+                            $db->prepare('UPDATE promo_star SET selected_band = 0, selected_price = ?
+                                          WHERE user_id = ? AND title = ? AND model_code = ?')
+                                ->execute([$price, $uid, $title, $model]);
+                        }
+                    }
                 }
             }
             if ($ajax) {
-                $st2 = $db->prepare('SELECT * FROM promo_star WHERE id = ? AND user_id = ?');
-                $st2->execute([$fid, $uid]);
-                $row = $st2->fetch(PDO::FETCH_ASSOC) ?: null;
-                $total = (int)$db->query("SELECT COUNT(*) FROM promo_star WHERE user_id = {$uid} AND selected_price IS NOT NULL")->fetchColumn();
                 covisca_respond_json([
                     'ok' => true,
-                    'fid' => $fid,
-                    'band' => $row['selected_band'] !== null ? (int)$row['selected_band'] : null,
-                    'price_text' => $row !== null && $row['selected_price'] !== null ? calc_format((float)$row['selected_price']) . ' ₺' : null,
-                    'total' => $total,
+                    'kind' => 'product',
+                    'pid' => (string)($_POST['p'] ?? ''),
+                    'selected' => $action !== 'deselect',
+                    'product' => star_product_state($db, $uid, $title, $model),
+                    'total' => (int)$db->query("SELECT COUNT(*) FROM promo_star WHERE user_id = {$uid} AND selected_price IS NOT NULL")->fetchColumn(),
                 ]);
             }
-            header('Location: ' . $base);
+            header('Location: ' . $backTo());
             exit;
         }
 
-        if ($action === 'bulk_threshold') {
+        if ($action === 'select_variant') {
+            // Tek varyant seçimi: barcode bazlı (tarife "Bu Varyantı Seç").
+            $barcode = (string)($_POST['barcode'] ?? '');
+            $band = (int)($_POST['band'] ?? -1);
+            $row = null;
+            if ($barcode !== '') {
+                if ($band >= 1 && $band <= 3) {
+                    $col = 's' . $band . '_high';
+                    $db->prepare("UPDATE promo_star SET selected_band = {$band}, selected_price = {$col}
+                                  WHERE user_id = ? AND barcode = ?")
+                        ->execute([$uid, $barcode]);
+                } else {
+                    $db->prepare('UPDATE promo_star SET selected_band = NULL, selected_price = NULL
+                                  WHERE user_id = ? AND barcode = ?')
+                        ->execute([$uid, $barcode]);
+                }
+                $st = $db->prepare('SELECT title, model_code, selected_band, selected_price FROM promo_star WHERE user_id = ? AND barcode = ? LIMIT 1');
+                $st->execute([$uid, $barcode]);
+                $row = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+            }
+            if ($ajax) {
+                $state = $row
+                    ? star_product_state($db, $uid, (string)$row['title'], (string)$row['model_code'])
+                    : ['mixed' => false, 'bands' => 0, 'selected' => 0, 'total' => 0, 'label' => null];
+                covisca_respond_json([
+                    'ok' => true,
+                    'kind' => 'variant',
+                    'pid' => (string)($_POST['p'] ?? ''),
+                    'selected' => $row !== null && $row['selected_price'] !== null,
+                    'band' => $row !== null && $row['selected_band'] !== null ? (int)$row['selected_band'] : null,
+                    'price_text' => $row !== null && $row['selected_price'] !== null ? calc_format((float)$row['selected_price']) . ' ₺' : null,
+                    'product' => $state,
+                    'total' => (int)$db->query("SELECT COUNT(*) FROM promo_star WHERE user_id = {$uid} AND selected_price IS NOT NULL")->fetchColumn(),
+                ]);
+            }
+            header('Location: ' . $backTo());
+            exit;
+        }
+
+        if ($action === 'bulk') {
+            // Toplu seçim: işaretli ürünlerin TÜM varyantlarına bant uygular (tarife ile aynı).
             $band = (int)($_POST['band'] ?? 0);
-            $basis = (string)($_POST['basis'] ?? 'margin');
-            if (!in_array($basis, ['profit', 'margin', 'ratio'], true)) $basis = 'margin';
-            $value = (float)str_replace(',', '.', (string)($_POST['value'] ?? '0'));
-            if (!in_array($band, [1, 2, 3], true) || $value <= 0) {
-                flash_set('bad', 'Fiyat aralığı ve eşik değeri seçin.');
-                header('Location: ' . $base);
-                exit;
+            $barcodes = array_map('strval', (array)($_POST['barcodes'] ?? []));
+            if ($band >= 1 && $band <= 3 && $barcodes) {
+                $find = $db->prepare('SELECT title, model_code FROM promo_star WHERE user_id = ? AND barcode = ? LIMIT 1');
+                $upd = $db->prepare("UPDATE promo_star SET selected_band = {$band}, selected_price = s{$band}_high
+                                     WHERE user_id = ? AND title = ? AND model_code = ?");
+                $seen = [];
+                $n = 0;
+                foreach ($barcodes as $bc) {
+                    $bc = trim($bc);
+                    if ($bc === '') continue;
+                    $find->execute([$uid, $bc]);
+                    $r = $find->fetch(PDO::FETCH_ASSOC);
+                    if (!$r) continue;
+                    $key = $r['title'] . '|' . $r['model_code'];
+                    if (isset($seen[$key])) continue;
+                    $seen[$key] = true;
+                    $upd->execute([$uid, (string)$r['title'], (string)$r['model_code']]);
+                    $n++;
+                }
+                flash_set('ok', $n . ' ürün ' . $band . '. banda atandı.');
+            } else {
+                flash_set('warn', 'Toplu seçim için ürün ve bant seçin.');
             }
-            $settings = settings_get($db, $uid);
-            $rates = cargo_rates_load($db, $uid, 'trendyol');
-            $col = 's' . $band . '_high';
-            $st = $db->prepare('SELECT * FROM promo_star WHERE user_id = ? ORDER BY id');
-            $st->execute([$uid]);
-            $items = $st->fetchAll(PDO::FETCH_ASSOC);
-            $prodSt = $db->prepare("SELECT cost, cost_vat, desi, kdv, commission_rate FROM products WHERE user_id = ? AND marketplace = 'trendyol' AND barcode = ?");
-            $db->prepare('UPDATE promo_star SET selected_price = NULL, selected_band = NULL WHERE user_id = ?')->execute([$uid]);
-            $upd = $db->prepare("UPDATE promo_star SET selected_price = $col, selected_band = ? WHERE id = ?");
-            $n = 0;
-            foreach ($items as $it) {
-                $price = $it[$col] !== null ? (float)$it[$col] : null;
-                if ($price === null) continue;
-                $prodSt->execute([$uid, (string)$it['barcode']]);
-                $prod = $prodSt->fetch(PDO::FETCH_ASSOC) ?: null;
-                if ($prod === null) continue;
-                $hit = tariff_lookup($db, $uid, 'trendyol', (string)$it['barcode'], $price);
-                $rate = $hit !== null ? (float)$hit['rate'] : (float)($prod['commission_rate'] ?? 21.0);
-                $lv = promo_profit_at($price, $rate, $prod, $settings, $rates);
-                if ($lv === null) continue;
-                $ok = match ($basis) {
-                    'profit' => (float)$lv['profit'] >= $value,
-                    'ratio' => (float)$lv['profit'] / max(0.01, (float)$prod['cost']) * 100 >= $value,
-                    default => (float)$lv['margin'] >= $value,
-                };
-                if ($ok) { $upd->execute([$band, (int)$it['id']]); $n++; }
-            }
-            flash_set('ok', $n . ' ürün ' . $band . '. fiyat aralığında eşiği karşıladı.');
-            header('Location: ' . $base);
+            header('Location: ' . $backTo());
             exit;
         }
 
@@ -185,71 +246,159 @@ function app_star_page(PDO $db): void {
 
     $active = tariff_active($db, $uid, 'trendyol', 'star');
     $uploadId = $active ? (int)$active['id'] : 0;
+
     $q = trim((string)($_GET['q'] ?? ''));
+    $qb = trim((string)($_GET['qb'] ?? ''));
+    $cat = trim((string)($_GET['kategori'] ?? ''));
+    $brand = trim((string)($_GET['marka'] ?? ''));
+    $stockMin = trim((string)($_GET['stok_min'] ?? ''));
+    $stockMax = trim((string)($_GET['stok_max'] ?? ''));
+    $kolon = (int)($_GET['kolon'] ?? 0);
+    if ($kolon < 0 || $kolon > 3) $kolon = 0;
     $page = max(1, (int)($_GET['sayfa'] ?? 1));
     $per = 50;
 
-    $items = [];
-    $total = 0;
-    $totalGroups = 0;
+    $groups = [];
+    $allItems = [];
+    $cats = [];
+    $brands = [];
     $selectedCount = 0;
-    $groupList = [];
+
     if ($uploadId > 0) {
         $where = ['upload_id = ?'];
         $args = [$uploadId];
-        if ($q !== '') { $where[] = '(barcode LIKE ? OR title LIKE ? OR model_code LIKE ?)'; array_push($args, "%$q%", "%$q%", "%$q%"); }
-        $whereSql = implode(' AND ', $where);
-        // Tarife ekranıyla birebir: tüm satırlar çekilir, ürün (title|model_code) bazında
-        // gruplanır, sayfalama gruplar üzerinden yapılır — varyantlar sayfalara bölünmez.
-        $st = $db->prepare("SELECT * FROM promo_star WHERE $whereSql ORDER BY title, model_code, barcode");
+        if ($q !== '') { $where[] = 'title LIKE ?'; $args[] = '%' . $q . '%'; }
+        if ($qb !== '') { $where[] = '(barcode LIKE ? OR model_code LIKE ?)'; array_push($args, '%' . $qb . '%', '%' . $qb . '%'); }
+        if ($cat !== '') { $where[] = 'category = ?'; $args[] = $cat; }
+        if ($brand !== '') { $where[] = 'brand = ?'; $args[] = $brand; }
+        if ($stockMin !== '' && is_numeric($stockMin)) { $where[] = 'stock >= ?'; $args[] = (float)$stockMin; }
+        if ($stockMax !== '' && is_numeric($stockMax)) { $where[] = 'stock <= ?'; $args[] = (float)$stockMax; }
+
+        $st = $db->prepare('SELECT * FROM promo_star WHERE ' . implode(' AND ', $where) . ' ORDER BY title, model_code, COALESCE(shown_price, 1000000000), barcode');
         $st->execute($args);
-        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
-        $total = count($rows);
-        $groups = [];
-        foreach ($rows as $it) {
+        $allItems = $st->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($allItems as $it) {
             $key = (string)$it['title'] . '|' . (string)$it['model_code'];
             if (!isset($groups[$key])) {
-                $groups[$key] = ['model_code' => (string)$it['model_code'], 'title' => (string)$it['title'], 'items' => [], 'variants' => 0];
+                $groups[$key] = [
+                    'key' => $key, 'pid' => md5($key),
+                    'title' => (string)$it['title'], 'model_code' => (string)$it['model_code'],
+                    'category' => (string)$it['category'], 'brand' => (string)$it['brand'],
+                    'stock' => 0.0, 'variants' => 0, 'rep' => $it,
+                    'selected_band' => $it['selected_band'], 'selected_price' => $it['selected_price'],
+                    'price_min' => null, 'price_max' => null,
+                ];
             }
-            $groups[$key]['items'][] = $it;
+            $groups[$key]['stock'] += (float)($it['stock'] ?? 0);
             $groups[$key]['variants']++;
+
+            $cur = (float)($it['shown_price'] ?? 0);
+            if ($cur > 0 && ($groups[$key]['price_min'] === null || $cur < $groups[$key]['price_min'])) {
+                $groups[$key]['price_min'] = $cur;
+            }
+            if ($cur > 0 && ($groups[$key]['price_max'] === null || $cur > $groups[$key]['price_max'])) {
+                $groups[$key]['price_max'] = $cur;
+            }
         }
-        $allGroups = array_values($groups);
-        usort($allGroups, static fn($a, $b) => strcmp($a['title'], $b['title']));
-        $totalGroups = count($allGroups);
-        $groupList = array_slice($allGroups, ($page - 1) * $per, $per);
-        // Sayfadaki ürünlerin maliyet/vergi bilgilerini tek sorguda çek (N+1 yok)
-        $pageBarcodes = [];
-        foreach ($groupList as $grp) { foreach ($grp['items'] as $git) $pageBarcodes[(string)$git['barcode']] = true; }
-        $prodMap = [];
-        if ($pageBarcodes) {
-            $in = implode(',', array_fill(0, count($pageBarcodes), '?'));
+
+        $cats = $db->prepare('SELECT DISTINCT category FROM promo_star WHERE upload_id = ? AND category IS NOT NULL AND category <> "" ORDER BY category');
+        $cats->execute([$uploadId]);
+        $cats = array_column($cats->fetchAll(PDO::FETCH_ASSOC), 'category');
+        $brands = $db->prepare('SELECT DISTINCT brand FROM promo_star WHERE upload_id = ? AND brand IS NOT NULL AND brand <> "" ORDER BY brand');
+        $brands->execute([$uploadId]);
+        $brands = array_column($brands->fetchAll(PDO::FETCH_ASSOC), 'brand');
+
+        $selectedCount = (int)$db->query("SELECT COUNT(*) FROM promo_star WHERE upload_id = {$uploadId} AND selected_price IS NOT NULL")->fetchColumn();
+    }
+
+    $groups = array_values($groups);
+    usort($groups, static fn($a, $b) => strcmp($a['title'], $b['title']));
+    $totalGroups = count($groups);
+    $pages = max(1, (int)ceil($totalGroups / $per));
+    $pageGroups = array_slice($groups, ($page - 1) * $per, $per);
+
+    // Varyantlar varsayılan KAPALI gelir; "⌄ N" ile tek grup açılır (tarife ile aynı).
+    $expandPid = preg_match('/^[a-f0-9]{32}$/', (string)($_GET['varyant'] ?? '')) ? (string)$_GET['varyant'] : '';
+    $vpageReq = max(1, (int)($_GET['vsayfa'] ?? 1));
+    $vper = 100;
+
+    $variantsByKey = [];
+    foreach ($allItems as $it) {
+        $variantsByKey[(string)$it['title'] . '|' . (string)$it['model_code']][] = $it;
+    }
+
+    $products = [];
+    if ($pageGroups) {
+        $barcodes = array_map(static fn($g) => (string)$g['rep']['barcode'], $pageGroups);
+        $in = implode(',', array_fill(0, count($barcodes), '?'));
+        $st = $db->prepare("SELECT barcode, cost, cost_vat, desi, kdv, commission_rate FROM products WHERE user_id = ? AND marketplace = 'trendyol' AND barcode IN ($in)");
+        $st->execute(array_merge([$uid], $barcodes));
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) $products[(string)$p['barcode']] = $p;
+    }
+
+    // Varyant satırlarında da kâr gösterileceği için yalnız AÇILAN grubun varyant ürünleri yüklenir.
+    $variantProducts = [];
+    if ($expandPid !== '' && $pageGroups) {
+        $vb = [];
+        foreach ($pageGroups as $g) {
+            if ($g['pid'] !== $expandPid) continue;
+            foreach ($variantsByKey[$g['key']] ?? [] as $it) $vb[] = (string)$it['barcode'];
+        }
+        foreach (array_chunk(array_values(array_unique($vb)), 400) as $chunk) {
+            if (!$chunk) continue;
+            $in = implode(',', array_fill(0, count($chunk), '?'));
             $st = $db->prepare("SELECT barcode, cost, cost_vat, desi, kdv, commission_rate FROM products WHERE user_id = ? AND marketplace = 'trendyol' AND barcode IN ($in)");
-            $st->execute(array_merge([$uid], array_keys($pageBarcodes)));
-            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $prodMap[(string)$r['barcode']] = $r;
+            $st->execute(array_merge([$uid], $chunk));
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) $variantProducts[(string)$p['barcode']] = $p;
         }
-        $selectedCount = (int)$db->query("SELECT COUNT(*) FROM promo_star WHERE user_id = {$uid} AND selected_price IS NOT NULL")->fetchColumn();
     }
 
     $settings = settings_get($db, $uid);
-    $rates = cargo_rates_load($db, $uid, 'trendyol');
+    $cargoRates = cargo_rates_load($db, $uid, 'trendyol');
+
+    // Manuel fiyat hesabı (tarife ile aynı akış)
+    $manualPid = (string)($_GET['pid'] ?? '');
+    $manualPrice = trim((string)($_GET['fiyat'] ?? ''));
+    $manualResult = null;
+    $manualGroup = null;
+    if ($manualPid !== '' && $manualPrice !== '' && is_numeric(str_replace(',', '.', $manualPrice))) {
+        foreach ($groups as $g) {
+            if ($g['pid'] === $manualPid) { $manualGroup = $g; break; }
+        }
+        if ($manualGroup !== null) {
+            $price = (float)str_replace(',', '.', $manualPrice);
+            $rate = null;
+            $hitBarcode = (string)$manualGroup['rep']['barcode'];
+            foreach ($variantsByKey[$manualGroup['key']] ?? [$manualGroup['rep']] as $v) {
+                $h = tariff_lookup($db, $uid, 'trendyol', (string)$v['barcode'], $price);
+                if ($h !== null) { $rate = (float)$h['rate']; $hitBarcode = (string)$v['barcode']; break; }
+            }
+            $prod = $products[$hitBarcode] ?? null;
+            if ($prod === null) {
+                $st = $db->prepare("SELECT barcode, cost, cost_vat, desi, kdv, commission_rate FROM products WHERE user_id = ? AND marketplace = 'trendyol' AND barcode = ?");
+                $st->execute([$uid, $hitBarcode]);
+                $prod = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+            }
+            if ($rate !== null && $prod !== null) {
+                $manualResult = promo_profit_at($price, $rate, $prod, $settings, $cargoRates);
+            }
+        }
+    }
 
     covisca_session_start();
     $exportFile = (string)($_SESSION['star_export'] ?? '');
     unset($_SESSION['star_export']);
     $email = app_user_email($db, $uid);
+    $baseQuery = ['q' => $q, 'qb' => $qb, 'kategori' => $cat, 'marka' => $brand, 'stok_min' => $stockMin, 'stok_max' => $stockMax, 'kolon' => $kolon > 0 ? (string)$kolon : ''];
+    $filterFields = ['q' => $q, 'qb' => $qb, 'kategori' => $cat, 'marka' => $brand, 'stok_min' => $stockMin, 'stok_max' => $stockMax, 'sayfa' => (string)$page, 'kolon' => $kolon > 0 ? (string)$kolon : ''];
 
     app_layout_start('Avantajlı Ürün Etiketi', $base, ['email' => $email]);
-    app_page_head('Avantajlı Ürün Etiketi', $active ? $totalGroups . ' ürün · ' . (int)$active['row_count'] . ' varyant' : 'Avantajlı etiket dosyasını yükle');
+    app_page_head('Avantajlı Ürün Etiketi', $active
+        ? $totalGroups . ' ürün · ' . count($allItems) . ' varyant'
+        : 'Avantajlı etiket dosyasını yükle');
     flash_render();
     ?>
-
-    <?php if ($exportFile !== ''): ?>
-      <div class="alert ok" style="margin-bottom:12px">
-        <div>Excel oluşturuldu.</div>
-        <a class="btn btn-sm" style="margin-left:auto" href="<?= $base ?>/download?f=<?= view_e(rawurlencode($exportFile)) ?>">Excel Dosyası İndir</a>
-      </div>
-    <?php endif; ?>
 
     <div class="card" style="margin-bottom:14px">
       <div class="card-head"><h3>Avantajlı Ürün Etiketi Excel Dosyası Yükle</h3></div>
@@ -261,7 +410,6 @@ function app_star_page(PDO $db): void {
           <input class="input" id="file" name="file" type="file" accept=".xlsx,.csv" required>
         </div>
         <button class="btn" type="submit">Yükle</button>
-        <span class="small muted" style="margin-left:auto"><?= $totalGroups ?> ürün · <?= $total ?> varyant · <?= $selectedCount ?> seçili</span>
       </form>
     </div>
 
@@ -270,113 +418,255 @@ function app_star_page(PDO $db): void {
       <?php app_layout_end(); return; ?>
     <?php endif; ?>
 
-    <div class="mcard">
-      <div class="mtitle"><span>Avantajlı Ürün Etiketi Kârlılık Analizi</span>
-        <div class="mzoom"><button type="button" class="mzoom-btn" data-zoom="0.85">A−</button><span class="mzoom-val" id="zoom-label">100%</span><button type="button" class="mzoom-btn" data-zoom="1">A+</button></div>
-      </div>
-      <div class="mtoolbar">
-        <form method="post" action="<?= $base ?>" class="inline" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+    <?php if ($manualResult !== null && $manualGroup !== null): ?>
+      <div class="alert ok" style="align-items:center">
+        <div>
+          <strong><?= view_e($manualGroup['title']) ?></strong> · manuel fiyat <?= view_money($manualResult['price']) ?>
+          → komisyon %<?= calc_format($manualResult['rate']) ?>,
+          kâr <strong><?= view_money($manualResult['profit']) ?></strong> (<?= view_pct($manualResult['margin']) ?>)
+        </div>
+        <form method="post" action="<?= $base ?>" style="margin-left:auto">
           <?= csrf_field() ?>
-          <input type="hidden" name="action" value="bulk_threshold">
-          <select class="input input-sm" name="band" style="width:auto">
-            <option value="1">1. Fiyat Aralığı</option>
-            <option value="2">2. Fiyat Aralığı</option>
-            <option value="3">3. Fiyat Aralığı</option>
-          </select>
-          <select class="input input-sm" name="basis" style="width:auto">
-            <option value="margin">Kâr Marjı %</option>
-            <option value="ratio">Kâr Oranı %</option>
-            <option value="profit">Kâr Tutarı ₺</option>
-          </select>
-          <input class="input input-sm" name="value" placeholder="Eşik" inputmode="decimal" style="width:82px">
-          <button class="mbtn-dark" type="submit">Eşiğe göre seç</button>
+          <input type="hidden" name="action" value="select">
+          <input type="hidden" name="title" value="<?= view_e($manualGroup['title']) ?>">
+          <input type="hidden" name="model" value="<?= view_e($manualGroup['model_code']) ?>">
+          <input type="hidden" name="band" value="0">
+          <input type="hidden" name="price" value="<?= view_e((string)$manualResult['price']) ?>">
+          <?php foreach ($filterFields as $k => $v): ?><input type="hidden" name="<?= view_e((string)$k) ?>" value="<?= view_e((string)$v) ?>"><?php endforeach; ?>
+          <button class="btn btn-sm" type="submit">Bu fiyatı seç</button>
         </form>
-        <span class="mcount" id="star-count"><?= $selectedCount ?> ürün seçili</span>
-        <div class="mtoolbar-right">
-          <form method="post" action="<?= $base ?>" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="export"><button class="mbtn-outline" type="submit">Seçimlerimi Kaydet ve İndir</button></form>
-          <form method="post" action="<?= $base ?>" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="clear"><button class="mbtn-outline" type="submit" <?= $selectedCount === 0 ? 'disabled' : '' ?>>Tüm Seçimleri Kaldır</button></form>
+      </div>
+    <?php endif; ?>
+
+    <div class="mcard">
+      <div class="mtitle">
+        <span>Avantajlı Ürün Etiketi Kârlılık Analizi</span>
+        <div class="mzoom">
+          <button type="button" class="mzoom-btn" data-zoom="0.85" title="Küçült">A−</button>
+          <span class="mzoom-val" id="zoom-label">100%</span>
+          <button type="button" class="mzoom-btn" data-zoom="1" title="Büyüt">A+</button>
+          <button type="button" class="mzoom-btn" data-zoom="1.15" title="Genişlet">⛶</button>
         </div>
       </div>
+
+      <div class="mtoolbar">
+        <form id="bulk-form" method="post" action="<?= $base ?>">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="bulk">
+          <?php foreach ($filterFields as $k => $v): ?><input type="hidden" name="<?= view_e((string)$k) ?>" value="<?= view_e((string)$v) ?>"><?php endforeach; ?>
+        </form>
+        <div class="mtoplu-wrap">
+          <label class="mtoplu"><input type="checkbox" id="bulk-toggle"> Toplu Seçim</label>
+          <select class="mselect" name="band" form="bulk-form">
+            <option value="0">Kolon Seçimi</option>
+            <?php for ($b = 1; $b <= 3; $b++): ?><option value="<?= $b ?>"><?= $b ?>. Yıldız</option><?php endfor; ?>
+          </select>
+          <select class="mselect" id="bulk-mode">
+            <option value="margin">Kâr Oranı %</option>
+            <option value="profit">Kâr Tutarı ₺</option>
+          </select>
+          <input class="minput" id="bulk-min" placeholder="Min" inputmode="decimal" style="width:78px">
+          <button class="mbtn-outline" type="button" id="bulk-threshold">Eşiğe göre işaretle</button>
+          <button class="mbtn-dark" type="submit" form="bulk-form">Seçilenlere Uygula</button>
+        </div>
+        <div class="mtoolbar-right">
+          <span class="mcount"><?= $selectedCount ?> varyant seçili</span>
+          <form method="post" action="<?= $base ?>" class="inline">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="export">
+            <?php foreach ($filterFields as $k => $v): ?><input type="hidden" name="<?= view_e((string)$k) ?>" value="<?= view_e((string)$v) ?>"><?php endforeach; ?>
+            <button class="mbtn-outline" type="submit">Seçimlerimi Kaydet ve İndir</button>
+          </form>
+          <form method="post" action="<?= $base ?>" class="inline">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="clear">
+            <button class="mbtn-outline" type="submit" <?= $selectedCount === 0 ? 'disabled' : '' ?>>Tüm Seçimleri Kaldır</button>
+          </form>
+        </div>
+      </div>
+
       <div class="mtable-wrap">
         <table class="mtable">
-          <thead><tr><th>Ürün</th><th class="num">Stok</th><th class="num">Güncel fiyat</th><th class="c-band">1 Yıldız</th><th class="c-band">2 Yıldız</th><th class="c-band">3 Yıldız</th></tr></thead>
+          <thead>
+            <tr>
+              <th class="c-var">Varyantlar</th>
+              <th class="c-prod">Ürün</th>
+              <th class="c-stock">Stok</th>
+              <th class="c-price">Güncel Fiyat (₺)</th>
+              <?php for ($b = 1; $b <= 3; $b++): if ($kolon > 0 && $b !== $kolon) continue; ?>
+                <th class="c-band"><?= $b ?>. Yıldız Üst Fiyat <span class="msort">⇅</span></th>
+              <?php endfor; ?>
+              <th class="c-manual">Manuel Fiyat Girişi</th>
+            </tr>
+          </thead>
           <tbody>
-            <?php if (!$groupList): ?><tr><td colspan="6" style="padding:24px;text-align:center;color:var(--muted)">Kayıt yok.</td></tr><?php endif; ?>
-            <?php foreach ($groupList as $grp):
-                $firstIt = $grp['items'][0];
-                $selBand = $firstIt['selected_band'] !== null ? (int)$firstIt['selected_band'] : 0;
-                $expandId = 'stg-' . md5($grp['model_code']);
+            <?php if (!$pageGroups): ?>
+              <tr><td colspan="8" style="padding:30px;text-align:center;color:var(--muted)">Kayıt yok.</td></tr>
+            <?php endif; ?>
+            <?php foreach ($pageGroups as $g):
+                $rep = $g['rep'];
+                $prod = $products[(string)$rep['barcode']] ?? null;
+                $bands = [];
+                for ($b = 1; $b <= 3; $b++) $bands[$b] = star_band($db, $uid, $rep, $b, $prod, $settings, $cargoRates);
+                $pstate = star_product_state($db, $uid, $g['title'], $g['model_code']);
+                $mixed = $pstate['mixed'];
+                $selBand = (!$mixed && $pstate['bands'] === 1 && $g['rep']['selected_band'] !== null)
+                    ? (int)$g['rep']['selected_band'] : null;
             ?>
-              <tr class="mrow" id="<?= $expandId ?>">
-                <td style="min-width:260px">
-                  <div style="display:flex;gap:6px;align-items:center">
-                    <a href="?<?= view_e(http_build_query(array_merge($_GET, ['q' => $grp['title']]))) ?>" class="mpill"><?= (int)$grp['variants'] ?> varyant</a>
-                  </div>
-                  <div class="mprod-title"><?= view_e($grp['title']) ?></div>
-                  <div class="mprod-meta mono"><?= view_e($grp['model_code']) ?></div>
-                  <?php $grpHasCost = false;
-                    foreach ($grp['items'] as $git) {
-                        $pc = $prodMap[(string)$git['barcode']]['cost'] ?? null;
-                        if ($pc !== null && (float)$pc > 0) { $grpHasCost = true; break; }
-                    }
-                  ?>
-                  <?php if (!$grpHasCost): ?><span class="badge warn" style="margin-top:4px">maliyet yok</span><?php endif; ?>
+              <tr class="mrow" id="p-<?= view_e($g['pid']) ?>"
+                  data-b1-profit="<?= $bands[1] !== null ? view_e((string)$bands[1]['profit']) : '' ?>"
+                  data-b1-margin="<?= $bands[1] !== null ? view_e((string)$bands[1]['margin']) : '' ?>"
+                  data-b2-profit="<?= $bands[2] !== null ? view_e((string)$bands[2]['profit']) : '' ?>"
+                  data-b2-margin="<?= $bands[2] !== null ? view_e((string)$bands[2]['margin']) : '' ?>"
+                  data-b3-profit="<?= $bands[3] !== null ? view_e((string)$bands[3]['profit']) : '' ?>"
+                  data-b3-margin="<?= $bands[3] !== null ? view_e((string)$bands[3]['margin']) : '' ?>">
+                <td class="c-var">
+                  <input type="checkbox" class="mrow-check" form="bulk-form" name="barcodes[]" value="<?= view_e((string)$rep['barcode']) ?>" hidden>
+                  <a class="mpill" href="<?= view_e(view_url($base, ['sayfa' => (string)$page, 'varyant' => $g['pid'], 'vsayfa' => 1] + $baseQuery) . '#p-' . $g['pid']) ?>">⌄ <?= (int)$g['variants'] ?></a>
+                  <?php if ($expandPid === $g['pid']): ?>
+                    <a class="mpill-label" style="text-decoration:none" href="<?= view_e(view_url($base, ['sayfa' => (string)$page] + $baseQuery) . '#p-' . $g['pid']) ?>">Kapat</a>
+                  <?php else: ?>
+                    <div class="mpill-label">Varyantları Düzenle</div>
+                  <?php endif; ?>
                 </td>
-                <td class="num"><?php $totStock = 0; foreach ($grp['items'] as $git) $totStock += (float)($git['stock'] ?? 0); echo number_format($totStock, 0, ',', '.') ?></td>
-                <td class="num"><?= $firstIt['shown_price'] !== null ? view_money((float)$firstIt['shown_price']) : '—' ?></td>
+                <td class="c-prod">
+                  <div class="mprod-img"><?= view_e(mb_substr($g['brand'] !== '' ? $g['brand'] : $g['title'], 0, 1)) ?></div>
+                  <div class="mprod-body">
+                    <div class="mprod-title"><?= view_e($g['title']) ?></div>
+                    <div class="mprod-meta">Kategori : <?= view_e($g['category']) ?></div>
+                    <div class="mprod-meta">Model Kodu : <?= view_e($g['model_code']) ?></div>
+                    <?php if ($prod === null || $prod['cost'] === null || (float)$prod['cost'] <= 0): ?>
+                      <span class="badge warn" style="margin-top:4px">maliyet yok</span>
+                    <?php endif; ?>
+                    <span class="m-selbadge">
+                      <?php if ($pstate['label'] !== null): ?>
+                        <span class="badge <?= ($pstate['mixed'] || $pstate['selected'] < $pstate['total']) ? 'warn' : 'ok' ?>" style="margin-top:4px"><?= view_e($pstate['label']) ?></span>
+                      <?php endif; ?>
+                    </span>
+                  </div>
+                </td>
+                <td class="c-stock"><?= number_format($g['stock'], 0, ',', '.') ?></td>
+                <td class="c-price">
+                  <?= $g['price_min'] !== null ? view_money((float)$g['price_min']) : '—' ?>
+                  – <?= $g['price_max'] !== null ? view_money((float)$g['price_max']) : '—' ?>
+                </td>
 
-                <?php for ($b = 1; $b <= 3; $b++):
-                    $price = $firstIt['s' . $b . '_high'] !== null ? (float)$firstIt['s' . $b . '_high'] : null;
-                    $firstBc = (string)($firstIt['barcode'] ?? '');
-                    $prod = $prodMap[$firstBc] ?? null;
-                    $hit = ($price !== null) ? tariff_lookup($db, $uid, 'trendyol', $firstBc, $price) : null;
-                    $rate = $hit !== null ? (float)$hit['rate'] : (float)($prod['commission_rate'] ?? 21.0);
-                    $lv = ($prod !== null && $price !== null) ? promo_profit_at($price, $rate, $prod, $settings, $rates) : null;
-                    $isSel = $firstIt['selected_band'] !== null && (int)$firstIt['selected_band'] === $b;
-                ?>
-                  <td class="c-band<?= $isSel ? ' is-sel' : '' ?>" data-box="<?= $b ?>">
-                    <?php if ($price === null): ?>
+                <?php for ($b = 1; $b <= 3; $b++): if ($kolon > 0 && $b !== $kolon) continue; $lv = $bands[$b]; $isSel = $selBand === $b; ?>
+                  <td class="c-band<?= $isSel ? ' is-sel' : '' ?>">
+                    <?php if ($lv === null): ?>
                       <div class="mband-empty">—</div>
                     <?php else: ?>
-                      <div class="band">
-                        <div class="band-range"><?= $b ?> yıldız üst fiyat</div>
-                        <div class="band-price"><?= view_money($price) ?></div>
-                        <div class="band-row"><span class="band-label">Komisyon</span><span class="band-rate">%<?= calc_format($rate) ?></span></div>
-                        <?php if ($lv !== null): ?><div class="mprofit<?= $lv['profit'] < 0 ? ' neg' : '' ?>"><?= view_money($lv['profit']) ?> Kâr (<?= view_pct($lv['margin']) ?>)</div>
-                        <?php else: ?><div class="mprofit" style="background:#F3EFED;color:#8D7F7C">maliyet yok</div><?php endif; ?>
-                        <form method="post" action="<?= $base ?>" class="star-select-form">
-                          <?= csrf_field() ?>
-                          <input type="hidden" name="action" value="<?= $isSel ? 'deselect' : 'select' ?>">
-                          <input type="hidden" name="fid" value="<?= (int)$firstIt['id'] ?>">
-                          <input type="hidden" name="band" value="<?= $b ?>">
-                          <button class="mselect-btn<?= $isSel ? ' is-on' : '' ?>" type="submit"><span class="mtick"><?= $isSel ? '✓' : '○' ?></span><span><?= $isSel ? 'Seçimi Kaldır' : 'Bu Fiyatı Seç' ?></span></button>
-                        </form>
+                      <div class="mband-price"><?= view_money($lv['price']) ?></div>
+                      <div class="mband-sub"><?= view_e($lv['range']) ?></div>
+                      <div class="mband-kom">Komisyon <?= calc_format($lv['rate']) ?></div>
+                      <div class="mprofit<?= $lv['profit'] < 0 ? ' neg' : '' ?>">
+                        <?= view_money($lv['profit']) ?> Kâr (<?= view_pct($lv['margin']) ?>)
                       </div>
+                      <form method="post" action="<?= $base ?>" class="mband-form">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="<?= $isSel ? 'deselect' : 'select' ?>">
+                        <input type="hidden" name="title" value="<?= view_e($g['title']) ?>">
+                        <input type="hidden" name="model" value="<?= view_e($g['model_code']) ?>">
+                        <input type="hidden" name="band" value="<?= $b ?>">
+                        <input type="hidden" name="p" value="<?= view_e($g['pid']) ?>">
+                        <?php foreach ($filterFields as $k => $v): ?><input type="hidden" name="<?= view_e((string)$k) ?>" value="<?= view_e((string)$v) ?>"><?php endforeach; ?>
+                        <button class="mselect-btn<?= $isSel ? ' is-on' : '' ?>" type="submit">
+                          <span class="mtick"><?= $isSel ? '✓' : '○' ?></span>
+                          <span><?= $isSel ? 'Varyant Seçimlerini Kaldır' : 'Tüm Varyantlarını Seç' ?></span>
+                        </button>
+                      </form>
+                      <?= promo_how_button($lv, $g['title']) ?>
                     <?php endif; ?>
                   </td>
                 <?php endfor; ?>
+
+                <td class="c-manual">
+                  <form method="get" action="<?= $base ?>">
+                    <input type="hidden" name="pid" value="<?= view_e($g['pid']) ?>">
+                    <?php foreach ($baseQuery as $k => $v): ?><input type="hidden" name="<?= view_e((string)$k) ?>" value="<?= view_e((string)$v) ?>"><?php endforeach; ?>
+                    <input class="minput" name="fiyat" placeholder="Fiyat" inputmode="decimal">
+                    <button class="mbtn-pink" type="submit">Hesapla</button>
+                  </form>
+                  <?php if ($selBand === 0 && $g['selected_price'] !== null): ?>
+                    <div class="mmanual-sel">Manuel seçili · <?= view_money((float)$g['selected_price']) ?></div>
+                  <?php endif; ?>
+                </td>
               </tr>
-              <?php if ($grp['variants'] > 1): ?>
+
+              <?php
+              $variants = $variantsByKey[$g['key']] ?? [];
+              $vtotal = count($variants);
+              $vpages = max(1, (int)ceil($vtotal / $vper));
+              $vp = min($vpageReq, $vpages);
+              if ($expandPid === $g['pid']) {
+                  $variants = array_slice($variants, ($vp - 1) * $vper, $vper);
+              } else {
+                  $variants = [];
+              }
+              foreach ($variants as $it):
+                  $vprod = $variantProducts[(string)$it['barcode']] ?? null;
+                  $vSel = $it['selected_band'] !== null ? (int)$it['selected_band'] : null;
+              ?>
+                <tr class="mvar-item mvar-of-<?= view_e($g['pid']) ?>">
+                  <td class="c-var"></td>
+                  <td class="c-prod">
+                    <div class="mvar-barcode"><?= view_e((string)$it['barcode']) ?></div>
+                    <div class="mvar-meta"><?= $it['size'] !== null && $it['size'] !== '' ? 'Beden: ' . view_e((string)$it['size']) : '' ?></div>
+                    <?php if ($vprod === null || $vprod['cost'] === null || (float)$vprod['cost'] <= 0): ?>
+                      <span class="badge warn">maliyet yok</span>
+                    <?php endif; ?>
+                  </td>
+                  <td class="c-stock"><?= $it['stock'] !== null ? number_format((float)$it['stock'], 0, ',', '.') : '—' ?></td>
+                  <td class="c-price"><?= $it['shown_price'] !== null ? view_money((float)$it['shown_price']) : '—' ?></td>
+
+                  <?php for ($b = 1; $b <= 3; $b++):
+                      if ($kolon > 0 && $b !== $kolon) continue;
+                      $lv = star_band($db, $uid, $it, $b, $vprod, $settings, $cargoRates);
+                      $isSel = $vSel === $b;
+                  ?>
+                    <td class="c-band<?= $isSel ? ' is-sel' : '' ?>">
+                      <?php if ($lv === null): ?>
+                        <div class="mband-empty">—</div>
+                      <?php else: ?>
+                        <div class="mband-price"><?= view_money($lv['price']) ?></div>
+                        <div class="mband-sub"><?= view_e($lv['range']) ?></div>
+                        <div class="mband-kom">Komisyon <?= calc_format($lv['rate']) ?></div>
+                        <div class="mprofit<?= $lv['profit'] < 0 ? ' neg' : '' ?>"><?= view_money($lv['profit']) ?> Kâr (<?= view_pct($lv['margin']) ?>)</div>
+                        <form method="post" action="<?= $base ?>" class="mband-form">
+                          <?= csrf_field() ?>
+                          <input type="hidden" name="action" value="select_variant">
+                          <input type="hidden" name="barcode" value="<?= view_e((string)$it['barcode']) ?>">
+                          <input type="hidden" name="p" value="<?= view_e($g['pid']) ?>">
+                          <input type="hidden" name="bandno" value="<?= $b ?>">
+                          <?php foreach ($filterFields as $k => $v): ?><input type="hidden" name="<?= view_e((string)$k) ?>" value="<?= view_e((string)$v) ?>"><?php endforeach; ?>
+                          <button class="mselect-btn<?= $isSel ? ' is-on' : '' ?>" type="submit" name="band" value="<?= $isSel ? -1 : $b ?>" data-band="<?= $b ?>">
+                            <span class="mtick"><?= $isSel ? '✓' : '○' ?></span>
+                            <span><?= $isSel ? 'Varyant Seçimlerini Kaldır' : 'Bu Varyantı Seç' ?></span>
+                          </button>
+                        </form>
+                        <?= promo_how_button($lv, (string)$it['barcode'] . ($it['size'] !== '' ? ' · ' . $it['size'] : '')) ?>
+                      <?php endif; ?>
+                    </td>
+                  <?php endfor; ?>
+
+                  <td class="c-manual">
+                    <?php if ($it['selected_price'] !== null): ?>
+                      <div class="mmanual-sel"><?= view_money((float)$it['selected_price']) ?></div>
+                    <?php endif; ?>
+                  </td>
+                </tr>
+              <?php endforeach; ?>
+              <?php if ($expandPid === $g['pid'] && $vpages > 1): ?>
                 <tr>
-                  <td colspan="6" style="padding:0 0 10px 0;background:#fafafa">
-                    <details>
-                      <summary style="cursor:pointer;padding:6px 10px;font-size:12px;color:var(--muted)">Varyantları göster (<?= (int)$grp['variants'] ?> adet)</summary>
-                      <table class="data" style="margin:6px 0 0">
-                        <thead><tr><th>Barkod</th><th class="num">Stok</th><th class="num">1 Yıldız</th><th class="num">2 Yıldız</th><th class="num">3 Yıldız</th><th>Seçim</th></tr></thead>
-                        <tbody>
-                        <?php foreach ($grp['items'] as $it): ?>
-                          <tr>
-                            <td class="mono"><?= view_e((string)$it['barcode']) ?></td>
-                            <td class="num"><?= $it['stock'] !== null ? number_format((float)$it['stock'], 0, ',', '.') : '—' ?></td>
-                            <td class="num"><?= $it['s1_high'] !== null ? view_money((float)$it['s1_high']) : '—' ?></td>
-                            <td class="num"><?= $it['s2_high'] !== null ? view_money((float)$it['s2_high']) : '—' ?></td>
-                            <td class="num"><?= $it['s3_high'] !== null ? view_money((float)$it['s3_high']) : '—' ?></td>
-                            <td><?= $it['selected_band'] !== null ? '<span class="badge ok">' . (int)$it['selected_band'] . '. fiyat seçili</span>' : '' ?></td>
-                          </tr>
-                        <?php endforeach; ?>
-                        </tbody>
-                      </table>
-                    </details>
+                  <td colspan="8" style="padding:10px;text-align:center;background:var(--surface-2, #f7f8fa)">
+                    <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;align-items:center">
+                      <span class="small muted"><?= $vtotal ?> varyant · sayfa <?= $vp ?>/<?= $vpages ?></span>
+                      <?php for ($vi = 1; $vi <= min($vpages, 10); $vi++): ?>
+                        <a class="tab<?= $vi === $vp ? ' is-active' : '' ?>"
+                           href="<?= view_e(view_url($base, ['sayfa' => (string)$page, 'varyant' => $g['pid'], 'vsayfa' => $vi] + $baseQuery) . '#p-' . $g['pid']) ?>"><?= $vi ?></a>
+                      <?php endfor; ?>
+                      <?php if ($vpages > 10): ?><span class="small muted">… <?= $vpages ?></span><?php endif; ?>
+                    </div>
                   </td>
                 </tr>
               <?php endif; ?>
@@ -384,48 +674,237 @@ function app_star_page(PDO $db): void {
           </tbody>
         </table>
       </div>
+      <?php if ($pages > 1): ?>
+        <div style="display:flex;gap:6px;justify-content:center;padding:14px">
+          <?php for ($i = 1; $i <= min($pages, 12); $i++): ?>
+            <a class="tab<?= $i === $page ? ' is-active' : '' ?>" href="<?= view_e(view_url($base, ['sayfa' => $i] + $baseQuery)) ?>"><?= $i ?></a>
+          <?php endfor; ?>
+          <?php if ($pages > 12): ?><span class="small muted" style="align-self:center">… <?= $pages ?> sayfa</span><?php endif; ?>
+        </div>
+      <?php endif; ?>
+    </div>
+
+    <?php if ($exportFile !== ''): ?>
+      <div class="alert ok" style="margin-bottom:12px">
+        <div>Excel oluşturuldu.</div>
+        <a class="btn btn-sm" style="margin-left:auto" href="<?= $base ?>/download?f=<?= view_e(rawurlencode($exportFile)) ?>">Excel Dosyası İndir</a>
+      </div>
+    <?php endif; ?>
+
+    <div class="mhow-modal" id="mhow-modal" hidden>
+      <div class="mhow-card" role="dialog" aria-modal="true">
+        <div class="mhow-head">
+          <div id="mhow-title">Nasıl hesapladık?</div>
+          <button type="button" class="mhow-close" id="mhow-close" aria-label="Kapat">×</button>
+        </div>
+        <div class="mhow-body" id="mhow-body"></div>
+      </div>
     </div>
 
     <script>
       (function () {
-        document.querySelectorAll('form.star-select-form').forEach(function (f) {
+        // Tıklamada sayfa başa atmasın: kaydırma + açık varyantlar korunur
+        function saveState() {
+          try {
+            var open = [];
+            document.querySelectorAll('.mvar-item').forEach(function (r) {
+              if (!r.hidden) {
+                var m = (r.className || '').match(/mvar-of-([a-f0-9]+)/);
+                if (m) open.push(m[1]);
+              }
+            });
+            sessionStorage.setItem('promoOpen', JSON.stringify(open));
+            sessionStorage.setItem('promoScrollY', String(window.scrollY));
+          } catch (e) {}
+        }
+        document.addEventListener('submit', saveState);
+
+        if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
+        function restorePosition() {
+          try {
+            var open = JSON.parse(sessionStorage.getItem('promoOpen') || '[]');
+            (open || []).forEach(function (pid) {
+              document.querySelectorAll('.mvar-of-' + pid).forEach(function (r) { r.hidden = false; });
+            });
+            var p = new URLSearchParams(location.search).get('p');
+            if (p) {
+              var el = document.getElementById('p-' + p);
+              if (el) {
+                window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 70);
+                return;
+              }
+            }
+            var y = sessionStorage.getItem('promoScrollY');
+            if (y !== null) window.scrollTo(0, parseInt(y, 10) || 0);
+          } catch (e) {}
+        }
+        window.addEventListener('load', function () {
+          restorePosition();
+          setTimeout(restorePosition, 150);
+          setTimeout(restorePosition, 500);
+        });
+        setTimeout(restorePosition, 80);
+
+        var table = document.querySelector('.mtable');
+        var label = document.getElementById('zoom-label');
+        document.querySelectorAll('[data-zoom]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var z = parseFloat(b.getAttribute('data-zoom'));
+            if (table) table.style.fontSize = (z * 100) + '%';
+            if (label) label.textContent = Math.round(z * 100) + '%';
+          });
+        });
+        var bulk = document.getElementById('bulk-toggle');
+        if (bulk) bulk.addEventListener('change', function () {
+          document.querySelectorAll('.mrow-check').forEach(function (c) { c.hidden = !bulk.checked; });
+        });
+        var thBtn = document.getElementById('bulk-threshold');
+        if (thBtn) thBtn.addEventListener('click', function () {
+          var bandSel = document.querySelector('select[name="band"][form="bulk-form"]');
+          var band = bandSel ? bandSel.value : '0';
+          if (band === '0') { alert('Önce kolon (yıldız) seçin.'); return; }
+          var mode = (document.getElementById('bulk-mode') || {}).value || 'margin';
+          var raw = ((document.getElementById('bulk-min') || {}).value || '').replace(',', '.');
+          var min = parseFloat(raw);
+          if (isNaN(min)) { alert('Minimum değer girin.'); return; }
+          document.querySelectorAll('tr.mrow').forEach(function (tr) {
+            var v = tr.getAttribute('data-b' + band + '-' + mode);
+            var ok = v !== null && v !== '' && !isNaN(parseFloat(v)) && parseFloat(v) >= min;
+            var cb = tr.querySelector('.mrow-check');
+            if (cb) { cb.checked = ok; cb.hidden = false; }
+          });
+          if (bulk) bulk.checked = true;
+        });
+
+        // --- Seçim AJAX: sayfa yenilenmez, ekran yerinden oynamaz ---
+        function applyProductState(d) {
+          var row = document.getElementById('p-' + d.pid);
+          var badge = row ? row.querySelector('.m-selbadge') : null;
+          if (badge) {
+            if (d.product && d.product.label) {
+              var tone = (d.product.mixed || (d.product.selected < d.product.total)) ? 'warn' : 'ok';
+              badge.innerHTML = '<span class="badge ' + tone + '" style="margin-top:4px">' + d.product.label + '</span>';
+            } else {
+              badge.innerHTML = '';
+            }
+          }
+          var cnt = document.querySelector('.mcount');
+          if (cnt && typeof d.total !== 'undefined') cnt.textContent = d.total + ' varyant seçili';
+        }
+
+        document.querySelectorAll('form.mband-form').forEach(function (f) {
           f.addEventListener('submit', function (ev) {
             ev.preventDefault();
-            var fd = new FormData(f); fd.append('ajax', '1');
+            var btn = f.querySelector('button[type=submit]');
+            var wrap = document.querySelector('.mtable-wrap');
+            var sx = wrap ? wrap.scrollLeft : 0;
+            var sy = window.scrollY;
+            var fd = new FormData(f);
+            if (btn && btn.name) fd.append(btn.name, btn.value);
+            fd.append('ajax', '1');
             fetch(f.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin' })
               .then(function (r) { return r.json(); })
               .then(function (d) {
                 if (!d || !d.ok) return;
-                var row = f.closest('tr.mrow');
-                if (!row) return;
-                row.querySelectorAll('[data-box]').forEach(function (cell) {
-                  cell.classList.remove('is-sel');
-                  var b = cell.querySelector('.mselect-btn');
-                  if (b) { b.classList.remove('is-on'); var t = b.querySelector('.mtick'); if (t) t.textContent = '○'; var s = b.querySelectorAll('span'); if (s[1]) s[1].textContent = 'Bu Fiyatı Seç'; }
-                });
-                if (d.band) {
-                  var cell = row.querySelector('[data-box="' + d.band + '"]');
-                  if (cell) {
-                    cell.classList.add('is-sel');
-                    var b = cell.querySelector('.mselect-btn');
-                    if (b) { b.classList.add('is-on'); var t = b.querySelector('.mtick'); if (t) t.textContent = '✓'; var s = b.querySelectorAll('span'); if (s[1]) s[1].textContent = 'Seçimi Kaldır'; }
+                var cell = f.closest('td');
+                var on = !!d.selected;
+                if (cell) cell.classList.toggle('is-sel', on);
+                if (btn) {
+                  btn.classList.toggle('is-on', on);
+                  var tick = btn.querySelector('.mtick');
+                  if (tick) tick.textContent = on ? '✓' : '○';
+                  var labels = btn.querySelectorAll('span');
+                  if (labels[1]) {
+                    labels[1].textContent = on ? 'Varyant Seçimlerini Kaldır' : (d.kind === 'variant' ? 'Bu Varyantı Seç' : 'Tüm Varyantlarını Seç');
+                  }
+                  if (d.kind === 'variant') {
+                    var bandno = f.querySelector('input[name=bandno]');
+                    btn.value = on ? -1 : (bandno ? bandno.value : btn.getAttribute('data-band'));
                   }
                 }
-                var det = row.nextElementSibling;
-                if (det && det.querySelector('details')) {
-                  det.querySelectorAll('tbody tr').forEach(function (tr) {
-                    var last = tr.lastElementChild;
-                    if (!last) return;
-                    last.innerHTML = d.band ? '<span class="badge ok">' + d.band + '. fiyat seçili</span>' : '';
+                // Aynı satırdaki DİĞER bant hücrelerindeki eski ✓ temizle (tek varyant = tek fiyat)
+                var tr = f.closest('tr');
+                if (tr) {
+                  var clickedBand = null;
+                  var bandIn = f.querySelector('input[name=band]');
+                  if (bandIn) clickedBand = bandIn.value;
+                  var bandBtnIn = f.querySelector('button[name=band]');
+                  if (clickedBand === null && bandBtnIn) clickedBand = bandBtnIn.value;
+                  tr.querySelectorAll('td.c-band').forEach(function (td) {
+                    if (td === cell) return;
+                    var other = td.querySelector('button.mselect-btn');
+                    var otherBand = other ? (other.getAttribute('data-band') || '') : '';
+                    var shouldBeOn = on && clickedBand !== null && otherBand === String(clickedBand) && d.kind === 'product';
+                    td.classList.toggle('is-sel', shouldBeOn);
+                    if (other) {
+                      other.classList.toggle('is-on', shouldBeOn);
+                      var otick = other.querySelector('.mtick');
+                      if (otick) otick.textContent = shouldBeOn ? '✓' : '○';
+                      var olabels = other.querySelectorAll('span');
+                      if (olabels[1]) olabels[1].textContent = shouldBeOn ? 'Varyant Seçimlerini Kaldır' : (otherBand === '' ? 'Bu Varyantı Seç' : 'Bu Varyantı Seç');
+                      if (other.name && other.name === 'band') other.value = shouldBeOn ? -1 : (otherBand || other.value);
+                    }
                   });
                 }
-                var cnt = document.getElementById('star-count'); if (cnt) cnt.textContent = d.total + ' ürün seçili';
-              }).catch(function () {});
+                if (d.kind === 'product') {
+                  var act = f.querySelector('input[name=action]');
+                  if (act) act.value = on ? 'deselect' : 'select';
+                }
+                applyProductState(d);
+                // Ekran hiç oynamasın: yatay/dikey konumu birebir geri koy
+                if (wrap) wrap.scrollLeft = sx;
+                window.scrollTo(0, sy);
+                if (btn) btn.blur();
+                setTimeout(function () {
+                  if (wrap) wrap.scrollLeft = sx;
+                  window.scrollTo(0, sy);
+                }, 60);
+              })
+              .catch(function () {});
+          });
+        });
+        // --- "Nasıl hesapladık?" dökümü ---
+        function trMoney(n) {
+          return (Math.round(n * 100) / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺';
+        }
+        function trPct(n) {
+          return '%' + (Math.round(n * 100) / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+        var howModal = document.getElementById('mhow-modal');
+        function closeHow() { if (howModal) howModal.hidden = true; }
+        if (howModal) {
+          howModal.addEventListener('click', function (ev) { if (ev.target === howModal) closeHow(); });
+          var closeBtn = document.getElementById('mhow-close');
+          if (closeBtn) closeBtn.addEventListener('click', closeHow);
+          document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeHow(); });
+        }
+        document.querySelectorAll('.mhow-btn').forEach(function (b) {
+          b.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            var d = b.dataset;
+            var rows = [
+              ['Satış fiyatı', trMoney(+d.price)],
+              ['Komisyon (' + trPct(+d.rate) + ')', '− ' + trMoney(+d.commission)],
+              ['Kargo' + (d.cargoSource ? ' (' + d.cargoSource + ')' : ''), '− ' + trMoney(+d.cargo)],
+              ['Ürün maliyeti (KDV dahil)', '− ' + trMoney(+d.cost)],
+              ['Hizmet bedeli', '− ' + trMoney(+d.service)],
+              ['Net KDV', '− ' + trMoney(+d.netkdv)],
+              ['Stopaj (%1)', '− ' + trMoney(+d.stopaj)]
+            ];
+            var html = '<div class="mhow-sub">' + (d.title || '') + '</div><table class="mhow-table">';
+            rows.forEach(function (r) { html += '<tr><td>' + r[0] + '</td><td class="num">' + r[1] + '</td></tr>'; });
+            html += '</table><div class="mhow-total"><span>Kâr</span><strong>' + trMoney(+d.profit) + '</strong><span class="mhow-margin">marj ' + trPct(+d.margin) + '</span></div>';
+            html += '<div class="mhow-formula">Kâr = Satış − Komisyon − Kargo − Maliyet − Hizmet bedeli − Net KDV − Stopaj</div>';
+            var body = document.getElementById('mhow-body');
+            if (body) body.innerHTML = html;
+            if (howModal) howModal.hidden = false;
           });
         });
       })();
     </script>
     <?php
+
     app_layout_end();
 }
 

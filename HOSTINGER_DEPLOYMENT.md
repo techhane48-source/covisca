@@ -948,3 +948,33 @@ Ayrıca sayaç satır sayısını gösteriyordu, kullanıcı "600 ürün var ama
 - 12 ürün kartı · 7 varyant butonu · 691 varyant satırı (696 − 5 tek varyantlı) — birebir tutarlı.
 - 0 "maliyet yok" uyarısı, hata yok, 364 KB render.
 - AJAX select: seçili 163→318 (+155 = grubun tüm varyantları) · deselect: 318→163 (temiz geri alma).
+
+
+---
+
+## 41. STAR EKRANI ARTIK TARİFE EKRANININ BİREBİR AYNISI (12 Aralık 2026)
+
+**Şikayet:** İlk varyant yaması yetersizdi — varyantlar sadece LİSTE olarak görünüyor, tıklanıp fiyat
+seçilemiyordu. Tarife ekranının çalışma mantığı kopyalanmadı.
+
+**Çözüm — `app/pages/star.php` tamamen yeniden yazıldı, `promo_tariff.php` modeli birebir uygulandı:**
+
+| Tarife özelliği | Star'daki karşılığı |
+|---|---|
+| Ürün kartı (⌄ N pill + "Varyantları Düzenle") | Aynı — `?varyant={pid}` ile tek grup açılır (100 varyant/sayfa, `vsayfa`) |
+| "Tüm Varyantlarını Seç" (ürün bazlı, tüm varyantlara bant) | Aynı — `select` action: `title|model_code` grubuna `selected_price = s{band}_high` |
+| "Bu Varyantı Seç" (varyant bazlı, tek barkod) | YENİ — `select_variant` action: barcode bazlı bant/temizle |
+| Ürün seçim rozeti (`tariff_product_state`) | `star_product_state` — "seçili: X ₺" / "karma seçim (N bant)" / "n / m varyant seçili" |
+| Toplu Seçim (checkbox + bant + "Seçilenlere Uygula") | Aynı — `bulk` action (eski `bulk_threshold` kaldırıldı) |
+| "Eşiğe göre işaretle" (JS, data-b{b}-{mode}) | Aynı — Kâr Oranı % / Kâr Tutarı ₺ |
+| Manuel Fiyat Girişi (Hesapla → Bu fiyatı seç) | Aynı — `?pid&fiyat` → alert → `select band=0 price=X` |
+| "Nasıl hesapladık?" modalı | Aynı — `promo_how_button` + `mhow-modal` |
+| Filtreler (q/qb/kategori/marka/stok/kolon) | Aynı |
+| AJAX (sayfa oynamaz, scroll korunur, rozet güncellenir) | Aynı JS birebir kopyalandı |
+| Zoom A−/A+ / ⛶ | Aynı |
+
+**Canlı prova (İdil, user 6, "Yeni Roma Pano Fon Perde" — 378 varyant):**
+- Render: 12 ürün kartı · 12 pill · 32 "Tüm Varyantlarını Seç" · açılınca 100 varyant satırı · 71 "Bu Varyantı Seç" · 136 band form · 136 how-btn · hata yok
+- Ürün select: 155 varyant seçildi, rozet "155/378 varyant seçili"
+- Varyant select (bant 2): fiyat 1.664,57 ₺, rozet "karma seçim (2 bant)" — tarife davranışının aynısı
+- Test izleri temizlendi: seçili sayısı 163 (test öncesi değerle birebir aynı)

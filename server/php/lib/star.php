@@ -105,6 +105,42 @@ function star_import(PDO $db, int $userId, array $parsed, string $fileName = '')
     return ['ok' => true, 'upload_id' => $up, 'rows' => count($items)];
 }
 
+/**
+ * Ürünün (title|model_code) seçim durumu — tarife tariff_product_state ile aynı semantik.
+ * @return array{mixed:bool, bands:int, selected:int, total:int, label:?string}
+ */
+function star_product_state(PDO $db, int $userId, string $title, string $modelCode): array {
+    $st = $db->prepare('SELECT COUNT(*) FROM promo_star WHERE user_id = ? AND title = ? AND model_code = ?');
+    $st->execute([$userId, $title, $modelCode]);
+    $total = (int)$st->fetchColumn();
+
+    $st = $db->prepare('SELECT selected_band, selected_price, COUNT(*) c FROM promo_star
+                        WHERE user_id = ? AND title = ? AND model_code = ? AND selected_price IS NOT NULL
+                        GROUP BY selected_band, selected_price');
+    $st->execute([$userId, $title, $modelCode]);
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    if (!$rows) return ['mixed' => false, 'bands' => 0, 'selected' => 0, 'total' => $total, 'label' => null];
+
+    $bands = [];
+    $price = null;
+    $selected = 0;
+    foreach ($rows as $r) {
+        $bands[(int)$r['selected_band']] = true;
+        $price = (float)$r['selected_price'];
+        $selected += (int)$r['c'];
+    }
+    if (count($bands) > 1) {
+        return ['mixed' => true, 'bands' => count($bands), 'selected' => $selected, 'total' => $total,
+                'label' => 'karma seçim (' . count($bands) . ' bant)'];
+    }
+    if ($total > 0 && $selected >= $total) {
+        return ['mixed' => false, 'bands' => 1, 'selected' => $selected, 'total' => $total,
+                'label' => 'seçili: ' . calc_format((float)$price) . ' ₺'];
+    }
+    return ['mixed' => false, 'bands' => 1, 'selected' => $selected, 'total' => $total,
+            'label' => $selected . ' / ' . $total . ' varyant seçili'];
+}
+
 /** @return array<int, array<int, string|float|null>> */
 function star_export_rows(PDO $db, int $userId): array {
     $header = [
