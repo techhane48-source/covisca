@@ -211,7 +211,7 @@ function smtp_send_mime(array $cfg, string $to, string $subject, array $mime): a
 /** Basit HTML gövde şablonu (eski çağrılar için). */
 function mail_wrap(string $title, string $innerHtml): string {
     return '<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#222">'
-        . '<div style="background:#B8431F;color:#fff;padding:14px 18px;border-radius:8px 8px 0 0;font-weight:700">'
+        . '<div style="background-color:#2563eb;background-image:linear-gradient(110deg,#3B82F6,#8B5CF6);color:#fff;padding:14px 18px;border-radius:8px 8px 0 0;font-weight:700">'
         . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</div>'
         . '<div style="border:1px solid #eee;border-top:0;border-radius:0 0 8px 8px;padding:16px 18px">'
         . $innerHtml . '</div></div>';

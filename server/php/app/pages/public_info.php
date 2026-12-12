@@ -22,45 +22,79 @@ function app_public_shell(string $title, string $active, callable $content, ?PDO
 <link rel="icon" href="/assets/brand/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png" sizes="180x180">
-<meta name="theme-color" content="#081426">
+<meta name="theme-color" content="#0B1220">
 <title><?= view_e($title) ?> · Covisca</title>
-<link rel="stylesheet" href="/assets/app.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/tokens.css?v=<?= (int)@filemtime(__DIR__ . '/../../public/assets/tokens.css') ?>">
+<link rel="stylesheet" href="/assets/app.css?v=<?= (int)@filemtime(__DIR__ . '/../../public/assets/app.css') ?>">
 <style>
-.cv-body{margin:0;background:#f4f7fc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#12213c}
-.cv-head{position:sticky;top:0;z-index:50;background:#081426;background-image:linear-gradient(140deg,#081426,#0d2a67);box-shadow:0 2px 14px rgba(8,20,38,.35)}
-.cv-head-in{max-width:1080px;margin:0 auto;display:flex;gap:16px;align-items:center;padding:10px 18px;flex-wrap:wrap}
+.cv-body{margin:0;background:var(--bg);font-family:var(--font);color:var(--text)}
+.cv-head{position:sticky;top:0;z-index:50;background:var(--navy-900);background-image:linear-gradient(140deg,var(--navy-900),#1d2a52);box-shadow:0 2px 14px rgba(11,18,32,.35)}
+.cv-head-in{max-width:1120px;margin:0 auto;display:flex;gap:16px;align-items:center;padding:10px 18px;flex-wrap:wrap}
 .cv-head img{height:30px;display:block}
 .cv-nav{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;align-items:center}
-.cv-nav a{color:#cfe2ff;text-decoration:none;font-size:14px;padding:8px 12px;border-radius:8px}
-.cv-nav a:hover{background:rgba(57,189,248,.14);color:#fff}
-.cv-nav a.cv-on{color:#fff;background:rgba(57,189,248,.22);font-weight:700}
-.cv-nav a.cv-cta{background:linear-gradient(110deg,#168bf5,#1543d9);color:#fff;font-weight:700;margin-left:6px}
-.cv-main{max-width:1080px;margin:0 auto;padding:26px 18px 40px}
-.cv-card{background:#fff;border-radius:16px;padding:24px;box-shadow:0 1px 3px rgba(13,42,103,.08),0 8px 28px rgba(13,42,103,.06)}
+.cv-nav a{color:#b9c6e2;text-decoration:none;font-size:14px;padding:8px 12px;border-radius:8px}
+.cv-nav a:hover{background:rgba(59,130,246,.16);color:#fff}
+.cv-nav a.cv-on{color:#fff;background:rgba(59,130,246,.24);font-weight:700}
+.cv-nav a.cv-cta{background:var(--grad);color:#fff;font-weight:700;margin-left:6px}
+.cv-main{max-width:1120px;margin:0 auto;padding:26px 18px 40px}
+.cv-card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:24px;box-shadow:var(--sh-sm)}
 .cv-card h1{font-size:26px;margin:0 0 10px}.cv-card h2{font-size:20px;margin:0 0 8px}.cv-card h3{font-size:16px;margin:0 0 6px}
-.cv-btn{display:inline-block;padding:12px 20px;border-radius:10px;background:linear-gradient(110deg,#168bf5,#1543d9);color:#fff!important;font-weight:700;text-decoration:none;border:0}
-.cv-btn.ghost{background:#eef4ff;color:#1543d9!important;border:1px solid #cfe0ff}
+.cv-btn{display:inline-block;padding:12px 20px;border-radius:10px;background:var(--grad);color:#fff!important;font-weight:700;text-decoration:none;border:0;box-shadow:0 4px 14px rgba(59,130,246,.3)}
+.cv-btn.ghost{background:var(--surface-2);color:var(--primary-dark)!important;border:1px solid #cfe0fb;box-shadow:none}
 .cv-grid{display:grid;gap:16px;margin-top:16px}
 @media(min-width:760px){.cv-grid.g3{grid-template-columns:repeat(3,1fr)}.cv-grid.g2{grid-template-columns:repeat(2,1fr)}}
 .cv-grid .cv-card p{line-height:1.7;margin:0 0 6px}
-.cv-eyebrow{font-size:11px;color:#229bff;font-weight:bold;letter-spacing:2px;margin:0 0 8px}
-.cv-foot{background:#081426;color:#a9b9cf;margin-top:30px}
-.cv-foot-in{max-width:1080px;margin:0 auto;padding:30px 18px 22px;display:grid;gap:22px}
+.cv-eyebrow{font-size:11px;color:var(--blue-500);font-weight:700;letter-spacing:2px;margin:0 0 8px}
+.cv-foot{background:var(--navy-900);color:#a9b9cf;margin-top:30px}
+.cv-foot-in{max-width:1120px;margin:0 auto;padding:30px 18px 22px;display:grid;gap:22px}
 @media(min-width:760px){.cv-foot-in{grid-template-columns:2fr 1fr 1fr 1fr}}
 .cv-foot h4{color:#fff;font-size:13px;letter-spacing:1px;margin:0 0 10px}
-.cv-foot a{color:#cfe2ff;text-decoration:none;font-size:13px;line-height:2;display:block}
-.cv-foot a:hover{color:#39bdf8}
-.cv-copy{max-width:1080px;margin:0 auto;padding:0 18px 26px;color:#6d84a8;font-size:12px;border-top:1px solid rgba(255,255,255,.08);padding-top:14px}
-.cv-main .card{background:#fff;border-radius:16px;padding:24px;box-shadow:0 1px 3px rgba(13,42,103,.08),0 8px 28px rgba(13,42,103,.06)}
-.cv-hero{background:#081426;background-image:linear-gradient(140deg,#081426 20%,#0d2a67 70%,#123a7a);border-radius:18px;padding:44px 34px;color:#fff;box-shadow:0 10px 40px rgba(8,20,38,.35)}
+.cv-foot a{color:#b9c6e2;text-decoration:none;font-size:13px;line-height:2;display:block}
+.cv-foot a:hover{color:#7db3ff}
+.cv-copy{max-width:1120px;margin:0 auto;padding:0 18px 26px;color:#6d84a8;font-size:12px;border-top:1px solid rgba(255,255,255,.08);padding-top:14px}
+.cv-main .card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:24px;box-shadow:var(--sh-sm)}
+.cv-hero{background:radial-gradient(900px 420px at 78% -10%,rgba(139,92,246,.4),transparent 60%),radial-gradient(700px 380px at 8% 10%,rgba(59,130,246,.28),transparent 60%),var(--navy-900);border-radius:18px;padding:44px 34px;color:#fff;box-shadow:0 10px 40px rgba(11,18,32,.35)}
 .cv-hero h1{font-size:38px;line-height:1.15;margin:6px 0 14px;color:#fff}
-.cv-hero h1 span{color:#39bdf8}
+.cv-hero h1 span{background:linear-gradient(90deg,#6ea8ff,#b79cff);-webkit-background-clip:text;background-clip:text;color:transparent}
 .cv-hero p{font-size:16px;line-height:1.75;color:#cfe2ff;margin:0 0 22px;max-width:640px}
-.cv-hero .cv-btn{font-size:15px;padding:14px 24px}.cv-hero .cv-btn.ghost{background:rgba(255,255,255,.06);color:#fff!important;border:1px solid rgba(255,255,255,.25)}
-.cv-chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px}
-.cv-chips span{font-size:12px;color:#9fc3ef;border:1px solid rgba(57,189,248,.35);padding:6px 12px;border-radius:999px;background:rgba(57,189,248,.08)}
-.cv-ico{width:44px;height:44px;border-radius:12px;background:linear-gradient(140deg,#168bf5,#1543d9);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;margin-bottom:12px}
+.cv-hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:44px;align-items:center}
+@media(max-width:900px){.cv-hero-grid{grid-template-columns:1fr}}
+.cv-shot{background:#fff;border-radius:16px;padding:16px;color:var(--text);box-shadow:0 30px 80px rgba(3,8,20,.55);transform:rotate(-2deg);text-align:left}
+.cv-shot .s-head{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.cv-shot .s-head b{font-size:12px}
+.cv-shot .s-head .badge{margin-left:auto}
+.cv-shot .s-kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.cv-shot .s-kpi{background:#f6f8fd;border:1px solid var(--border);border-radius:10px;padding:9px 11px}
+.cv-shot .s-kpi small{display:block;font-size:9.5px;color:var(--muted)}
+.cv-shot .s-kpi b{font-size:15px;font-weight:800}
+.cv-shot .s-bars{display:flex;gap:4px;align-items:flex-end;height:64px;padding:8px 8px 4px;background:#f6f8fd;border-radius:10px;border:1px solid var(--border)}
+.cv-shot .s-bars i{flex:1;background:var(--grad);border-radius:4px;min-height:4px}
+.cv-shot .s-bars i.neg{background:#f2b8bc}
+.cv-shot .s-line{height:8px;border-radius:5px;background:#eef2fa;margin-top:9px}
+.cv-shot .s-line.w60{width:60%}.cv-shot .s-line.w80{width:80%}
+.cv-hero .cv-btn{font-size:15px;padding:14px 24px}.cv-hero .cv-btn.ghost{background:rgba(255,255,255,.06);color:#fff!important;border:1px solid rgba(255,255,255,.25);box-shadow:none}
+.cv-chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.cv-chips span{font-size:12px;color:#bcd6ff;border:1px solid rgba(125,179,255,.35);padding:6px 12px;border-radius:999px;background:rgba(59,130,246,.12)}
+.cv-ico{width:44px;height:44px;border-radius:12px;background:var(--grad-soft);color:var(--primary-dark);display:flex;align-items:center;justify-content:center;font-size:20px;margin-bottom:12px}
 .cv-foot .cv-band img{height:24px;vertical-align:middle;margin-right:8px}
+.cv-trust{display:flex;gap:26px;flex-wrap:wrap;align-items:center;justify-content:center;padding:15px 18px;background:#0c1528;color:#93a5c8;font-size:12px;font-weight:600;border-radius:0 0 18px 18px;margin-top:-18px;position:relative;z-index:1}
+.cv-trust span{display:flex;gap:7px;align-items:center}
+.cv-steps{display:grid;gap:16px;margin-top:18px}
+@media(min-width:760px){.cv-steps{grid-template-columns:repeat(3,1fr)}}
+.cv-step{background:#fff;border:1px solid var(--border);border-radius:16px;padding:20px;box-shadow:var(--sh-sm)}
+.cv-step .n{width:30px;height:30px;border-radius:10px;background:var(--grad);color:#fff;font-weight:800;display:grid;place-items:center;font-size:13px;margin-bottom:12px}
+.cv-step b{display:block;font-size:14px;margin-bottom:4px}
+.cv-step p{font-size:12.5px;color:var(--muted);line-height:1.6;margin:0}
+.cv-faq .fitem{background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px 18px;margin-bottom:10px}
+.cv-faq .fitem b{font-size:13px}
+.cv-faq .fitem p{font-size:12.5px;color:var(--muted);margin:4px 0 0;line-height:1.55}
+.cv-cta-band{margin-top:30px;background:linear-gradient(110deg,#1b2450,#3a2a7a);border-radius:20px;padding:30px 34px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;color:#fff;position:relative;overflow:hidden}
+.cv-cta-band::after{content:'';position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(139,92,246,.45),transparent 70%)}
+.cv-switch{display:inline-flex;background:#eef2fb;border-radius:999px;padding:4px}
+.cv-switch button{border:0;background:none;padding:7px 18px;border-radius:999px;font:inherit;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer}
+.cv-switch button.on{background:var(--navy-900);color:#fff}
+.cv-save{font-size:11px;font-weight:700;color:#067647;background:var(--success-tint);border-radius:999px;padding:3px 9px}
 </style></head>
 <body class="cv-body">
 <header class="cv-head"><div class="cv-head-in">
@@ -149,17 +183,34 @@ function app_home_page(PDO $db): void {
     } catch (Throwable $e) {}
     app_public_shell('Trendyol satıcıları için net kâr analizi', 'anasayfa', static function () use ($plans, $db) { ?>
   <div class="cv-hero">
-    <p class="cv-eyebrow">TRENDYOL SATICILARI İÇİN FINANSAL ANALİZ</p>
-    <h1>Trendyol kârınızı<br><span>net</span> görün.</h1>
-    <p>Sipariş bazında gerçek net kâr: komisyon, kargo tarife, iade zararı, Net KDV ve stopaj dahil.
-       Maliyetleri girin, her siparişin, her ürünün, her kategorinin kârını tek panelde görün.</p>
-    <div style="display:flex;gap:12px;flex-wrap:wrap">
-      <a class="cv-btn" href="/giris?kayit=1">Ücretsiz denemeyi başlat →</a>
-      <a class="cv-btn ghost" href="/fiyat">Paketleri gör</a>
+    <div class="cv-hero-grid">
+      <div>
+        <p class="cv-eyebrow">TRENDYOL SATICILARI İÇİN FINANSAL ANALİZ</p>
+        <h1>Trendyol kârınızı<br><span>kuruşuna kadar</span> görün.</h1>
+        <p>Sipariş bazında gerçek net kâr: komisyon, kargo tarife, iade zararı, Net KDV ve stopaj dahil.
+           Maliyetleri girin, her siparişin, her ürünün, her kategorinin kârını tek panelde görün.</p>
+        <div style="display:flex;gap:12px;flex-wrap:wrap">
+          <a class="cv-btn" href="/giris?kayit=1">Mağazanı bağla — Ücretsiz dene</a>
+          <a class="cv-btn ghost" href="/fiyat">Paketleri gör</a>
+        </div>
+        <div style="margin-top:14px;font-size:12px;color:#8fa0c4">Kredi kartı gerekmez · 7 gün ücretsiz · Kurulum 5 dakika</div>
+        <div class="cv-chips">
+          <span>✓ Kart gerektiren deneme yok</span><span>✓ 7 gün ücretsiz</span><span>✓ Tek mağaza, tüm raporlar</span><span>✓ Kurulum 5 dakika</span>
+        </div>
+      </div>
+      <div class="cv-shot" aria-hidden="true">
+        <div class="s-head"><b>Dashboard · Navessa</b><span class="badge ok">✓ Canlı</span></div>
+        <div class="s-kpis">
+          <div class="s-kpi"><small>Net kâr · 30 gün</small><b style="color:#067647">₺52.965,43</b></div>
+          <div class="s-kpi"><small>Ciro</small><b>₺412.806</b></div>
+        </div>
+        <div class="s-bars"><i style="height:38%"></i><i style="height:55%"></i><i style="height:44%"></i><i style="height:70%"></i><i class="neg" style="height:22%"></i><i style="height:62%"></i><i style="height:88%"></i><i style="height:74%"></i></div>
+        <div class="s-line"></div><div class="s-line w80"></div><div class="s-line w60"></div>
+      </div>
     </div>
-    <div class="cv-chips">
-      <span>✓ Kart gerektiren deneme yok</span><span>✓ 7 gün ücretsiz</span><span>✓ Tek mağaza, tüm raporlar</span><span>✓ Kurulum 5 dakika</span>
-    </div>
+  </div>
+  <div class="cv-trust">
+    <span>🔒 256-bit SSL</span><span>💳 iyzico altyapısı</span><span>📋 KVKK uyumlu</span><span>🔗 Trendyol resmi API</span><span>🇹🇷 Türkiye'de geliştirildi</span>
   </div>
 
   <div style="max-width:520px;margin:34px auto 0;text-align:center">
@@ -176,19 +227,21 @@ function app_home_page(PDO $db): void {
     <div class="cv-card"><div class="cv-ico">📤</div><h3>Excel içe/dışa aktarım</h3><p class="small">Maliyetleri CSV ile toplu girin; raporlarınızı ve fiyat dosyalarını Excel'e indirin.</p></div>
   </div>
 
-  <div class="cv-hero" style="margin-top:30px;padding:34px 30px">
-    <p class="cv-eyebrow">NASIL ÇALIŞIR</p>
-    <div class="cv-grid g3" style="margin-top:10px">
-      <div><h3 style="color:#fff;font-size:15px">1 · Mağazanı bağla</h3><p style="font-size:13px;color:#cfe2ff;margin:0">Trendyol satıcı panelinden API bilgilerini al, 2 dakikada bağla.</p></div>
-      <div><h3 style="color:#fff;font-size:15px">2 · Maliyetleri gir</h3><p style="font-size:13px;color:#cfe2ff;margin:0">Ürün başına maliyet, kargo ve KDV — CSV ile toplu veya tek tek.</p></div>
-      <div><h3 style="color:#fff;font-size:15px">3 · Kârını izle</h3><p style="font-size:13px;color:#cfe2ff;margin:0">Senkron her çalıştığında raporlar güncellenir; net kâr anlık görünür.</p></div>
-    </div>
+  <div style="max-width:520px;margin:34px auto 0;text-align:center">
+    <p class="cv-eyebrow" style="text-align:center">NASIL ÇALIŞIR</p>
+    <h2 style="font-size:26px;margin:0">3 adımda kârını gör</h2>
+  </div>
+  <div class="cv-steps">
+    <div class="cv-step"><div class="n">1</div><b>Mağazanı bağla</b><p>Trendyol satıcı panelinden API bilgilerini al, 2 dakikada bağla. Ürünlerin ve siparişlerin dakikalar içinde çekilir.</p></div>
+    <div class="cv-step"><div class="n">2</div><b>Maliyetleri gir</b><p>Ürün başına maliyet, kargo ve KDV — CSV ile toplu veya tek tek. Barkod eşleşmesiyle otomatik bağlanır.</p></div>
+    <div class="cv-step"><div class="n">3</div><b>Kârını izle</b><p>Senkron her çalıştığında raporlar güncellenir; net kâr, promosyon bantları ve uyarılar anlık görünür.</p></div>
   </div>
 
   <?php if ($plans): ?>
   <div style="max-width:520px;margin:34px auto 0;text-align:center">
     <p class="cv-eyebrow" style="text-align:center">PAKETLER</p>
     <h2 style="font-size:28px;margin:0">Şeffaf fiyatlandırma</h2>
+    <p style="color:#5a6b85;font-size:13px;margin:8px 0 0">Kârınızı artırmadıysa paranın anlamı yok: 14 gün koşulsuz iade garantisi.</p>
   </div>
   <div class="cv-grid g2" style="margin-top:18px">
     <?php foreach ($plans as $p): ?>
@@ -201,10 +254,16 @@ function app_home_page(PDO $db): void {
   </div>
   <?php endif; ?>
 
-  <div class="cv-hero" style="margin-top:30px;display:flex;gap:20px;align-items:center;flex-wrap:wrap;justify-content:space-between;padding:30px">
-    <div><h3 style="color:#fff;font-size:22px;margin:0 0 6px">Kârınızı bugün net görünmeye başlayın.</h3>
-      <p style="color:#cfe2ff;font-size:14px;margin:0">7 gün ücretsiz deneme · kart gerekmez · tek mağaza tüm raporlar</p></div>
-    <a class="cv-btn" href="/giris?kayit=1">Ücretsiz denemeyi başlat →</a>
+  <div class="cv-faq" style="margin-top:34px">
+    <h2 style="font-size:22px;margin:0 0 12px;text-align:center">Sık sorulan sorular</h2>
+    <div class="fitem"><b>API anahtarımı vermem güvenli mi?</b><p>Evet. Anahtarlar AES-256 ile şifrelenmiş saklanır, düz metin olarak hiçbir yerde tutulmaz ve yalnız senkron için kullanılır.</p></div>
+    <div class="fitem"><b>Maliyet verimi nereden giriyorum?</b><p>Excel ile toplu yükleyebilir veya ürün sayfasından tek tek girebilirsin. Barkod/model eşleşmesiyle zaten girilmiş maliyetler otomatik bağlanır.</p></div>
+    <div class="fitem"><b>Hangi paketi seçmeliyim?</b><p>Tek mağaza ve temel raporlar için Başlangıç; promosyon araçları ve tüm raporlar için Profesyonel. 14 gün koşulsuz iade garantisiyle deneyebilirsin.</p></div>
+  </div>
+  <div class="cv-cta-band">
+    <div style="position:relative;z-index:2"><h3 style="font-size:19px;margin:0 0 4px;color:#fff">Kârınızı bugün görmeye başlayın.</h3>
+      <p style="font-size:12.5px;color:#b7c4e6;margin:0">7 gün ücretsiz deneme · kart gerekmez · tek mağaza tüm raporlar</p></div>
+    <a class="cv-btn" style="margin-left:auto;position:relative;z-index:2" href="/giris?kayit=1">Ücretsiz denemeyi başlat →</a>
   </div>
 <?php }, $db);
 }
@@ -290,6 +349,12 @@ function app_pricing_page(PDO $db): void {
     <h1 style="font-size:32px;margin:4px 0 10px">Sade fiyatlandırma.<br><span>Gizli ücret yok.</span></h1>
     <p style="color:#cfe2ff;font-size:15px;margin:0 0 16px">Tek mağaza için sınırsız rapor · 7 gün ücretsiz deneme · kart gerekmez · dilediğin zaman iptal et</p>
   </div>
+  <div style="text-align:center;margin-top:18px">
+    <div class="cv-switch" id="cvSwitch">
+      <button type="button" class="on" data-cv-period="m">Aylık</button>
+      <button type="button" data-cv-period="y">Yıllık <span class="cv-save">2 ay bedava</span></button>
+    </div>
+  </div>
   <div class="cv-grid g2" style="margin-top:20px">
     <?php if (!$plans): ?>
       <div class="cv-card"><p>Paket bilgisi şu an görüntülenemiyor.</p></div>
@@ -305,8 +370,8 @@ function app_pricing_page(PDO $db): void {
     <div class="cv-card" style="position:relative;border:2px solid <?= $isPro ? '#229bff' : '#dfe7f7' ?>;<?= $isPro ? 'box-shadow:0 12px 40px rgba(34,155,255,.18)' : '' ?>">
       <?php if ($isPro): ?><span style="position:absolute;top:-12px;right:16px;background:linear-gradient(110deg,#168bf5,#1543d9);color:#fff;font-size:11px;font-weight:700;padding:5px 12px;border-radius:999px;letter-spacing:1px">EN ÇOK SEÇİLEN</span><?php endif; ?>
       <h2 style="margin:0 0 2px;font-size:18px"><?= view_e((string)$p['name']) ?></h2>
-      <div style="font-size:32px;font-weight:800;margin:8px 0 2px"><?= number_format((float)$p['price_monthly'], 2, ',', '.') ?> ₺<span style="font-size:14px;font-weight:400;color:#5a6b85"> /ay</span></div>
-      <?php if ($yearly > 0): ?><div class="small" style="color:#5a6b85;margin-bottom:12px">Yıllık ödemede <?= number_format($yearly, 0, ',', '.') ?> ₺ — 1 yıl erişim</div><?php endif; ?>
+      <div style="font-size:32px;font-weight:800;margin:8px 0 2px"><span class="cv-pm"><?= number_format((float)$p['price_monthly'], 2, ',', '.') ?> ₺<span style="font-size:14px;font-weight:400;color:#5a6b85"> /ay</span></span><span class="cv-py" hidden><?= number_format((float)$yearly, 2, ',', '.') ?> ₺<span style="font-size:14px;font-weight:400;color:#5a6b85"> /yıl</span></span></div>
+      <?php if ($yearly > 0): ?><div class="small cv-yr-note" style="color:#5a6b85;margin-bottom:12px" hidden>Yıllık ödemede <strong><?= number_format($yearly / 12, 2, ',', '.') ?> ₺/ay'a gelir</strong> — 1 yıl erişim</div><?php endif; ?>
       <?php if ($feats): ?>
         <ul style="margin:12px 0;padding:0;list-style:none;line-height:2.1">
           <?php foreach ($feats as $f): ?><li style="border-bottom:1px solid #eef3fb;font-size:13.5px">✓ <?= view_e((string)$f) ?></li><?php endforeach; ?>
@@ -323,6 +388,20 @@ function app_pricing_page(PDO $db): void {
     Ayrıntılar: <a href="/hukuki/subscription">Abonelik Sözleşmesi</a> ·
     <a href="/hukuki/refund">İptal / İade Politikası</a>.
   </div>
+  <script>
+  (function () {
+    var sw = document.getElementById('cvSwitch'); if (!sw) return;
+    sw.querySelectorAll('button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var y = b.dataset.cvPeriod === 'y';
+        sw.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+        document.querySelectorAll('.cv-pm').forEach(function (e) { e.hidden = y; });
+        document.querySelectorAll('.cv-py').forEach(function (e) { e.hidden = !y; });
+        document.querySelectorAll('.cv-yr-note').forEach(function (e) { e.hidden = !y; });
+      });
+    });
+  })();
+  </script>
 <?php }, $db);
 }
 }

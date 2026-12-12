@@ -65,9 +65,11 @@ function admin_layout_start(PDO $db, array $admin, string $title, string $active
 <html lang="tr"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= admin_e($title) ?> · covisca admin</title>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{--navy:#081426;--navy2:#0d2a67;--blue:#229bff;--cyan:#39bdf8;--bg:#f3f6fb;--line:#e3e9f3;--text:#12213c;--muted:#6b7c95;--ok:#12805c;--bad:#c0392b;--warn:#b7791f}
-*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+:root{--navy:#0B1220;--navy2:#1d2a52;--blue:#3B82F6;--cyan:#38bdf8;--bg:#f4f7fd;--line:#e3e9f4;--text:#0f1a2e;--muted:#7181a0;--ok:#0b7a43;--bad:#c0263d;--warn:#b45309}
+*{box-sizing:border-box}body{margin:0;font-family:'Inter',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
 a{color:var(--blue);text-decoration:none}.adm{display:flex;min-height:100vh}
 .side{width:236px;background:linear-gradient(180deg,var(--navy),var(--navy2));color:#fff;padding:18px 14px;position:fixed;inset:0 auto 0 0;overflow:auto;z-index:20}
 .side .brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:19px;letter-spacing:.5px;margin-bottom:4px}
@@ -89,7 +91,7 @@ a{color:var(--blue);text-decoration:none}.adm{display:flex;min-height:100vh}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}tr:hover td{background:#fbfdff}
 .num{text-align:right;font-variant-numeric:tabular-nums}
-.btn{display:inline-flex;align-items:center;gap:6px;background:var(--blue);color:#fff;border:0;border-radius:10px;padding:9px 14px;font-weight:600;cursor:pointer;font-size:13px}
+.btn{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(110deg,var(--blue),#8B5CF6);color:#fff;border:0;border-radius:10px;padding:9px 14px;font-weight:600;cursor:pointer;font-size:13px}
 .btn.ghost{background:#fff;color:#175ea8;border:1px solid #cfe1f8}.btn.danger{background:#c0392b}.btn.sm{padding:6px 10px;font-size:12px}
 input,select,textarea{width:100%;padding:9px 11px;border:1px solid #d6e0ee;border-radius:10px;font:inherit;background:#fff;color:var(--text)}
 label{display:block;font-size:12px;font-weight:600;margin:0 0 5px}
@@ -100,7 +102,7 @@ label{display:block;font-size:12px;font-weight:600;margin:0 0 5px}
 .adm-badge{display:inline-block;font-size:11px;padding:3px 8px;border-radius:999px;font-weight:600;background:#eef2f8;color:#44536b}
 .adm-badge.ok{background:#e7f7ef;color:var(--ok)}.adm-badge.bad{background:#fdeceb;color:var(--bad)}.adm-badge.warn{background:#fff5e6;color:var(--warn)}.adm-badge.info{background:#e9f3ff;color:#175ea8}.adm-badge.muted{background:#eef2f8;color:#5b6b82}
 .muted{color:var(--muted)}.small{font-size:12px}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
-pre{background:#081426;color:#d7e6ff;padding:14px;border-radius:12px;overflow:auto;font-size:12px}
+pre{background:#0B1220;color:#d7e6ff;padding:14px;border-radius:12px;overflow:auto;font-size:12px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.tabs a{padding:7px 12px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:12.5px;color:#3c4d66}
 .tabs a.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 .bar{height:8px;border-radius:6px;background:#e9eff8;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--cyan))}
@@ -155,7 +157,7 @@ function admin_login_page(PDO $db, string $error = '', string $notice = ''): voi
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Yönetim girişi · covisca</title>
 <style>
-body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:radial-gradient(1200px 600px at 20% 0%,#0d2a67,#081426);color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:18px}
+body{margin:0;font-family:'Inter',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:radial-gradient(1200px 600px at 20% 0%,#1d2a52,#0B1220);color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:18px}
 .card{width:100%;max-width:420px;background:#fff;color:#12213c;border-radius:18px;padding:26px}
 .brand{font-weight:800;font-size:22px;letter-spacing:.5px;color:#081426}.brand span{color:#229bff}
 .sub{font-size:11px;letter-spacing:2px;color:#7b8aa3;margin:4px 0 18px}
@@ -209,7 +211,7 @@ function admin_2fa_page(PDO $db, string $error = '', bool $setup = false): void 
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>2FA · covisca admin</title>
 <style>
-body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:radial-gradient(1200px 600px at 20% 0%,#0d2a67,#081426);color:#12213c;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:18px}
+body{margin:0;font-family:'Inter',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:radial-gradient(1200px 600px at 20% 0%,#1d2a52,#0B1220);color:#12213c;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:18px}
 .card{width:100%;max-width:460px;background:#fff;border-radius:18px;padding:26px}
 h2{margin:0 0 6px;font-size:20px}.muted{color:#6b7c95;font-size:13px}
 label{display:block;font-size:12px;font-weight:700;margin:14px 0 6px}
@@ -411,7 +413,7 @@ function admin_recovery_show_page(PDO $db, array $admin, array $codes): void {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kurtarma kodları — covisca admin</title>
 <style>
-body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#f3f6fb;color:#12213c;padding:24px}
+body{margin:0;font-family:'Inter',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#f3f6fb;color:#12213c;padding:24px}
 .card{max-width:720px;margin:0 auto;background:#fff;border:1px solid #e3e9f3;border-radius:16px;padding:24px}
 h1{margin:0 0 8px;font-size:22px}.muted{color:#6b7c95;font-size:13px}
 .codes{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:16px 0}
