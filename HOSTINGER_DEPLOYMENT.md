@@ -994,3 +994,27 @@ CSRF. Tıklayınca: oturum kapanır → `/giris` açılır.
 **Canlı prova:** dogrulanmamış kullanıcı (user 3) ile `/dogrula` render → 1 adet POST form
 `action="/cikis"`, eski GET link 0 adet, CSRF mevcut. Çıkış mekanizması: login → POST mantığı →
 oturum `null`. ✅
+
+
+---
+
+## 43. MANUEL PLAN HİBESİ: umiitaslan@icloud.com → PRO (12 Aralık 2026)
+
+**İşlem:** `sub_activate($db, 8, 5, 'pro', 'manual', 'admin-grant', 365)` — abonelik #4.
+
+| Alan | Değer |
+|---|---|
+| Kullanıcı | user 8 · umiitaslan@icloud.com ("Belvedere") |
+| Mağaza | entegrasyon #5 · Trendyol seller 401616 · status ok |
+| Paket | pro (Profesyonel, 999,90 ₺/ay listesi) · dönem yearly |
+| Bitiş | 2027-12-12 · provider manual / admin-grant |
+
+**Doğrulanmış yetkiler:** 9/9 özellik açık (api.access, dashboard, orders, products,
+promo.tools, export.excel, reports.basic/advanced/penalty_detail).
+
+**Manuel hibe reçetesi (ileride tekrar gerekirse):**
+1. Kullanıcıyı bul: `SELECT id FROM users WHERE lower(email) = ?`
+2. Mağazasını bul: `SELECT id FROM integrations WHERE user_id = ? AND status = 'ok'`
+   (abonelik mağaza bazlıdır — mağaza yoksa hibe yapılamaz, önce mağaza bağlatılır)
+3. `sub_activate($db, $uid, $integrationId, '<plan>', 'manual', 'admin-grant', $günSaysı)`
+4. Doğrula: `sub_access` → status=active, plan kodu; `sub_entitlements` → özellik sayısı
