@@ -675,3 +675,56 @@ table.data tbody tr:hover td, table.table tbody tr:hover td { background: #f8faf
   background-image: repeating-linear-gradient(to right, transparent 0, transparent calc(100% / 6 - 1px), var(--border-2) calc(100% / 6 - 1px), var(--border-2) calc(100% / 6));
 }
 .code-input:focus { border-color: var(--primary); }
+/* ürün hücresi (fotoğraf + başlık) */
+.pcell { display: flex; gap: 9px; align-items: center; min-width: 0; }
+.pimg {
+  width: 38px; height: 38px; border-radius: 9px; background: var(--surface-2);
+  overflow: hidden; flex: 0 0 38px; display: grid; place-items: center;
+  color: var(--blue-500); font-weight: 800;
+}
+.pimg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ptitle { font-weight: 600; font-size: 12px; line-height: 1.3; }
+.pmeta { font-size: 10.5px; color: var(--muted); }
+/* nasıl hesapladık modalı v2 (melontik sipariş analizi düzeni) */
+.how-modal { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: rgba(7,12,23,.55); backdrop-filter: blur(3px); padding: 20px; }
+.how-modal[hidden] { display: none; }
+.how-card { width: 100%; max-width: 880px; background: #fff; border-radius: 20px; box-shadow: var(--sh-lg); overflow: hidden; }
+.how-head {
+  display: flex; align-items: center; gap: 10px; padding: 13px 18px;
+  background: linear-gradient(110deg, var(--navy-900), #1d2a52 70%, #3a2a7a);
+  color: #fff; font-weight: 700; font-size: 13.5px;
+}
+.how-close {
+  margin-left: auto; border: 0; background: rgba(255,255,255,.12); color: #fff;
+  width: 26px; height: 26px; border-radius: 8px; font-size: 14px; cursor: pointer;
+  display: grid; place-items: center;
+}
+.how-close:hover { background: rgba(255,255,255,.22); }
+.how-sub2 { font-size: 11px; color: #aebadb; font-weight: 500; margin-top: 2px; }
+.how-banner {
+  display: flex; align-items: center; gap: 10px; margin: 14px 18px 0; padding: 12px 16px;
+  background: var(--success-tint); border: 1px solid #bfe8d4; border-radius: 12px;
+}
+.how-banner.neg { background: var(--danger-tint); border-color: #f6c6cb; }
+.how-banner .blab { font-size: 12.5px; font-weight: 600; color: var(--text-soft); }
+.how-banner .bsub { font-size: 10.5px; color: var(--muted); }
+.how-banner strong { margin-left: auto; font-size: 22px; font-variant-numeric: tabular-nums; color: #067647; }
+.how-banner.neg strong { color: #c01048; }
+.how-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 18px; padding: 16px 18px 4px; }
+.how-sec { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+.how-left .hl-card { border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: flex; gap: 12px; }
+.how-left img { width: 86px; height: 110px; object-fit: cover; border-radius: 10px; background: var(--surface-2); flex: 0 0 86px; }
+.how-left .hl-title { font-weight: 700; font-size: 12.5px; line-height: 1.4; }
+.how-left .hl-meta { font-size: 11px; color: var(--text-soft); margin-top: 8px; line-height: 1.7; }
+.how-left .hl-meta b { color: #c01048; }
+.how-line {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  padding: 8px 0; border-bottom: 1px dashed var(--border); font-size: 12.5px;
+}
+.how-line .num { font-weight: 700; font-variant-numeric: tabular-nums; }
+.how-line .neg { color: #c01048; }
+.how-line[hidden] { display: none; }
+.how-src { font-size: 10px; color: var(--muted); line-height: 1.5; margin-top: 2px; }
+.how-src a { color: var(--blue-600); font-weight: 600; text-decoration: underline; }
+.how-foot { padding: 10px 18px 18px; font-size: 10.5px; color: var(--muted-2); line-height: 1.55; }
+@media (max-width: 720px) { .how-grid { grid-template-columns: 1fr; } }

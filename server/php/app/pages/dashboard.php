@@ -8,6 +8,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/reports.php';
 require_once __DIR__ . '/../../lib/experience.php';
+require_once __DIR__ . '/../../lib/how_modal.php';
 
 function app_dashboard_page(PDO $db): void {
     $uid = app_require_user();
@@ -109,7 +110,7 @@ function app_dashboard_page(PDO $db): void {
 
     $recent = [];
     $st = $db->prepare(
-        "SELECT order_number, status, order_date, sale, profit, margin, commission_estimated, cost_missing
+        "SELECT id, order_number, status, order_date, sale, profit, margin, commission_estimated, cost_missing
          FROM orders
          WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
            AND LOWER(status) NOT IN ('cancelled','returned','unsupplied')
@@ -117,6 +118,15 @@ function app_dashboard_page(PDO $db): void {
     );
     $st->execute([$uid, $mk, $fromSql, $toSql]);
     $recent = $st->fetchAll(PDO::FETCH_ASSOC);
+
+    // Son siparişlerin ürün fotoğrafı + kalem toplamları (satır "Nasıl hesapladık?" modalı için)
+    $recentMeta = [];
+    if ($recent) {
+        $inIds = implode(',', array_map('intval', array_column($recent, 'id')));
+        $stm = $db->prepare("SELECT l.order_id oid, l.product_name pname, p.image_url pimg, SUM(l.cost) mc, SUM(l.cargo) cg, SUM(l.commission_estimated) cm FROM order_lines l JOIN orders o ON o.id = l.order_id LEFT JOIN products p ON p.user_id = o.user_id AND p.barcode = l.barcode WHERE l.order_id IN ($inIds) GROUP BY l.order_id");
+        $stm->execute();
+        foreach ($stm->fetchAll(PDO::FETCH_ASSOC) as $mm) { $recentMeta[(int)$mm['oid']] = $mm; }
+    }
 
     $label = match ($period) {
         'today' => 'Bugün',
@@ -190,6 +200,9 @@ function app_dashboard_page(PDO $db): void {
           <?php else: ?>
             maliyet girilmeden kâr hesaplanamaz
           <?php endif; ?>
+          <?php if ((int)$o['count'] > 0): ?>
+            <?= how_button(['price' => (float)$o['sale'], 'cost' => (float)$o['cost'] + (float)($o['extra_expense'] ?? 0), 'cargo' => (float)$o['cargo'], 'kom' => (float)$o['commission'], 'reklam' => (float)$pp['ads'], 'stopaj' => (float)$o['stopaj'], 'kdv' => (float)$o['net_kdv'], 'ceza' => (float)$pp['penalty'], 'hizmet' => (float)$o['service_fee'] + (float)($pp['other'] ?? 0), 'kar' => (float)$pp['real_profit'], 'title' => $label . ' · ' . (int)$o['count'] . ' sipariş', 'lab' => 'Dönem net kârı']) ?>
+          <?php endif; ?>
         </div>
       </div>
       <div class="kpi">
@@ -243,39 +256,30 @@ function app_dashboard_page(PDO $db): void {
       <div class="card-head">
         <h3>Kâr performansı</h3>
         <span class="spacer"></span>
-        <span class="small muted">maliyeti tam siparişler · iptal hariç</span>
+        <div class="zoomer">
+          <button type="button" data-dzoom="-1" aria-label="Uzaklaştır">−</button><b id="dZoomVal">%100</b><button type="button" data-dzoom="1" aria-label="Yakınlaştır">+</button>
+        </div>
+        <div class="tabs">
+          <button type="button" class="tab is-active" data-dseries="profit">Günlük net kâr</button>
+          <button type="button" class="tab" data-dseries="cum">Kümülatif</button>
+        </div>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px">
-        <div>
-          <div style="font-weight:700;font-size:12.5px;color:#B8431F;margin-bottom:8px">Günlük net kâr</div>
-          <div style="display:flex;gap:2px;align-items:flex-end;height:120px;overflow-x:auto">
-            <?php foreach ($days as $d): $h = $maxDay > 0 ? max(2, (int)round(abs($d['profit']) / $maxDay * 100)) : 2; ?>
-              <div title="<?= view_e($d['label']) ?> · <?= view_money($d['profit']) ?>"
-                   style="flex:1 0 8px;display:flex;flex-direction:column;justify-content:flex-end;height:100%">
-                <div style="height:<?= $h ?>%;background:<?= $d['profit'] < 0 ? '#C0392B' : '#2E8B57' ?>;border-radius:2px 2px 0 0"></div>
-              </div>
-            <?php endforeach; ?>
-          </div>
-          <div class="small muted" style="display:flex;justify-content:space-between;margin-top:4px">
-            <span><?= $days ? view_e($days[0]['label']) : '' ?></span>
-            <span><?= $days ? view_e($days[count($days) - 1]['label']) : '' ?></span>
-          </div>
-        </div>
-        <div>
-          <div style="font-weight:700;font-size:12.5px;color:#B8431F;margin-bottom:8px">Kümülatif net kâr</div>
-          <div style="display:flex;gap:2px;align-items:flex-end;height:120px;overflow-x:auto">
-            <?php foreach ($days as $d): $h = $maxCum > 0 ? max(2, (int)round(abs($d['cum']) / $maxCum * 100)) : 2; ?>
-              <div title="<?= view_e($d['label']) ?> · <?= view_money($d['cum']) ?>"
-                   style="flex:1 0 8px;display:flex;flex-direction:column;justify-content:flex-end;height:100%">
-                <div style="height:<?= $h ?>%;background:<?= $d['cum'] < 0 ? '#C0392B' : '#B8431F' ?>;border-radius:2px 2px 0 0"></div>
-              </div>
-            <?php endforeach; ?>
-          </div>
-          <div class="small muted" style="display:flex;justify-content:space-between;margin-top:4px">
-            <span><?= $days ? view_e($days[0]['label']) : '' ?></span>
-            <span><?= $days ? view_e(end($days)['label']) : '' ?></span>
-          </div>
-        </div>
+      <div class="arwrap">
+        <svg id="arChartD">
+          <defs>
+            <linearGradient id="gFillD" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3B82F6" stop-opacity=".30"/><stop offset="55%" stop-color="#8B5CF6" stop-opacity=".13"/><stop offset="100%" stop-color="#8B5CF6" stop-opacity="0"/></linearGradient>
+            <linearGradient id="gLineD" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#3B82F6"/><stop offset="100%" stop-color="#8B5CF6"/></linearGradient>
+          </defs>
+          <g id="arGridD"></g><path id="arAreaD" fill="url(#gFillD)"></path>
+          <path id="arPathD" fill="none" stroke="url(#gLineD)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
+          <circle id="arDotD" r="4.5" fill="#fff" stroke="#3B82F6" stroke-width="2.5" opacity="0"/>
+        </svg>
+        <div class="ar-cross" id="arCrossD"></div><div class="ar-tip" id="arTipD"></div>
+      </div>
+      <div class="chart-foot">
+        <span>Toplam: <b><?= view_money((float)$pp['real_profit']) ?></b></span>
+        <span>Dönem: <b><?= view_e($label) ?></b></span>
+        <span>maliyeti tam siparişler · iptal hariç</span>
       </div>
     </div>
 
@@ -329,30 +333,35 @@ function app_dashboard_page(PDO $db): void {
         <span class="spacer"></span>
         <span class="small muted">KDV hariç/ dahil karışık değil — hepsi kârdan düşülen net tutarlar</span>
       </div>
-      <div class="breakdown">
-        <?php
+      <?php
         $totalCost = (float)$o['cost'] + (float)($o['extra_expense'] ?? 0) + (float)$o['commission']
             + (float)$o['cargo'] + (float)$o['service_fee'] + (float)$o['net_kdv'] + (float)$o['stopaj']
             + (float)$pp['ads'] + (float)$pp['penalty'] + (float)$pp['other'];
-        $items = [
-            ['Toplam maliyet', $totalCost],
-            ['Ürün maliyeti', $o['cost']],
-            ['Ek ürün maliyeti', $o['extra_expense'] ?? 0.0],
-            ['Komisyon', $o['commission']],
-            ['Kargo', $o['cargo']],
-            ['Hizmet bedeli', $o['service_fee']],
-            ['Stopaj', $o['stopaj']],
-            ['Net KDV', $o['net_kdv']],
-            ['Reklam', $pp['ads']],
-            ['Ceza', $pp['penalty']],
-            ['Diğer faturalar', $pp['other']],
-        ];
-        foreach ($items as [$lab, $val]): ?>
-          <div class="b-item">
-            <span class="b-label"><?= view_e($lab) ?></span>
-            <span class="b-value"><?= view_money((float)$val) ?></span>
-          </div>
-        <?php endforeach; ?>
+        $donutItems = array_values(array_filter([
+            ['Ürün maliyeti', (float)$o['cost']],
+            ['Ek ürün maliyeti', (float)($o['extra_expense'] ?? 0)],
+            ['Komisyon', (float)$o['commission']],
+            ['Kargo', (float)$o['cargo']],
+            ['Hizmet bedeli', (float)$o['service_fee']],
+            ['Stopaj', (float)$o['stopaj']],
+            ['Net KDV', (float)$o['net_kdv']],
+            ['Reklam', (float)$pp['ads']],
+            ['Ceza', (float)$pp['penalty']],
+            ['Diğer faturalar', (float)$pp['other']],
+        ], static fn($x) => $x[1] > 0));
+        $donutColors = ['#3B82F6','#8B5CF6','#22d3ee','#f59e0b','#10b981','#94a3b8','#ef4444','#6366f1','#14b8a6','#f97316'];
+      ?>
+      <div class="donut-wrap">
+        <div class="donut">
+          <svg id="donutDash" width="170" height="170" viewBox="0 0 190 190"><circle cx="95" cy="95" r="70" fill="none" stroke="#eef2fa" stroke-width="22"/><g id="donutDashSegs"></g></svg>
+          <div class="c-total"><div><small>Toplam Masraf</small><b><?= view_money($totalCost) ?></b></div></div>
+        </div>
+        <div class="dlegend">
+          <?php foreach ($donutItems as $di => $dit): ?>
+            <div class="ditem"><span class="dot" style="background:<?= $donutColors[$di % count($donutColors)] ?>"></span><?= view_e((string)$dit[0]) ?><b><?= view_money((float)$dit[1]) ?></b></div>
+          <?php endforeach; ?>
+          <?php if (!$donutItems): ?><span class="muted">Bu dönemde gider kalemi yok.</span><?php endif; ?>
+        </div>
       </div>
     </div>
 
@@ -366,7 +375,7 @@ function app_dashboard_page(PDO $db): void {
         <table class="data">
           <thead>
             <tr>
-              <th>Sipariş</th><th>Tarih</th><th>Durum</th>
+              <th>Sipariş</th><th>Ürün</th><th>Durum</th>
               <th class="num">Satış</th><th class="num">Kâr</th><th class="num">Marj</th>
             </tr>
           </thead>
@@ -374,17 +383,24 @@ function app_dashboard_page(PDO $db): void {
             <?php if (!$recent): ?>
               <tr><td colspan="6" class="muted" style="padding:24px;text-align:center">Bu dönemde sipariş yok.</td></tr>
             <?php endif; ?>
-            <?php foreach ($recent as $r): [$sl, $tone] = view_status((string)$r['status']); ?>
+            <?php foreach ($recent as $r): [$sl, $tone] = view_status((string)$r['status']); $rm = $recentMeta[(int)$r['id']] ?? []; ?>
               <tr>
                 <td class="mono"><?= view_e((string)$r['order_number']) ?></td>
-                <td><?= view_date((string)$r['order_date'], true) ?></td>
+                <td><div class="pcell">
+                  <?php if (!empty($rm['pimg'])): ?>
+                    <span class="pimg"><img src="<?= view_e((string)$rm['pimg']) ?>" alt="" loading="lazy" onerror="this.parentElement.style.display='none'"></span>
+                  <?php else: ?>
+                    <span class="pimg"><?= view_e(mb_substr((string)($rm['pname'] ?? '?'), 0, 1)) ?></span>
+                  <?php endif; ?>
+                  <div><div class="ptitle"><?= view_e((string)($rm['pname'] ?? '—')) ?></div><div class="pmeta"><?= view_date((string)$r['order_date'], true) ?></div></div>
+                </div></td>
                 <td><span class="badge <?= view_e($tone) ?>"><?= view_e($sl) ?></span></td>
                 <td class="num"><?= view_money((float)$r['sale']) ?></td>
                 <td class="num">
                   <?php if ((int)($r['cost_missing'] ?? 0) === 1): ?>
                     <span class="badge warn">kâr hesaplanamadı</span>
                   <?php else: ?>
-                    <strong><?= view_money((float)$r['profit']) ?></strong>
+                    <strong><?= view_money((float)$r['profit']) ?></strong> <?= how_button(['price' => (float)$r['sale'], 'cost' => (float)($rm['mc'] ?? 0), 'cargo' => (float)($rm['cg'] ?? 0), 'kar' => (float)$r['profit'], 'title' => (string)($rm['pname'] ?? ''), 'size' => 'Sipariş #' . (string)$r['order_number'], 'foto' => (string)($rm['pimg'] ?? ''), 'lab' => 'Bu siparişteki net kârınız', 'order' => true]) ?>
                   <?php endif; ?>
                 </td>
                 <td class="num"><?= (int)($r['cost_missing'] ?? 0) === 1 ? '—' : view_pct((float)$r['margin']) ?></td>
@@ -435,5 +451,89 @@ function app_dashboard_page(PDO $db): void {
     </div>
     <?php endif;
 
+    echo how_modal_html();
+    ?>
+<script>
+(function () {
+  var DATA = <?= json_encode(array_map(static fn($d) => ['l' => $d['label'], 'p' => (float)$d['profit'], 'c' => (float)$d['cum']], $days), JSON_UNESCAPED_UNICODE) ?>;
+  var fmtT = function (v) { return v.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺'; };
+  var svg = document.getElementById('arChartD');
+  if (svg && DATA.length) {
+    var series = 'profit', zoom = 1;
+    function render() {
+      if (!DATA.length) return;
+      var vals = DATA.map(function (d) { return series === 'cum' ? d.c : d.p; });
+      var W = svg.parentElement.clientWidth || 640, H = 190, pad = { t: 12, b: 22, l: 8, r: 8 };
+      var min = Math.min.apply(null, vals.concat([0])), max = Math.max.apply(null, vals.concat([0]));
+      var mid = (max + min) / 2, span = Math.max(1, (max - min) / zoom);
+      min = mid - span / 2; max = mid + span / 2;
+      function X(i) { return pad.l + (W - pad.l - pad.r) * (DATA.length > 1 ? i / (DATA.length - 1) : 0); }
+      function Y(v) { return pad.t + (H - pad.t - pad.b) * (1 - (v - min) / (max - min)); }
+      var pts = vals.map(function (v, i) { return [X(i), Y(v)]; });
+      var d = 'M' + pts[0][0] + ',' + pts[0][1];
+      for (var i = 0; i < pts.length - 1; i++) {
+        var p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+        d += 'C' + (p1[0] + (p2[0] - p0[0]) / 6) + ',' + (p1[1] + (p2[1] - p0[1]) / 6) + ' ' + (p2[0] - (p3[0] - p1[0]) / 6) + ',' + (p2[1] - (p3[1] - p1[1]) / 6) + ' ' + p2[0] + ',' + p2[1];
+      }
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', W); svg.setAttribute('height', H);
+      var grid = '';
+      for (var r = 0; r <= 4; r++) { var y = pad.t + (H - pad.t - pad.b) * r / 4; grid += '<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + y + '" y2="' + y + '" stroke="#e8edf8" stroke-dasharray="3 4"/>'; }
+      var y0 = (min <= 0 && max >= 0) ? Y(0) : (H - pad.b);
+      grid += '<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + y0 + '" y2="' + y0 + '" stroke="#c9d5ee"/>';
+      var step = Math.max(1, Math.ceil(DATA.length / 7));
+      for (var i2 = 0; i2 < DATA.length; i2 += step) { grid += '<text x="' + X(i2) + '" y="' + (H - 6) + '" font-size="9" fill="#96a3bd" text-anchor="middle">' + DATA[i2].l + '</text>'; }
+      document.getElementById('arGridD').innerHTML = grid;
+      document.getElementById('arPathD').setAttribute('d', d);
+      document.getElementById('arAreaD').setAttribute('d', d + 'L' + pts[pts.length - 1][0] + ',' + y0 + 'L' + pts[0][0] + ',' + y0 + 'Z');
+      var cross = document.getElementById('arCrossD'), tip = document.getElementById('arTipD'), dot = document.getElementById('arDotD');
+      svg.onmousemove = function (e) {
+        var rc = svg.getBoundingClientRect();
+        var i = DATA.length > 1 ? Math.round((e.clientX - rc.left - pad.l) / ((W - pad.l - pad.r) / (DATA.length - 1))) : 0;
+        i = Math.max(0, Math.min(DATA.length - 1, i));
+        cross.style.left = pts[i][0] + 'px'; cross.style.opacity = 1;
+        dot.setAttribute('cx', pts[i][0]); dot.setAttribute('cy', pts[i][1]); dot.setAttribute('opacity', 1);
+        dot.setAttribute('stroke', vals[i] < 0 ? '#e5484d' : '#3B82F6');
+        tip.style.left = Math.max(56, Math.min(W - 56, pts[i][0])) + 'px';
+        tip.style.top = (pts[i][1] - 6) + 'px'; tip.style.opacity = 1;
+        tip.innerHTML = (vals[i] < 0 ? '−' : '+') + fmtT(Math.abs(vals[i])) + '<small>' + DATA[i].l + '</small>';
+      };
+      svg.onmouseleave = function () { cross.style.opacity = 0; tip.style.opacity = 0; dot.setAttribute('opacity', 0); };
+      document.getElementById('dZoomVal').textContent = '%' + Math.round(zoom * 100);
+    }
+    render();
+    window.addEventListener('resize', render);
+    document.querySelectorAll('[data-dseries]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        series = b.dataset.dseries;
+        document.querySelectorAll('[data-dseries]').forEach(function (x) { x.classList.toggle('is-active', x === b); });
+        render();
+      });
+    });
+    document.querySelectorAll('[data-dzoom]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        zoom = Math.min(4, Math.max(0.5, zoom + parseInt(b.dataset.dzoom, 10) * 0.25));
+        render();
+      });
+    });
+  }
+  var g = document.getElementById('donutDashSegs');
+  if (g) {
+    var SEGS = <?= json_encode($donutItems, JSON_UNESCAPED_UNICODE) ?>;
+    var COLS = <?= json_encode($donutColors) ?>;
+    var total = SEGS.reduce(function (a, s) { return a + s[1]; }, 0);
+    if (total > 0) {
+      var C = 2 * Math.PI * 70, off = 0, html = '';
+      SEGS.forEach(function (s, i) {
+        var len = C * s[1] / total, gap = 3;
+        html += '<circle class="seg" cx="95" cy="95" r="70" fill="none" stroke="' + COLS[i % COLS.length] + '" stroke-width="22" stroke-dasharray="' + Math.max(0, len - gap) + ' ' + (C - len + gap) + '" stroke-dashoffset="' + (-off) + '"><title>' + s[0] + ' · ' + fmtT(s[1]) + '</title></circle>';
+        off += len;
+      });
+      g.innerHTML = html;
+    }
+  }
+})();
+</script>
+    <?php
+    echo how_modal_js();
     app_layout_end();
 }
