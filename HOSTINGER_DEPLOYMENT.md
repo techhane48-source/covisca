@@ -868,3 +868,21 @@ ciro artık tüm siparişlerden hesaplanır (kâr maliyet girilince dolar). İdi
 
 **Sonuç:** Ürün senkronu koşuldu → **15.627 ürünün model kodu dolduruldu** ✅
 Excel indirildiğinde "Model Kodu" sütunu artık dolu.
+
+
+---
+
+## 38. İDİL'İN HESABI TAM KÂRLI — SİPARİŞ RECALC + SYNC (12 Aralık 2026)
+
+**Sorun:** İdil (user 6, Perde Vagonu) tüm ürün maliyetlerini girdi ama siparişlerde hâlâ
+`cost_missing=1` görünüyor (732 sipariş). Neden: siparişler maliyetler girilmeden ÖNCE senkronlandığı
+için `order_lines.cost = NULL` idi; `orders_recalculate` bu eski değerlerle çalışıyordu.
+
+**Çözüm:** FULL SYNC (windows=14) koşturuldu → sync, ürün tablosundaki GÜNCEL maliyetlerle
+sipariş satırlarını yeniden eşleştirdi → tüm `cost_missing` bayrakları 0'a döndü.
+
+| | Önce | Sonra |
+|---|---|---|
+| Maliyet bekleyen sipariş | 732 | **0** ✅ |
+| Kâr hesaplanan sipariş | 133 | **865** ✅ |
+| **Toplam net kâr** | 10.192,30 ₺ | **52.965,43 ₺** ✅ |
