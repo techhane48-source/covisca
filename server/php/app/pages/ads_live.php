@@ -327,18 +327,75 @@ function app_live_page(PDO $db): void {
     </div>
 
     <div class="mcard" style="padding:14px 16px;margin-bottom:14px">
-      <div style="font-weight:700;color:#B8431F;font-size:12.5px;margin-bottom:10px">Saatlik kümülatif kâr — bugün / dün</div>
-      <div class="hbar-chart">
-        <?php for ($h = 0; $h < 24; $h++): $p = $hourly[$h]['today']; $yp = $hourly[$h]['yesterday']; ?>
-          <div class="hbar-col" title="<?= sprintf('%02d:00', $h) ?> · bugün <?= view_money($p) ?> · dün <?= view_money($yp) ?>">
-            <div class="hbar-track" style="display:flex;gap:1px;align-items:flex-end">
-              <div class="hbar-fill<?= $p < 0 ? ' neg' : '' ?>" style="height:<?= max(2, (int)round(abs($p) / $maxAbs * 100)) ?>%"></div>
-              <div class="hbar-fill" style="height:<?= max(2, (int)round(abs($yp) / $maxAbs * 100)) ?>%;opacity:.35"></div>
-            </div>
-            <div class="hbar-label"><?= $h % 3 === 0 ? $h : '' ?></div>
-          </div>
-        <?php endfor; ?>
+      <div class="card-head" style="margin-bottom:8px">
+        <h3 style="font-size:12.5px">Saatlik kümülatif kâr</h3>
+        <span class="spacer"></span>
+        <span class="small muted"><span style="color:var(--blue-500)">━</span> Bugün · <span style="color:#94a3b8">┅</span> Dün</span>
       </div>
+      <div class="arwrap">
+        <svg id="arChartL">
+          <defs>
+            <linearGradient id="gFillL" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3B82F6" stop-opacity=".30"/><stop offset="55%" stop-color="#8B5CF6" stop-opacity=".13"/><stop offset="100%" stop-color="#8B5CF6" stop-opacity="0"/></linearGradient>
+            <linearGradient id="gLineL" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#3B82F6"/><stop offset="100%" stop-color="#8B5CF6"/></linearGradient>
+          </defs>
+          <g id="arGridL"></g><path id="arAreaL" fill="url(#gFillL)"></path>
+          <path id="arPathYL" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5 4" stroke-linejoin="round"></path>
+          <path id="arPathL" fill="none" stroke="url(#gLineL)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
+          <circle id="arDotL" r="4.5" fill="#fff" stroke="#3B82F6" stroke-width="2.5" opacity="0"/>
+        </svg>
+        <div class="ar-cross" id="arCrossL"></div><div class="ar-tip" id="arTipL"></div>
+      </div>
+      <script>
+      (function () {
+        var T = <?= json_encode(array_map(static fn($h) => (float)$h['today'], $hourly)) ?>;
+        var YD = <?= json_encode(array_map(static fn($h) => (float)$h['yesterday'], $hourly)) ?>;
+        var svg = document.getElementById('arChartL'); if (!svg) return;
+        function fmtT(v) { return v.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺'; }
+        function smooth(pts) {
+          var d = 'M' + pts[0][0] + ',' + pts[0][1];
+          for (var i = 0; i < pts.length - 1; i++) {
+            var p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+            d += 'C' + (p1[0] + (p2[0] - p0[0]) / 6) + ',' + (p1[1] + (p2[1] - p0[1]) / 6) + ' ' + (p2[0] - (p3[0] - p1[0]) / 6) + ',' + (p2[1] - (p3[1] - p1[1]) / 6) + ' ' + p2[0] + ',' + p2[1];
+          }
+          return d;
+        }
+        function render() {
+          var W = svg.parentElement.clientWidth || 640, H = 170, pad = { t: 10, b: 20, l: 8, r: 8 };
+          var all = T.concat(YD, [0]);
+          var min = Math.min.apply(null, all), max = Math.max.apply(null, all);
+          if (max - min < 1) { max = min + 1; }
+          function Xp(i) { return pad.l + (W - pad.l - pad.r) * i / 23; }
+          function Yp(v) { return pad.t + (H - pad.t - pad.b) * (1 - (v - min) / (max - min)); }
+          var pT = T.map(function (v, i) { return [Xp(i), Yp(v)]; });
+          var pY = YD.map(function (v, i) { return [Xp(i), Yp(v)]; });
+          var dT = smooth(pT), dY = smooth(pY);
+          svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', W); svg.setAttribute('height', H);
+          var grid = '';
+          for (var r = 0; r <= 3; r++) { var y = pad.t + (H - pad.t - pad.b) * r / 3; grid += '<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + y + '" y2="' + y + '" stroke="#e8edf8" stroke-dasharray="3 4"/>'; }
+          for (var h = 0; h < 24; h += 4) { grid += '<text x="' + Xp(h) + '" y="' + (H - 5) + '" font-size="9" fill="#96a3bd" text-anchor="middle">' + (h < 10 ? '0' + h : h) + '</text>'; }
+          document.getElementById('arGridL').innerHTML = grid;
+          document.getElementById('arPathL').setAttribute('d', dT);
+          document.getElementById('arPathYL').setAttribute('d', dY);
+          var y0 = (min <= 0 && max >= 0) ? Yp(0) : (H - pad.b);
+          document.getElementById('arAreaL').setAttribute('d', dT + 'L' + pT[23][0] + ',' + y0 + 'L' + pT[0][0] + ',' + y0 + 'Z');
+          var cross = document.getElementById('arCrossL'), tip = document.getElementById('arTipL'), dot = document.getElementById('arDotL');
+          svg.onmousemove = function (e) {
+            var rc = svg.getBoundingClientRect();
+            var i = Math.round((e.clientX - rc.left - pad.l) / ((W - pad.l - pad.r) / 23));
+            i = Math.max(0, Math.min(23, i));
+            cross.style.left = pT[i][0] + 'px'; cross.style.opacity = 1;
+            dot.setAttribute('cx', pT[i][0]); dot.setAttribute('cy', pT[i][1]); dot.setAttribute('opacity', 1);
+            dot.setAttribute('stroke', T[i] < 0 ? '#e5484d' : '#3B82F6');
+            tip.style.left = Math.max(60, Math.min(W - 60, pT[i][0])) + 'px';
+            tip.style.top = (pT[i][1] - 6) + 'px'; tip.style.opacity = 1;
+            tip.innerHTML = (T[i] < 0 ? '−' : '+') + fmtT(Math.abs(T[i])) + '<small>' + (i < 10 ? '0' + i : i) + ':00 · dün ' + fmtT(YD[i]) + '</small>';
+          };
+          svg.onmouseleave = function () { cross.style.opacity = 0; tip.style.opacity = 0; dot.setAttribute('opacity', 0); };
+        }
+        render();
+        window.addEventListener('resize', render);
+      })();
+      </script>
     </div>
 
     <div class="mcard">

@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/reports.php';
+require_once __DIR__ . '/../../lib/how_modal.php';
+require_once __DIR__ . '/../../lib/prodphoto.php';
 
 function app_orders_page(PDO $db): void {
     $uid = app_require_user();
@@ -103,6 +105,7 @@ function app_orders_page(PDO $db): void {
     // Sipariş detayı: satır kırılımı + indirimler (melontik "Detaylar").
     $linesByOrder = [];
     $discByOrder = [];
+    $imgMap = [];
     if ($rows) {
         $ids = array_map(static fn($r) => (int)$r['id'], $rows);
         $in = implode(',', array_fill(0, count($ids), '?'));
@@ -114,6 +117,9 @@ function app_orders_page(PDO $db): void {
         $dq = $db->prepare("SELECT order_id, name, amount FROM order_discounts WHERE order_id IN ($in) ORDER BY id");
         $dq->execute($ids);
         foreach ($dq->fetchAll(PDO::FETCH_ASSOC) as $d) $discByOrder[(int)$d['order_id']][] = $d;
+        $allBc = [];
+        foreach ($linesByOrder as $lls) { foreach ($lls as $ln) { $allBc[] = (string)$ln['barcode']; } }
+        $imgMap = products_image_map($db, $uid, $mk, $allBc);
     }
 
     $pages = max(1, (int)ceil((int)$tot['c'] / $per));
@@ -209,63 +215,10 @@ function app_orders_page(PDO $db): void {
                 <td class="num"><strong><?= view_money((float)$r['profit']) ?></strong><?php if ((int)($r['cost_missing'] ?? 0) === 1): ?> <span class="badge warn">maliyet yok</span><?php endif; ?></td>
                 <td class="num"><?= (int)($r['cost_missing'] ?? 0) === 1 || (float)$r['cost'] <= 0 ? '—' : view_pct((float)$r['profit'] / (float)$r['cost'] * 100) ?></td>
                 <td class="num"><?= (int)($r['cost_missing'] ?? 0) === 1 ? '—' : view_pct((float)$r['margin']) ?></td>
-                <td><button class="btn btn-ghost btn-sm" type="button" onclick="var d=document.getElementById('det-<?= $oid ?>');d.style.display=d.style.display==='none'?'':'none';">Detaylar</button></td>
+                <td><?php $fl = $linesByOrder[$oid][0] ?? []; $detFoto = (string)($imgMap[(string)($fl['barcode'] ?? '')] ?? ''); ?>
+                <button type="button" class="how-btn detay-btn" data-price="<?= (float)$r['sale'] ?>" data-cost="<?= (float)$r['cost'] + (float)($r['extra_expense'] ?? 0) ?>" data-cargo="<?= (float)$r['cargo'] ?>" data-kom="<?= (float)$r['commission'] ?>" data-oran="<?= $r['sale'] > 0 ? round((float)$r['commission'] / (float)$r['sale'] * 100, 2) : 0 ?>" data-reklam="0" data-stopaj="<?= (float)$r['stopaj'] ?>" data-kdv="<?= (float)$r['net_kdv'] ?>" data-ceza="<?= (float)($r['return_delivery_loss'] ?? 0) ?>" data-hizmet="<?= (float)$r['service_fee'] ?>" data-kar="<?= (float)$r['profit'] ?>" data-title="<?= view_e((string)($fl['product_name'] ?? '')) ?>" data-size="Sipariş #<?= view_e((string)$r['order_number']) ?> · <?= count($linesByOrder[$oid] ?? []) ?> Kalem" data-barcode="<?= view_e((string)($fl['barcode'] ?? '')) ?>" data-foto="<?= view_e($detFoto) ?>" data-lab="Bu siparişteki net kârınız" data-order="1"><i>ℹ</i> Detaylar</button></td>
               </tr>
-              <tr id="det-<?= $oid ?>" style="display:none">
-                <td colspan="11" style="background:#FBFAF8;padding:14px 16px">
-                  <div style="background:#eef4ff;border:1px solid #cfe0ff;border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:13px;line-height:1.8">
-                    <strong>Nasıl hesaplandı?</strong>
-                    Satış <?= view_money((float)$r['sale']) ?>
-                    − Ürün maliyeti <?= view_money((float)$r['cost']) ?>
-                    − Komisyon <?= view_money((float)$r['commission']) ?><?= (int)$r['commission_estimated'] === 1 ? ' (tahmini)' : '' ?>
-                    − Kargo <?= view_money((float)$r['cargo']) ?>
-                    − Hizmet bedeli <?= view_money((float)$r['service_fee']) ?>
-                    − Net KDV <?= view_money((float)$r['net_kdv']) ?>
-                    − Stopaj <?= view_money((float)$r['stopaj']) ?>
-                    − Ek gider <?= view_money((float)($r['extra_expense'] ?? 0)) ?>
-                    <?php if ((int)($r['return_count'] ?? 0) > 0): ?> − İade kargo zararı <?= view_money((float)($r['return_delivery_loss'] ?? 0)) ?><?php endif; ?>
-                    = <strong>Net kâr <?= view_money((float)$r['profit']) ?></strong>
-                    <span class="small muted"> (Kâr marjı <?= (int)($r['cost_missing'] ?? 0) === 1 ? '—' : view_pct((float)$r['margin']) ?>)</span>
-                  </div>
-                  <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px" class="small">
-                    <span>Kargo kaynağı: <strong><?= view_e((string)($r['cargo_source'] ?? '—')) ?></strong></span>
-                    <span>Hizmet bedeli: <strong><?= view_money((float)$r['service_fee']) ?></strong></span>
-                    <span>Net KDV: <strong><?= view_money((float)$r['net_kdv']) ?></strong></span>
-                    <span>Stopaj: <strong><?= view_money((float)$r['stopaj']) ?></strong></span>
-                    <span>Ek ürün maliyeti: <strong><?= view_money((float)($r['extra_expense'] ?? 0)) ?></strong></span>
-                    <?php if ((int)($r['return_count'] ?? 0) > 0): ?>
-                      <span>İade: <strong><?= (int)$r['return_count'] ?> adet</strong> · iade kargo zararı <strong><?= view_money((float)($r['return_delivery_loss'] ?? 0)) ?></strong></span>
-                    <?php endif; ?>
-                  </div>
-                  <?php if (!empty($discByOrder[$oid])): ?>
-                    <div class="small" style="margin-bottom:8px">İndirimler:
-                      <?= implode(' · ', array_map(static fn($d) => '<strong>' . view_e((string)$d['name']) . '</strong> ' . view_money((float)$d['amount']), $discByOrder[$oid])) ?>
-                    </div>
-                  <?php endif; ?>
-                  <table class="data" style="background:#fff">
-                    <thead>
-                      <tr><th>Ürün</th><th>Barkod</th><th class="num">Adet</th><th class="num">Satış</th><th class="num">Maliyet</th>
-                        <th class="num">Ek maliyet</th><th class="num">Komisyon</th><th class="num">Net KDV</th><th class="num">Stopaj</th><th class="num">Kâr</th></tr>
-                    </thead>
-                    <tbody>
-                      <?php foreach (($linesByOrder[$oid] ?? []) as $ln): ?>
-                        <tr>
-                          <td style="white-space:normal;min-width:200px"><?= view_e((string)($ln['product_name'] !== '' ? $ln['product_name'] : '—')) ?></td>
-                          <td class="mono"><?= view_e((string)$ln['barcode']) ?></td>
-                          <td class="num"><?= (int)$ln['quantity'] ?><?php if ((int)$ln['returned_qty'] > 0): ?> <span class="badge warn"><?= (int)$ln['returned_qty'] ?> iade</span><?php endif; ?></td>
-                          <td class="num"><?= view_money((float)$ln['sale']) ?></td>
-                          <td class="num"><?= view_money((float)$ln['cost']) ?></td>
-                          <td class="num"><?= view_money((float)($ln['extra_expense'] ?? 0)) ?></td>
-                          <td class="num"><?= view_money((float)((float)$ln['sale'] * (float)$ln['commission_rate'] / 100)) ?> <span class="small muted">%<?= calc_format((float)$ln['commission_rate']) ?></span></td>
-                          <td class="num"><?= view_money((float)$ln['net_vat']) ?></td>
-                          <td class="num"><?= view_money((float)$ln['stopaj']) ?></td>
-                          <td class="num"><strong><?= view_money((float)$ln['item_profit']) ?></strong></td>
-                        </tr>
-                      <?php endforeach; ?>
-                    </tbody>
-                  </table>
-                </td>
-              </tr>
+
             <?php endforeach; ?>
           </tbody>
         </table>
@@ -280,6 +233,7 @@ function app_orders_page(PDO $db): void {
       <?php endif; ?>
     </div>
     <?php
-
+    echo how_modal_html();
+    echo how_modal_js();
     app_layout_end();
 }
