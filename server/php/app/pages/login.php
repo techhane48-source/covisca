@@ -120,11 +120,6 @@ function app_login_page(PDO $db): void {
         <h2 class="auth-side-h">Trendyol kârını<br><span class="grad-text">kuruşuna kadar</span> gör.</h2>
         <p style="margin-top:12px">Maliyet, kargo, komisyon ve reklam tek ekranda birleşir — panel senkron edildikçe hesap kendiliğinden akar.</p>
       </div>
-      <div style="display:grid;gap:10px">
-        <span class="badge">Komisyon · Kargo · Net KDV · Stopaj</span>
-        <span class="badge">Sipariş ve ürün bazında kârlılık</span>
-        <span class="badge">Saatlik otomatik senkron</span>
-      </div>
       <div class="calc playing" id="calc" aria-hidden="true">
         <div class="c-order">
           <div class="c-thumb"><img src="/assets/brand/covisca-simge.svg" alt=""></div>

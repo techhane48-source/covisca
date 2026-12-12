@@ -100,12 +100,12 @@ function app_public_shell(string $title, string $active, callable $content, ?PDO
 <header class="cv-head"><div class="cv-head-in">
   <a href="/"><img src="/assets/brand/covisca-logo.svg" alt="Covisca"></a>
   <nav class="cv-nav">
-    <a href="/" class="<?= $active === 'anasayfa' ? 'cv-on' : '' ?>">Ana Sayfa</a>
+    <a href="/#nasil">Nasıl Çalışır</a>
+    <a href="/fiyat" class="<?= $active === 'fiyat' ? 'cv-on' : '' ?>">Fiyatlar</a>
     <a href="/hakkimizda" class="<?= $active === 'hakkimizda' ? 'cv-on' : '' ?>">Hakkımızda</a>
-    <a href="/fiyat" class="<?= $active === 'fiyat' ? 'cv-on' : '' ?>">Fiyatlandırma</a>
-    <a href="/yardim" class="<?= $active === 'yardim' ? 'cv-on' : '' ?>">Yardım</a>
     <a href="/iletisim" class="<?= $active === 'iletisim' ? 'cv-on' : '' ?>">İletişim</a>
-    <a href="/giris" class="cv-cta">Giriş / Kayıt</a>
+    <a href="/giris">Giriş</a>
+    <a href="/giris?kayit=1" class="cv-cta">Ücretsiz Başla</a>
   </nav>
 </div></header>
 <main class="cv-main"><?php $content(); ?></main>
@@ -185,15 +185,14 @@ function app_home_page(PDO $db): void {
   <div class="cv-hero">
     <div class="cv-hero-grid">
       <div>
-        <p class="cv-eyebrow">TRENDYOL SATICILARI İÇİN FINANSAL ANALİZ</p>
-        <h1>Trendyol kârınızı<br><span>kuruşuna kadar</span> görün.</h1>
-        <p>Sipariş bazında gerçek net kâr: komisyon, kargo tarife, iade zararı, Net KDV ve stopaj dahil.
-           Maliyetleri girin, her siparişin, her ürünün, her kategorinin kârını tek panelde görün.</p>
+        <p class="cv-eyebrow">E-Ticaret Kârlılık Platformu</p>
+        <h1>Trendyol'daki gerçek kârını <span>kuruşuna kadar</span> bil.</h1>
+        <p>Pek çok satıcı ciro görüyor, kârı bilmiyor. Covisca; maliyeti, kargoyu, komisyonu ve reklamı her siparişte birleştirir — hangi ürünün para kazandırdığını, hangi promosyon bandının zaraya geçtiğini seçmeden önce gösterir.</p>
         <div style="display:flex;gap:12px;flex-wrap:wrap">
-          <a class="cv-btn" href="/giris?kayit=1">Mağazanı bağla — Ücretsiz dene</a>
-          <a class="cv-btn ghost" href="/fiyat">Paketleri gör</a>
+          <a class="cv-btn" href="/giris?kayit=1">Mağazanı Bağla — Ücretsiz Dene</a>
+          <a class="cv-btn ghost" href="/yardim">2 dakikalık turu gör →</a>
         </div>
-        <div style="margin-top:14px;font-size:12px;color:#8fa0c4">Kredi kartı gerekmez · 7 gün ücretsiz · Kurulum 5 dakika</div>
+        <div style="margin-top:16px;font-size:12px;color:#8fa0c4">Kredi kartı gerekmez · 14 gün koşulsuz iade · Kurulum 2 dakika</div>
         <div class="cv-chips">
           <span>✓ Kart gerektiren deneme yok</span><span>✓ 7 gün ücretsiz</span><span>✓ Tek mağaza, tüm raporlar</span><span>✓ Kurulum 5 dakika</span>
         </div>
@@ -219,28 +218,28 @@ function app_home_page(PDO $db): void {
     <p style="color:#5a6b85;font-size:15px;margin:10px 0 0">Trendyol satıcı cüzdanından ve API'den gelen verilerle; komisyon, kargo, iade ve giderlerin tamamı sipariş bazında hesaplanır.</p>
   </div>
   <div class="cv-grid g3" style="margin-top:18px">
-    <div class="cv-card"><div class="cv-ico">₺</div><h3>Sipariş net kâr</h3><p class="small">Kargo tarife ve hakediş ayrımı, komisyon tahmini→gerçek, iade zararı, ekstra giderler dahil sipariş bazında kâr.</p></div>
-    <div class="cv-card"><div class="cv-ico">📊</div><h3>Ürün &amp; kategori kârlılığı</h3><p class="small">Hangi ürün kazandırıyor, hangisi zarar ettiriyor? Kategori kırılımı, maliyeti eksik uyarıları.</p></div>
-    <div class="cv-card"><div class="cv-ico">🏷️</div><h3>Promosyon araçları</h3><p class="small">Flash fiyat, Plus komisyon, avantajlı etiket tarifeleri ve kampanya kârlılığı — yükle, analiz et, Trendyol'a gönder.</p></div>
-    <div class="cv-card"><div class="cv-ico">🔄</div><h3>Otomatik senkron</h3><p class="small">Mağazanıza bağlanın; ürünler, siparişler ve iadeler periyodik olarak otomatik çekilir.</p></div>
-    <div class="cv-card"><div class="cv-ico">⚠️</div><h3>Hakediş &amp; desi kontrol</h3><p class="small">Trendyol'un kesintilerinde sürpriz yaşamayın: desi, paketleme ve ceza kalemlerini önceden görün.</p></div>
-    <div class="cv-card"><div class="cv-ico">📤</div><h3>Excel içe/dışa aktarım</h3><p class="small">Maliyetleri CSV ile toplu girin; raporlarınızı ve fiyat dosyalarını Excel'e indirin.</p></div>
+    <div class="cv-card"><div class="cv-ico">📉</div><h3>Canlı Performans</h3><p class="small">Siparişler geldikçe net kâr güncellenir; saatlik grafikle günün nabzını tut.</p></div>
+    <div class="cv-card"><div class="cv-ico">🏷️</div><h3>Promosyon Kârlılık</h3><p class="small">Komisyon tarifesinden avantajlı etikete 9 araç — hepsi bant kartı mantığıyla tık-seç.</p></div>
+    <div class="cv-card"><div class="cv-ico">🧮</div><h3>Maliyet Eşleştirme</h3><p class="small">4.000+ ürünün maliyeti barkod/model eşleşmesiyle otomatik bağlanır; eksik kalan uyarı verir.</p></div>
+    <div class="cv-card"><div class="cv-ico">📊</div><h3>6 Kârlılık Raporu</h3><p class="small">Sipariş, ürün, kategori, iade, reklam ve kampanya analizi — Excel'e tek tıkla.</p></div>
+    <div class="cv-card"><div class="cv-ico">⚠️</div><h3>Uyarı Sistemi</h3><p class="small">Zarara giren ürün, maliyeti eksik sipariş ve ceza riski için anlık uyarı.</p></div>
+    <div class="cv-card"><div class="cv-ico">🚀</div><h3>Hızlı Kurulum</h3><p class="small">2 dakikada bağlan, ilk raporunu hemen gör. Kurulum sihrbazı adım adım yollar.</p></div>
   </div>
 
-  <div style="max-width:520px;margin:34px auto 0;text-align:center">
+  <div id="nasil" style="max-width:520px;margin:34px auto 0;text-align:center">
     <p class="cv-eyebrow" style="text-align:center">NASIL ÇALIŞIR</p>
     <h2 style="font-size:26px;margin:0">3 adımda kârını gör</h2>
   </div>
   <div class="cv-steps">
-    <div class="cv-step"><div class="n">1</div><b>Mağazanı bağla</b><p>Trendyol satıcı panelinden API bilgilerini al, 2 dakikada bağla. Ürünlerin ve siparişlerin dakikalar içinde çekilir.</p></div>
-    <div class="cv-step"><div class="n">2</div><b>Maliyetleri gir</b><p>Ürün başına maliyet, kargo ve KDV — CSV ile toplu veya tek tek. Barkod eşleşmesiyle otomatik bağlanır.</p></div>
-    <div class="cv-step"><div class="n">3</div><b>Kârını izle</b><p>Senkron her çalıştığında raporlar güncellenir; net kâr, promosyon bantları ve uyarılar anlık görünür.</p></div>
+    <div class="cv-step"><div class="n">1</div><b>Mağazanı bağla</b><p>Trendyol satıcı bilgilerini gir; ürünlerin ve siparişlerin dakikalar içinde çeker. API anahtarın şifreli saklanır.</p></div>
+    <div class="cv-step"><div class="n">2</div><b>Maliyetlerini gir</b><p>Ürün maliyeti, kargo desi tablosu ve reklam harcamalarını bir kere tanımla — sonraki siparişlerde otomatik uygulanır.</p></div>
+    <div class="cv-step"><div class="n">3</div><b>Kârını gör, seç</b><p>Her promosyon bandının kârına bak, kârlı olanı tıkla-seç. Panel kâr farkını canlı hesaplar.</p></div>
   </div>
 
   <?php if ($plans): ?>
   <div style="max-width:520px;margin:34px auto 0;text-align:center">
     <p class="cv-eyebrow" style="text-align:center">PAKETLER</p>
-    <h2 style="font-size:28px;margin:0">Şeffaf fiyatlandırma</h2>
+    <h2 style="font-size:28px;margin:0">Şeffaf fiyat — kurulum, destek, güncelleme dahil</h2>
     <p style="color:#5a6b85;font-size:13px;margin:8px 0 0">Kârınızı artırmadıysa paranın anlamı yok: 14 gün koşulsuz iade garantisi.</p>
   </div>
   <div class="cv-grid g2" style="margin-top:18px">
@@ -261,9 +260,9 @@ function app_home_page(PDO $db): void {
     <div class="fitem"><b>Hangi paketi seçmeliyim?</b><p>Tek mağaza ve temel raporlar için Başlangıç; promosyon araçları ve tüm raporlar için Profesyonel. 14 gün koşulsuz iade garantisiyle deneyebilirsin.</p></div>
   </div>
   <div class="cv-cta-band">
-    <div style="position:relative;z-index:2"><h3 style="font-size:19px;margin:0 0 4px;color:#fff">Kârınızı bugün görmeye başlayın.</h3>
-      <p style="font-size:12.5px;color:#b7c4e6;margin:0">7 gün ücretsiz deneme · kart gerekmez · tek mağaza tüm raporlar</p></div>
-    <a class="cv-btn" style="margin-left:auto;position:relative;z-index:2" href="/giris?kayit=1">Ücretsiz denemeyi başlat →</a>
+    <div style="position:relative;z-index:2"><h3 style="font-size:19px;margin:0 0 4px;color:#fff">Kârını bugün görmeye başla.</h3>
+      <p style="font-size:12.5px;color:#b7c4e6;margin:0">Mağazanı bağla, ilk kârlılık raporun 2 dakikada gelsin. Kredi kartı gerekmez.</p></div>
+    <a class="cv-btn" style="margin-left:auto;position:relative;z-index:2" href="/giris?kayit=1">Ücretsiz Dene →</a>
   </div>
 <?php }, $db);
 }

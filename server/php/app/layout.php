@@ -207,13 +207,16 @@ function app_layout_start(string $title, string $route, array $opts = []): void 
     <a class="brand" href="/panel">
       <img class="brand-logo" src="/assets/brand/covisca-logo-koyu-zemin.svg" alt="covisca">
     </a>
+    <div class="nav-search-wrap"><input id="navSearch" class="nav-search" type="search" placeholder="Menüde ara…" aria-label="Menüde ara"></div>
     <nav class="nav">
       <?php foreach (app_nav() as $navGroup => $navItems): ?>
         <div class="nav-group">
-          <div class="nav-title"><?= view_e($navGroup) ?></div>
+          <button type="button" class="nav-title nav-title-btn" data-nav-toggle><?= view_e($navGroup) ?></button>
+          <div class="nav-items">
           <?php foreach ($navItems as [$label, $href]): ?>
             <a class="nav-item<?= view_active($href, $route) ? ' is-active' : '' ?>" href="<?= view_e($href) ?>"><?= view_e($label) ?></a>
           <?php endforeach; ?>
+          </div>
         </div>
       <?php endforeach; ?>
     </nav>
@@ -253,6 +256,35 @@ function app_layout_end(): void {
     var close = document.querySelectorAll('[data-close-nav]');
     open.forEach(function (b) { b.addEventListener('click', function () { app.classList.add('nav-open'); }); });
     close.forEach(function (b) { b.addEventListener('click', function () { app.classList.remove('nav-open'); }); });
+    try {
+      var closed = JSON.parse(localStorage.getItem('navClosed') || '[]');
+      document.querySelectorAll('.nav-group').forEach(function (g, i) {
+        if (closed.indexOf(i) >= 0) g.classList.add('collapsed');
+      });
+      document.querySelectorAll('[data-nav-toggle]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var g = b.closest('.nav-group');
+          g.classList.toggle('collapsed');
+          var now = [];
+          document.querySelectorAll('.nav-group').forEach(function (x, xi) { if (x.classList.contains('collapsed')) now.push(xi); });
+          try { localStorage.setItem('navClosed', JSON.stringify(now)); } catch (e) {}
+        });
+      });
+      var ns = document.getElementById('navSearch');
+      if (ns) ns.addEventListener('input', function () {
+        var q = ns.value.trim().toLocaleLowerCase('tr-TR');
+        document.querySelectorAll('.nav-group').forEach(function (g) {
+          var any = false;
+          g.querySelectorAll('.nav-item').forEach(function (a) {
+            var hit = !q || a.textContent.toLocaleLowerCase('tr-TR').indexOf(q) >= 0;
+            a.classList.toggle('nav-hide', !hit);
+            if (hit) any = true;
+          });
+          g.classList.toggle('nav-hide', !any);
+          if (q) g.classList.remove('collapsed');
+        });
+      });
+    } catch (e) {}
   })();
 </script>
 </body>

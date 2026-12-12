@@ -768,3 +768,20 @@ table.data tbody tr:hover td, table.table tbody tr:hover td { background: #f8faf
 .tgl-row:has(.tgl-input:checked) .tgl { background: var(--grad); }
 .tgl-row:has(.tgl-input:checked) .tgl-dot { left: 18px; }
 .tab:has(input:checked) { background: var(--dark); border-color: var(--dark); color: #fff; }
+/* sidebar arama + katlanır gruplar */
+.nav-search-wrap { padding: 2px 8px 10px; }
+.nav-search {
+  width: 100%; padding: 8px 11px; border-radius: 9px;
+  border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05);
+  color: #fff; font: inherit; font-size: 12.5px;
+}
+.nav-search::placeholder { color: #7d8db0; }
+.nav-title-btn {
+  width: 100%; background: none; border: 0; text-align: left; cursor: pointer; font: inherit;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.nav-title-btn::after { content: '⌄'; font-size: 12px; color: #7d8db0; transition: transform .15s; }
+.nav-group.collapsed .nav-items { display: none; }
+.nav-group.collapsed .nav-title-btn::after { transform: rotate(-90deg); }
+.nav-item.nav-hide { display: none; }
+.nav-group.nav-hide { display: none; }

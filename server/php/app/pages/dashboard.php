@@ -77,6 +77,26 @@ function app_dashboard_page(PDO $db): void {
         $days[] = ['label' => $cursor->format('d.m'), 'profit' => $p, 'cum' => $cum];
         $cursor = $cursor->modify('+1 day');
     }
+    // Bugün/dün seçiliyse grafik SAATLİK olur (önizlemedeki saatlik görünüm).
+    $isHourly = in_array($period, ['today', 'yesterday'], true);
+    if ($isHourly) {
+        $st = $db->prepare(
+            "SELECT CAST(strftime('%H', order_date) AS INTEGER) h, COALESCE(SUM(profit),0) profit
+             FROM orders WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
+               AND LOWER(status) NOT IN ('cancelled','unsupplied') AND cost_missing = 0
+             GROUP BY h ORDER BY h"
+        );
+        $st->execute([$uid, $mk, $fromSql, $toSql]);
+        $hm = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $hm[max(0, min(23, (int)$r['h']))] = (float)$r['profit']; }
+        $days = [];
+        $cum = 0.0;
+        for ($h = 0; $h < 24; $h++) {
+            $p = (float)($hm[$h] ?? 0.0);
+            $cum += $p;
+            $days[] = ['label' => sprintf('%02d:00', $h), 'profit' => $p, 'cum' => $cum];
+        }
+    }
     $maxDay = 0.0;
     $maxCum = 0.0;
     foreach ($days as $d) {
@@ -254,13 +274,13 @@ function app_dashboard_page(PDO $db): void {
 
     <div class="card" style="margin-bottom:14px">
       <div class="card-head">
-        <h3>Kâr performansı</h3>
+        <h3><?= !empty($isHourly) ? 'Saatlik net kâr' : 'Günlük net kâr' ?></h3>
         <span class="spacer"></span>
         <div class="zoomer">
           <button type="button" data-dzoom="-1" aria-label="Uzaklaştır">−</button><b id="dZoomVal">%100</b><button type="button" data-dzoom="1" aria-label="Yakınlaştır">+</button>
         </div>
         <div class="tabs">
-          <button type="button" class="tab is-active" data-dseries="profit">Günlük net kâr</button>
+          <button type="button" class="tab is-active" data-dseries="profit"><?= !empty($isHourly) ? 'Saatlik net kâr' : 'Günlük net kâr' ?></button>
           <button type="button" class="tab" data-dseries="cum">Kümülatif</button>
         </div>
       </div>
