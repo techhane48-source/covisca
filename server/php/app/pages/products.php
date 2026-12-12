@@ -8,6 +8,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/reports.php';
 require_once __DIR__ . '/../../lib/import_settings.php';
+require_once __DIR__ . '/../../lib/prodphoto.php';
 
 function app_products_page(PDO $db): void {
     $uid = app_require_user();
@@ -131,7 +132,7 @@ function app_products_page(PDO $db): void {
     $st->execute($args);
     $tot = $st->fetch(PDO::FETCH_ASSOC) ?: ['c' => 0, 'm' => 0];
 
-    $st = $db->prepare("SELECT barcode, name, category, price, cost, cargo, desi, stock, kdv, cost_vat, commission_rate, return_rate, delivery_type, extra_expense, extra_expense_pct, min_order_quantity
+    $st = $db->prepare("SELECT barcode, name, category, price, cost, cargo, desi, stock, kdv, cost_vat, commission_rate, return_rate, delivery_type, extra_expense, extra_expense_pct, min_order_quantity, image_url
                         FROM products WHERE $whereSql ORDER BY (cost IS NULL OR cost <= 0) DESC, name LIMIT $per OFFSET $offset");
     $st->execute($args);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
@@ -236,7 +237,7 @@ function app_products_page(PDO $db): void {
                 $missing = $r['cost'] === null || (float)$r['cost'] <= 0;
             ?>
               <tr>
-                <td style="white-space:normal;min-width:220px;max-width:340px"><?= view_e((string)($r['name'] ?? '—')) ?></td>
+                <td style="white-space:normal;min-width:220px;max-width:340px"><div class="pcell"><?= prod_img((string)($r['image_url'] ?? ''), mb_substr((string)($r['name'] ?? '?'), 0, 1)) ?><div class="ptitle"><?= view_e((string)($r['name'] ?? '-')) ?></div></div></td>
                 <td class="mono"><?= view_e((string)$r['barcode']) ?></td>
                 <td><?= view_e((string)($r['category'] ?? '—')) ?></td>
                 <td class="num"><?= $r['price'] !== null ? view_money((float)$r['price']) : '—' ?></td>

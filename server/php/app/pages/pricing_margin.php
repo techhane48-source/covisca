@@ -11,6 +11,8 @@ require_once __DIR__ . '/../../lib/cargo.php';
 require_once __DIR__ . '/../../lib/products.php';
 require_once __DIR__ . '/../../lib/settings.php';
 require_once __DIR__ . '/reports.php';
+require_once __DIR__ . '/../../lib/how_modal.php';
+require_once __DIR__ . '/../../lib/prodphoto.php';
 
 function app_pricing_page(PDO $db): void {
     $uid = app_require_user();
@@ -71,58 +73,86 @@ function app_pricing_page(PDO $db): void {
     app_page_head('Ürün Fiyatlandırma', 'Maliyet, kargo ve komisyondan hedef kâra göre fiyat üretir');
     ?>
 
-    <form class="card" method="get" action="/panel/urun-fiyatlandirma" style="margin-bottom:14px">
-      <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
-        <div class="field" style="margin:0">
-          <label for="cost">Ürün maliyeti (KDV dahil)</label>
-          <input class="input" id="cost" name="cost" value="<?= view_e($cost) ?>" inputmode="decimal" placeholder="örn. 400">
+    <form method="get" action="/panel/urun-fiyatlandirma" style="margin-bottom:14px">
+      <div class="pf-grid">
+        <div class="card" style="margin:0">
+          <div class="pf-head"><h3>Seçimler</h3><span class="pf-gear">⚙</span></div>
+          <label class="tgl-row"><input type="checkbox" name="mikro" value="1" class="tgl-input" <?= $micro ? 'checked' : '' ?>><span class="tgl"><span class="tgl-dot"></span></span><span>Mikro ihracat</span></label>
+          <div class="field">
+            <label for="cost">Ürün Maliyeti (KDV dahil)</label>
+            <input class="input" id="cost" name="cost" value="<?= view_e($cost) ?>" inputmode="decimal" placeholder="örn. 400">
+          </div>
+          <div class="field" style="margin:0">
+            <label for="teslimat">Teslimat Tipi</label>
+            <select class="input" id="teslimat" name="teslimat">
+              <option value="standart" <?= $delivery === 'standart' ? 'selected' : '' ?>>Standart</option>
+              <option value="bugun" <?= $delivery === 'bugun' ? 'selected' : '' ?>>Bugün Kargoda</option>
+            </select>
+          </div>
         </div>
-        <div class="field" style="margin:0">
-          <label for="kdv">KDV</label>
-          <select class="input" id="kdv" name="kdv">
+        <div class="card" style="margin:0">
+          <div class="pf-head"><h3>İstenilen Kâr Oranı / Tutarı</h3><span class="pf-gear">⚙</span></div>
+          <div class="field">
+            <label for="hedef_tip">Hedef Tipi</label>
+            <select class="input" id="hedef_tip" name="hedef_tip">
+              <option value="marj" <?= $mode === 'marj' ? 'selected' : '' ?>>Kâr Marjı (%)</option>
+              <option value="oran" <?= $mode === 'oran' ? 'selected' : '' ?>>Kâr Oranı (%)</option>
+              <option value="tutar" <?= $mode === 'tutar' ? 'selected' : '' ?>>Kâr Tutarı (₺)</option>
+            </select>
+          </div>
+          <div class="field" style="margin:0">
+            <label for="hedef">Hedef</label>
+            <input class="input" id="hedef" name="hedef" value="<?= view_e($targetRaw) ?>" inputmode="decimal" placeholder="örn. 25">
+          </div>
+        </div>
+        <div class="card" style="margin:0">
+          <div class="pf-head"><h3>Kargo Ücreti</h3><span class="pf-gear">⚙</span></div>
+          <div class="field">
+            <label for="kargo">Kargo Ücreti (₺, KDV dahil)</label>
+            <input class="input" id="kargo" name="kargo" value="<?= view_e($cargoIn) ?>" inputmode="decimal" placeholder="boşsa desiden hesaplanır">
+          </div>
+          <div class="field" style="margin:0">
+            <label for="desi">Desi</label>
+            <input class="input" id="desi" name="desi" value="<?= view_e($desi) ?>" inputmode="decimal" placeholder="örn. 3">
+          </div>
+        </div>
+        <div class="card" style="margin:0">
+          <div class="pf-head"><h3>KDV (%)</h3><span class="pf-gear">⚙</span></div>
+          <div class="tabs" style="margin-bottom:10px">
             <?php foreach (['20' => '%20', '10' => '%10', '1' => '%1', '0' => '%0'] as $k => $l): ?>
-              <option value="<?= $k ?>" <?= $vat === $k ? 'selected' : '' ?>><?= $l ?></option>
+              <label class="tab"><input type="radio" name="kdv" value="<?= $k ?>" hidden <?= $vat === $k ? 'checked' : '' ?>><?= $l ?></label>
             <?php endforeach; ?>
-          </select>
+          </div>
+          <div class="hint">Maliyet KDV dahil girilir; satış KDV'si hesapta düşülür.</div>
         </div>
-        <div class="field" style="margin:0">
-          <label for="komisyon">Komisyon oranı (%)</label>
-          <input class="input" id="komisyon" name="komisyon" value="<?= view_e($comm) ?>" inputmode="decimal">
+        <div class="card" style="margin:0">
+          <div class="pf-head"><h3>Komisyon</h3><span class="pf-gear">⚙</span></div>
+          <div class="field" style="margin:0">
+            <label for="komisyon">Komisyon Oranı (%)</label>
+            <input class="input" id="komisyon" name="komisyon" value="<?= view_e($comm) ?>" inputmode="decimal" placeholder="Özel komisyon oranı">
+          </div>
         </div>
-        <div class="field" style="margin:0">
-          <label for="teslimat">Teslimat tipi</label>
-          <select class="input" id="teslimat" name="teslimat">
-            <option value="standart" <?= $delivery === 'standart' ? 'selected' : '' ?>>Standart</option>
-            <option value="bugun" <?= $delivery === 'bugun' ? 'selected' : '' ?>>Bugün Kargoda</option>
-          </select>
+        <div class="card pf-result" style="margin:0">
+          <?php if ($result !== null): $r = $result['result']; ?>
+            <div class="pf-price num"><?= view_money((float)$result['price']) ?></div>
+            <div class="hint">Önerilen satış fiyatı · komisyon %<?= calc_format((float)$comm) ?> · Kargo: <?= view_money((float)$cargoUsed) ?><?= $cargoSource !== '' ? ' · ' . view_e($cargoSource) : '' ?></div>
+            <div class="pf-lines">
+              <div><span>Ürün maliyeti</span><b class="num"><?= view_money((float)$r['cost']) ?></b></div>
+              <div><span>Kargo</span><b class="num"><?= view_money((float)$r['cargo']) ?></b></div>
+              <div><span>Komisyon</span><b class="num"><?= view_money((float)$r['commission']) ?></b></div>
+              <div><span>Hizmet + Net KDV + Stopaj</span><b class="num"><?= view_money((float)$r['serviceFee'] + (float)$r['netKdv'] + (float)$r['stopaj'] + (float)($r['internationalFee'] ?? 0)) ?></b></div>
+              <div class="pf-kar"><span>Kâr (marj <?= view_pct((float)$r['margin']) ?>)</span><b class="num pos"><?= view_money((float)$r['profit']) ?> <?= how_button(['price' => (float)$result['price'], 'cost' => (float)$r['cost'], 'cargo' => (float)$r['cargo'], 'kom' => (float)$r['commission'], 'stopaj' => (float)$r['stopaj'], 'kdv' => (float)$r['netKdv'], 'hizmet' => (float)$r['serviceFee'] + (float)($r['internationalFee'] ?? 0), 'kar' => (float)$r['profit'], 'title' => 'Ürün Fiyatlandırma', 'lab' => 'Bu fiyattaki net kâr']) ?></b></div>
+            </div>
+            <?php if ($breakEven !== null): ?><div class="hint" style="margin-top:8px">Başabaş fiyat (altı zarar): <b><?= view_money($breakEven) ?></b></div><?php endif; ?>
+          <?php else: ?>
+            <div class="pf-price num">—</div>
+            <div class="hint">Maliyet ve hedef girip "Fiyat Oluştur"a basın</div>
+          <?php endif; ?>
+          <button class="btn btn-primary" type="submit" style="margin-top:12px">Fiyat Oluştur</button>
         </div>
-        <div class="field" style="margin:0">
-          <label for="desi">Desi (kargo tahmini için)</label>
-          <input class="input" id="desi" name="desi" value="<?= view_e($desi) ?>" inputmode="decimal" placeholder="örn. 3">
-        </div>
-        <div class="field" style="margin:0">
-          <label for="kargo">Kargo (₺, KDV dahil)</label>
-          <input class="input" id="kargo" name="kargo" value="<?= view_e($cargoIn) ?>" inputmode="decimal" placeholder="boşsa desiden">
-        </div>
-        <div class="field" style="margin:0">
-          <label for="hedef_tip">Hedef tipi</label>
-          <select class="input" id="hedef_tip" name="hedef_tip">
-            <option value="marj" <?= $mode === 'marj' ? 'selected' : '' ?>>Kâr marjı (kâr/satış %)</option>
-            <option value="oran" <?= $mode === 'oran' ? 'selected' : '' ?>>Kâr oranı (kâr/maliyet %)</option>
-            <option value="tutar" <?= $mode === 'tutar' ? 'selected' : '' ?>>Kâr tutarı (₺)</option>
-          </select>
-        </div>
-        <div class="field" style="margin:0">
-          <label for="hedef">Hedef</label>
-          <input class="input" id="hedef" name="hedef" value="<?= view_e($targetRaw) ?>" inputmode="decimal" placeholder="örn. 25">
-        </div>
-        <label class="small" style="display:flex;gap:6px;align-items:center;grid-column:span 4">
-          <input type="checkbox" name="mikro" value="1" <?= $micro ? 'checked' : '' ?>> Mikro ihracat (satış KDV %0, %6 uluslararası hizmet bedeli)
-        </label>
       </div>
-      <div style="margin-top:12px;display:flex;gap:8px">
-        <button class="btn" type="submit">Fiyat hesapla</button>
-        <a class="btn btn-ghost" href="/panel/urun-fiyatlandirma">Temizle</a>
+      <div style="margin-top:10px;text-align:right">
+        <a class="btn btn-ghost btn-sm" href="/panel/urun-fiyatlandirma">Temizle</a>
       </div>
     </form>
 
@@ -130,43 +160,9 @@ function app_pricing_page(PDO $db): void {
       <div class="alert bad">Bu hedefe ulaşan bir fiyat bulunamadı (hedef çok yüksek olabilir).</div>
     <?php endif; ?>
 
-    <?php if ($result !== null): $r = $result['result']; ?>
-      <div class="card" style="margin-bottom:14px">
-        <div class="card-head"><h3>Sonuç</h3>
-          <span style="margin-left:auto" class="small muted">Kargo: <?= view_money((float)$cargoUsed) ?><?= $cargoSource !== '' ? ' · ' . view_e($cargoSource) : '' ?></span>
-        </div>
-        <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:0">
-          <div class="kpi is-hero">
-            <div class="kpi-label">Satış fiyatı</div>
-            <div class="kpi-value"><?= view_money((float)$result['price']) ?></div>
-            <div class="kpi-foot">bu fiyatla hedefe ulaşılır</div>
-          </div>
-          <div class="kpi">
-            <div class="kpi-label">Kâr</div>
-            <div class="kpi-value"><?= view_money((float)$r['profit']) ?></div>
-            <div class="kpi-foot">marj <?= view_pct((float)$r['margin']) ?> · oran <?= view_pct((float)$r['ratio']) ?></div>
-          </div>
-          <div class="kpi">
-            <div class="kpi-label">Başabaş fiyat</div>
-            <div class="kpi-value"><?= $breakEven !== null ? view_money($breakEven) : '—' ?></div>
-            <div class="kpi-foot">bunun altı zarar</div>
-          </div>
-        </div>
-
-        <div class="breakdown" style="margin-top:14px">
-          <div class="b-item"><span class="b-label">Ürün maliyeti</span><span class="b-value"><?= view_money((float)$r['cost']) ?></span></div>
-          <div class="b-item"><span class="b-label">Komisyon</span><span class="b-value"><?= view_money((float)$r['commission']) ?></span></div>
-          <div class="b-item"><span class="b-label">Kargo</span><span class="b-value"><?= view_money((float)$r['cargo']) ?></span></div>
-          <div class="b-item"><span class="b-label">Hizmet bedeli</span><span class="b-value"><?= view_money((float)$r['serviceFee']) ?></span></div>
-          <div class="b-item"><span class="b-label">Net KDV</span><span class="b-value"><?= view_money((float)$r['netKdv']) ?></span></div>
-          <div class="b-item"><span class="b-label">Stopaj</span><span class="b-value"><?= view_money((float)$r['stopaj']) ?></span></div>
-          <?php if ((float)($r['internationalFee'] ?? 0) > 0): ?>
-            <div class="b-item"><span class="b-label">Uluslararası hizmet</span><span class="b-value"><?= view_money((float)$r['internationalFee']) ?></span></div>
-          <?php endif; ?>
-        </div>
-      </div>
-    <?php endif; ?>
     <?php
+    echo how_modal_html();
+    echo how_modal_js();
     app_layout_end();
 }
 
@@ -454,6 +450,7 @@ function app_margin_list_page(PDO $db): void {
       <a class="btn btn-ghost" href="/panel/kar-marji-listesi">Temizle</a>
     </form>
 
+    <?php $imgMap = products_image_map($db, $uid, 'trendyol', array_column($pageRows, 'barcode')); ?>
     <div class="mcard">
       <div class="mtable-wrap">
         <table class="mtable">
@@ -466,15 +463,17 @@ function app_margin_list_page(PDO $db): void {
             <?php foreach ($pageRows as $r): $neg = (float)$r['profit'] < 0; ?>
               <tr>
                 <td style="min-width:240px">
+                  <div class="pcell"><?= prod_img($imgMap[(string)$r['barcode']] ?? '', mb_substr($r['name'] !== '' ? $r['name'] : $r['barcode'], 0, 1)) ?><div>
                   <div class="mprod-title"><?= view_e($r['name'] !== '' ? $r['name'] : $r['barcode']) ?></div>
                   <div class="mprod-meta mono"><?= view_e($r['barcode']) ?></div>
+                  </div></div>
                 </td>
                 <td><?= view_e($r['category'] !== '' ? $r['category'] : '—') ?></td>
                 <td class="num"><?= view_money((float)$r['price']) ?></td>
                 <td class="num"><?= view_money((float)$r['cost']) ?></td>
                 <td class="num"><?= view_money((float)$r['cargo']) ?></td>
                 <td class="num"><?= view_money((float)$r['commission']) ?></td>
-                <td class="num"><strong style="color:<?= $neg ? '#9F1239' : '#14532D' ?>"><?= view_money((float)$r['profit']) ?></strong></td>
+                <td class="num"><strong style="color:<?= $neg ? '#c01048' : '#067647' ?>"><?= view_money((float)$r['profit']) ?></strong> <?= how_button(['price' => (float)$r['price'], 'cost' => (float)$r['cost'], 'cargo' => (float)$r['cargo'], 'kom' => (float)$r['commission'], 'kar' => (float)$r['profit'], 'title' => (string)$r['name'], 'size' => (string)$r['category'], 'barcode' => (string)$r['barcode'], 'foto' => (string)($imgMap[(string)$r['barcode']] ?? ''), 'lab' => 'Ürün net kârı']) ?></td>
                 <td class="num"><?= view_pct((float)$r['ratio']) ?></td>
                 <td class="num">
                   <?php $level = margin_level((float)$r['margin'], $settings['margin_colors']); ?>
@@ -495,5 +494,7 @@ function app_margin_list_page(PDO $db): void {
       <?php endif; ?>
     </div>
     <?php
+    echo how_modal_html();
+    echo how_modal_js();
     app_layout_end();
 }

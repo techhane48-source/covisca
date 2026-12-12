@@ -12,6 +12,9 @@ require_once __DIR__ . '/../../lib/settings.php';
 require_once __DIR__ . '/../../lib/products.php';
 require_once __DIR__ . '/../../lib/entitlement.php';
 
+require_once __DIR__ . '/../../lib/how_modal.php';
+require_once __DIR__ . '/../../lib/prodphoto.php';
+
 function app_alerts_page(PDO $db): void {
     $uid = app_require_user();
     $mk = 'trendyol';
@@ -70,6 +73,7 @@ function app_alerts_page(PDO $db): void {
         $rows = $st->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    $imgMap = products_image_map($db, $uid, $mk, array_column($rows, 'barcode'));
     $email = app_user_email($db, $uid);
     app_layout_start('Uyarı Sayfası', '/panel/uyarilar', ['email' => $email]);
     app_page_head('Uyarı Sayfası', $tab === 'marj'
@@ -147,12 +151,12 @@ function app_alerts_page(PDO $db): void {
             <?php if (!$rows): ?><tr><td colspan="8" style="padding:26px;text-align:center;color:var(--muted)">Eşiğin altında ürün yok.</td></tr><?php endif; ?>
             <?php foreach ($rows as $r): ?>
               <tr>
-                <td style="min-width:220px;white-space:normal"><?= view_e((string)($r['name'] ?? '')) ?></td>
+                <td style="min-width:220px;white-space:normal"><div class="pcell"><?= prod_img($imgMap[(string)$r['barcode']] ?? '', mb_substr((string)($r['name'] ?? '?'), 0, 1)) ?><div class="ptitle"><?= view_e((string)($r['name'] ?? '')) ?></div></div></td>
                 <td class="mono"><?= view_e((string)$r['barcode']) ?></td>
                 <td><?= view_e((string)($r['category'] !== '' ? $r['category'] : '—')) ?></td>
                 <td class="num"><?= view_money((float)$r['price']) ?></td>
                 <td class="num"><?= view_money((float)$r['cost']) ?></td>
-                <td class="num" style="color:<?= (float)$r['profit'] < 0 ? '#C0392B' : 'inherit' ?>"><strong><?= view_money((float)$r['profit']) ?></strong></td>
+                <td class="num" style="color:<?= (float)$r['profit'] < 0 ? '#c01048' : 'inherit' ?>"><strong><?= view_money((float)$r['profit']) ?></strong> <?= how_button(['price' => (float)$r['price'], 'cost' => (float)$r['cost'], 'cargo' => 0, 'kar' => (float)$r['profit'], 'title' => (string)($r['name'] ?? ''), 'size' => 'Marj %' . calc_format((float)$r['margin']), 'barcode' => (string)$r['barcode'], 'foto' => (string)($imgMap[(string)$r['barcode']] ?? ''), 'lab' => 'Ürün net kârı']) ?></td>
                 <td class="num"><?= view_pct((float)$r['margin']) ?></td>
                 <td><a class="btn btn-sm" href="/panel/urunler?q=<?= urlencode((string)$r['barcode']) ?>">Düzenle</a></td>
               </tr>
@@ -166,7 +170,7 @@ function app_alerts_page(PDO $db): void {
             <?php if (!$rows): ?><tr><td colspan="6" style="padding:26px;text-align:center;color:var(--muted)">Maliyeti eksik ürün yok.</td></tr><?php endif; ?>
             <?php foreach ($rows as $r): ?>
               <tr>
-                <td style="min-width:240px;white-space:normal"><?= view_e((string)($r['name'] ?? '')) ?></td>
+                <td style="min-width:240px;white-space:normal"><div class="pcell"><?= prod_img($imgMap[(string)$r['barcode']] ?? '', mb_substr((string)($r['name'] ?? '?'), 0, 1)) ?><div class="ptitle"><?= view_e((string)($r['name'] ?? '')) ?></div></div></td>
                 <td class="mono"><?= view_e((string)$r['barcode']) ?></td>
                 <td><?= view_e((string)($r['category'] ?? '—')) ?></td>
                 <td class="num"><?= $r['price'] !== null ? view_money((float)$r['price']) : '—' ?></td>
@@ -181,6 +185,8 @@ function app_alerts_page(PDO $db): void {
       <?php if ($count > 500): ?><div class="hint">İlk 500 ürün gösteriliyor — daraltmak için filtre kullanın.</div><?php endif; ?>
     </div>
     <?php
+    echo how_modal_html();
+    echo how_modal_js();
     app_layout_end();
 }
 
