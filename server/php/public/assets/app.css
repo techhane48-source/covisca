@@ -728,6 +728,38 @@ table.data tbody tr:hover td, table.table tbody tr:hover td { background: #f8faf
 .how-src a { color: var(--blue-600); font-weight: 600; text-decoration: underline; }
 .how-foot { padding: 10px 18px 18px; font-size: 10.5px; color: var(--muted-2); line-height: 1.55; }
 @media (max-width: 720px) { .how-grid { grid-template-columns: 1fr; } }
+/* promosyon kart düzeni (tarife/star/plus/flash — önizlemeyle birebir) */
+.cards-wrap { padding: 12px; background: #f7faff; }
+.thead { display: grid; gap: 8px; margin-bottom: 8px; }
+.thead div { font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted-2); padding: 0 2px; }
+.thead div.c { color: #4f46e5; }
+.pcard { background: #fff; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; margin-bottom: 10px; box-shadow: var(--sh-sm); }
+.prow { display: grid; gap: 8px; padding: 12px; align-items: stretch; }
+.cvar { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.cprod { display: flex; gap: 10px; min-width: 0; }
+.cman { display: flex; flex-direction: column; justify-content: center; }
+.bgrid { display: grid; gap: 8px; }
+.bcell { background: #f8faff; border: 1px solid #dfe8f8; border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.bcell.is-sel, .bcell.match { border-color: var(--blue-500); box-shadow: 0 0 0 2px rgba(59,130,246,.22); background: #f2f7ff; }
+.brange { font-size: 10px; color: var(--muted); line-height: 1.35; }
+.bd-price { font-size: 12px; font-weight: 600; color: var(--text-soft); margin-top: 4px; }
+.bd-price b { color: var(--navy-900); }
+.bd-profit { font-size: 14.5px; font-weight: 800; margin-top: 1px; }
+.bd-profit.pos { color: #067647; }
+.bd-profit.neg { color: #c01048; }
+.bmarj { font-size: 10px; font-weight: 600; color: var(--muted); }
+.bcell .mprofit { align-self: flex-start; }
+.mprod-img.sm { width: 38px; height: 38px; flex-basis: 38px; border-radius: 8px; float: none; margin-right: 0; }
+.vblock { display: block; border-top: 1px solid var(--border); background: #f9fbff; padding: 10px 12px; }
+.vband-title { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-2); padding: 2px 0 8px; }
+.vrow2 { background: #fff; border: 1px solid #e3eaf7; border-radius: 10px; margin-bottom: 8px; overflow: hidden; }
+.vrowhead { display: flex; gap: 10px; align-items: center; padding: 8px 10px; background: var(--surface-2); flex-wrap: wrap; }
+.vheadinfo { display: flex; flex-direction: column; gap: 1px; font-size: 11.5px; }
+.vprice { margin-left: auto; font-weight: 800; font-size: 13px; }
+.vmatch { font-size: 10px; color: var(--muted); }
+.vmatch b { color: #4f46e5; }
+.vrow2 .bgrid { padding: 8px; }
+.vmore { font-size: 10.5px; color: var(--muted); text-align: center; padding: 8px; }
 /* fiyatlandırma ızgarası + anahtar/hap geçişleri */
 .pf-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
 @media (max-width: 1080px) { .pf-grid { grid-template-columns: 1fr 1fr; } }
