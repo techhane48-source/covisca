@@ -1018,3 +1018,33 @@ promo.tools, export.excel, reports.basic/advanced/penalty_detail).
    (abonelik mağaza bazlıdır — mağaza yoksa hibe yapılamaz, önce mağaza bağlatılır)
 3. `sub_activate($db, $uid, $integrationId, '<plan>', 'manual', 'admin-grant', $günSaysı)`
 4. Doğrula: `sub_access` → status=active, plan kodu; `sub_entitlements` → özellik sayısı
+
+
+---
+
+## 44. YENİ MAĞAZA ÜRÜN ÇEKME SORUNU — KÖK NEDEN + KALICI ÇÖZÜM (12 Aralık 2026)
+
+**Şikayet:** umiitaslan@icloud.com (user 8) mağazasını (Trendyol seller 401616) bağladı ama
+ürünler gelmedi; "her mağaza eklendiğinde hata çıkıyor".
+
+**Teşhis (cron heartbeat + DB üzerinden):**
+- Cron aslında ÇALIŞIYORDU (heartbeat'ler taze); sync görevi 30 dk'da bir koşuyor ve yalnız
+  ilk turda (last_full_sync_at boş/20sa+ eski) ÜRÜN çekiyor (fast turlar products=false).
+- Mağaza bağlanınca (`integration_connect`) hiçbir senkron tetiklenmiyordu → ürünler ancak
+  sıradaki cron turaından (≤30 dk) gelebilirdi.
+- Entegrasyon sayfasındaki "Senkron Başlat" butonu HIZLI senkron (products=false) koşturuyordu →
+  butona basınca da ürün gelmiyordu, mesaj "Hızlı senkron tamam: N sipariş" deyip ürünü hiç anmıyordu.
+- Yanlış teşhis riski: bütün entegrasyonların last_sync 01:35-01:38'e benzer görünmesi saat
+  ayarı değil, gerçekten o saniyelerde koşmuş cron turuydu (sunucu saati UTC).
+
+**Kalıcı çözüm (3 yama):**
+1. `lib/integration.php` — bağlantı doğrulanınca `job_enqueue('sync', {integration_id, full:true})`:
+   yeni mağaza bağlanır bağlanmaz arka planda TAM senkron (ürün+fatura) kuyruğa girer.
+2. `lib/cron.php` ops-queue handler — payload `full:true` ise `products=true, windows=COVISCA_ORDER_WINDOWS,
+   invoices=true` koşar (eskiden hep fast idi).
+3. `app/pages/integration.php` "Senkron Başlat" — artık TAM senkron (ürün+ orders+fatura),
+   mesaj "N ürün, M sipariş güncellendi"; set_time_limit 900 / 1024M.
+
+**Canlı remediation:** user 8 için tam senkron manuel koşturuldu → **14.904 ürün · 1.534 sipariş**
+çekildi, last_full_sync 01:43:19. (Not: seller 401616 hem user 4 test hesabında hem user 8'de
+bağlı — veri user bazında ayrı tutulur, karışma yok.)

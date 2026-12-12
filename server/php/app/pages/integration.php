@@ -49,11 +49,12 @@ function app_integration_page(PDO $db): void {
             $st->execute([$uid, $mk]);
             $id = (int)$st->fetchColumn();
 
-            @set_time_limit(300);
-            @ini_set('memory_limit', '512M');
-            $r = sync_trendyol($db, $uid, $creds, $id, null, ['products' => false, 'windows' => 1, 'invoices' => false]);
+            @set_time_limit(900);
+            @ini_set('memory_limit', '1024M');
+            // TAM senkron: ürünler + siparişler + faturalar (müşteri butona basınca ürünleri bekler)
+            $r = sync_trendyol($db, $uid, $creds, $id, null, ['products' => true, 'windows' => COVISCA_ORDER_WINDOWS, 'invoices' => true]);
             if (!empty($r['ok'])) {
-                flash_set('ok', 'Hızlı senkron tamam: ' . (int)$r['orders'] . ' sipariş güncellendi.');
+                flash_set('ok', 'Senkron tamam: ' . (int)($r['products'] ?? 0) . ' ürün, ' . (int)($r['orders'] ?? 0) . ' sipariş güncellendi.');
             } else {
                 flash_set('bad', 'Senkron başarısız. Ayrıntı: ' . (string)($r['error'] ?? 'bilinmeyen hata'));
             }

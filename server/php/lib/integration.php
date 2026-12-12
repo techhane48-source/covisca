@@ -93,6 +93,12 @@ function integration_connect(PDO $db, int $userId, string $marketplace, string $
 
     if (!empty($test['ok'])) {
         $st->execute(['ok', null, $id]);
+        // Yeni mağaza: ürünleri hemen çekmek için arka planda TAM senkron kuyruğa alınır.
+        // (cron normalde 30 dk'da bir ve yalnız ilk turda ürün çeker; müşteri beklememeli)
+        try {
+            require_once __DIR__ . '/resilience.php';
+            job_enqueue($db, 'sync', ['integration_id' => $id, 'full' => true], "integration:{$id}");
+        } catch (Throwable $e) { /* kuyruk yazılamazsa cron sonraki turda tam senkron yapar */ }
         return ['ok' => true, 'id' => $id, 'connected' => true, 'store_name' => $autoName !== '' ? $autoName : (string)$storeName];
     }
 

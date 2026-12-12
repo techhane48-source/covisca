@@ -71,10 +71,12 @@ function cron_dispatch(PDO $db, float $budgetSec = 240.0): array {
                 $row = $st->fetch(PDO::FETCH_ASSOC);
                 if (!$row || (string)$row['marketplace'] !== 'trendyol') return true;
                 if ((string)$row['status'] !== 'active') return true;
+                // 'full' işaretli işler ürün + fatura da çeker (yeni mağaza bağlama akışı)
+                $full = !empty($payload['full']);
                 $creds = integration_credentials($db, (int)$row['user_id'], 'trendyol');
                 if ($creds === null) return true;
                 $r = sync_trendyol_locked($db, (int)$row['user_id'], $creds, $iid, null,
-                    ['products' => false, 'windows' => 1, 'invoices' => false]);
+                    ['products' => $full, 'windows' => $full ? COVISCA_ORDER_WINDOWS : 1, 'invoices' => $full]);
                 return !empty($r['ok']) || !empty($r['busy']);
             };
             $s = job_queue_process($db, 'sync', $handler, 5);
