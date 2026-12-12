@@ -978,3 +978,19 @@ seçilemiyordu. Tarife ekranının çalışma mantığı kopyalanmadı.
 - Ürün select: 155 varyant seçildi, rozet "155/378 varyant seçili"
 - Varyant select (bant 2): fiyat 1.664,57 ₺, rozet "karma seçim (2 bant)" — tarife davranışının aynısı
 - Test izleri temizlendi: seçili sayısı 163 (test öncesi değerle birebir aynı)
+
+
+---
+
+## 42. /DOGRULA'DAN ÇIKIŞ YAP DÖNGÜSÜ DÜZELTİLDİ (12 Aralık 2026)
+
+**Sorun:** Doğrulama ekranındaki "Çıkış yap" GET linkiydi ama `/cikis` yalnız POST + CSRF ile
+oturum kapatıyordu → çıkış gerçekleşmiyor; `/giris` "oturum açık" deyip `/panel`'e, panel
+doğrulanmamış diye `/dogrula`'ya geri atıyor → kullanıcı doğrulama ekranında döngüde takılıyordu.
+
+**Çözüm:** `app/pages/verify_email.php` — "Çıkış yap" artık panel topbar'ındaki gibi POST form +
+CSRF. Tıklayınca: oturum kapanır → `/giris` açılır.
+
+**Canlı prova:** dogrulanmamış kullanıcı (user 3) ile `/dogrula` render → 1 adet POST form
+`action="/cikis"`, eski GET link 0 adet, CSRF mevcut. Çıkış mekanizması: login → POST mantığı →
+oturum `null`. ✅

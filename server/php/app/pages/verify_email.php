@@ -114,9 +114,10 @@ function app_verify_page(PDO $db): void {
         </button>
       </form>
 
-      <p class="small muted" style="margin-top:16px">
-        <a style="color:var(--primary-dark);font-weight:600" href="/cikis">Çıkış yap</a>
-      </p>
+      <form method="post" action="/cikis" style="margin-top:16px">
+        <?= csrf_field() ?>
+        <button class="btn btn-ghost" type="submit" style="width:100%">Çıkış yap</button>
+      </form>
     </div>
   </div>
 </div>
