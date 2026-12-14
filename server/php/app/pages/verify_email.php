@@ -6,6 +6,7 @@ declare(strict_types=1);
  * Hesap doğrulanmadan panele erişim kapalıdır.
  */
 
+require_once __DIR__ . '/../brand.php';
 require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/verify.php';
 require_once __DIR__ . '/../../lib/mail_events.php';
@@ -66,28 +67,17 @@ function app_verify_page(PDO $db): void {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>E-posta doğrulama · covisca</title>
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/tokens.css?v=<?= (int)@filemtime(__DIR__ . '/../../public/assets/tokens.css') ?>">
 <link rel="stylesheet" href="/assets/app.css?v=<?= (int)@filemtime(__DIR__ . '/../../public/assets/app.css') ?>">
+<?php app_brand_link(); ?>
 </head>
-<body>
+<body class="brand-auth">
 <div class="auth-wrap">
   <div class="auth-card">
-    <aside class="auth-side">
-      <div>
-        <div class="brand-name"><img src="/assets/brand/covisca-logo-koyu-zemin.svg" alt="Covisca"></div>
-        <p style="margin-top:8px">Hesap güvenliği</p>
-      </div>
-      <div style="display:grid;gap:10px">
-        <span class="badge">6 haneli tek kullanımlık kod</span>
-        <span class="badge">5 dakika geçerli</span>
-        <span class="badge">5 yanlış deneme sınırı</span>
-      </div>
-      <p class="small" style="color:#8fa0c4">Doğrulama tamamlanmadan panel yetkileri açılmaz.</p>
-    </aside>
+    <?php app_brand_auth_identity('Hesabını doğrula.', 'E-postana gelen tek kullanımlık kodla hesabını etkinleştir.'); ?>
 
     <div class="auth-form">
-      <h2 style="margin:0 0 6px">E-posta adresinizi doğrulayın</h2>
+      <h1>E-posta adresini doğrula</h1>
       <p class="small muted" style="margin:0 0 16px">
         <strong><?= view_e($email) ?></strong> adresine 6 haneli bir kod gönderdik.
       </p>

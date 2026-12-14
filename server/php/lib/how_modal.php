@@ -99,25 +99,40 @@ function how_modal_js(): string {
     document.getElementById('tCargoSrc').textContent = order ? 'Kaynak: desi tablosundan tahmin edilir; kargo faturası kesildiğinde kesin tutar yansır.' : '';
     var left = document.getElementById('tLeft');
     var foto = src.dataset.foto || '', title = src.dataset.title || '', size = src.dataset.size || '', barcode = src.dataset.barcode || '';
-    var lh = '';
+    left.replaceChildren();
     if (foto || title) {
-      lh += '<div class="hl-card">';
-      if (foto) lh += '<img src="' + foto + '" alt="">';
-      lh += '<div><div class="hl-title">' + title + '</div>';
-      if (size) lh += '<div class="hl-meta">' + size + '</div>';
-      if (barcode) lh += '<div class="hl-meta">Barkod: <b>' + barcode + '</b></div>';
-      lh += '<div class="hl-meta">Komisyon Oranı: <b>%' + oran + '</b><br>Komisyon Tutarı: <b>' + fmt(kom) + ' ₺</b><br>Maliyet: <b>' + fmt(cost) + ' ₺</b></div>';
-      lh += '</div></div>';
+      var card = document.createElement('div');
+      card.className = 'hl-card';
+      if (foto) {
+        var image = document.createElement('img');
+        image.src = foto;
+        image.alt = '';
+        card.appendChild(image);
+      }
+      var details = document.createElement('div');
+      function addText(className, value) {
+        var el = document.createElement('div');
+        el.className = className;
+        el.textContent = value;
+        details.appendChild(el);
+      }
+      addText('hl-title', title);
+      if (size) addText('hl-meta', size);
+      if (barcode) addText('hl-meta', 'Barkod: ' + barcode);
+      addText('hl-meta', 'Komisyon oranı: %' + oran);
+      addText('hl-meta', 'Komisyon tutarı: ' + fmt(kom) + ' ₺');
+      addText('hl-meta', 'Maliyet: ' + fmt(cost) + ' ₺');
+      card.appendChild(details);
+      left.appendChild(card);
     }
-    left.innerHTML = lh;
-    left.style.display = lh ? '' : 'none';
-    document.querySelector('.how-grid').style.gridTemplateColumns = lh ? '' : '1fr';
+    left.style.display = foto || title ? '' : 'none';
+    document.querySelector('.how-grid').style.gridTemplateColumns = foto || title ? '' : '1fr';
     tm.hidden = false;
   }
   document.querySelectorAll('.how-btn').forEach(function (b) {
     b.addEventListener('click', function (e) {
       e.stopPropagation();
-      var src = b.closest('.bcell') || b;
+      var src = b.hasAttribute('data-price') ? b : (b.closest('.bcell') || b);
       acModal(src);
     });
   });

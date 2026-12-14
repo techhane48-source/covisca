@@ -431,7 +431,7 @@ function tariff_selected_count(PDO $db, int $uploadId): int {
 
 /**
  * Ürünün seçim durumu (AJAX yanıtı için).
- * @return array{mixed:bool, bands:int, label:?string}
+ * @return array{mixed:bool, bands:int, band:?int, selected:int, total:int, label:?string}
  */
 function tariff_product_state(PDO $db, int $uploadId, string $title, string $modelCode): array {
     $st = $db->prepare('SELECT COUNT(*) FROM promo_items WHERE upload_id = ? AND title = ? AND model_code = ?');
@@ -443,7 +443,7 @@ function tariff_product_state(PDO $db, int $uploadId, string $title, string $mod
                         GROUP BY selected_band, selected_price');
     $st->execute([$uploadId, $title, $modelCode]);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
-    if (!$rows) return ['mixed' => false, 'bands' => 0, 'selected' => 0, 'total' => $total, 'label' => null];
+    if (!$rows) return ['mixed' => false, 'bands' => 0, 'band' => null, 'selected' => 0, 'total' => $total, 'label' => null];
 
     $bands = [];
     $price = null;
@@ -454,14 +454,18 @@ function tariff_product_state(PDO $db, int $uploadId, string $title, string $mod
         $selected += (int)$r['c'];
     }
     if (count($bands) > 1) {
-        return ['mixed' => true, 'bands' => count($bands), 'selected' => $selected, 'total' => $total,
+        return ['mixed' => true, 'bands' => count($bands), 'band' => null, 'selected' => $selected, 'total' => $total,
                 'label' => 'karma seçim (' . count($bands) . ' bant)'];
     }
     if ($total > 0 && $selected >= $total) {
-        return ['mixed' => false, 'bands' => 1, 'selected' => $selected, 'total' => $total,
-                'label' => 'seçili: ' . calc_format((float)$price) . ' ₺'];
+        $band = array_key_first($bands);
+        $label = count($rows) === 1
+            ? 'Seçili · ' . calc_format((float)$price) . ' ₺'
+            : $selected . ' varyant · ' . ($band === 0 ? 'manuel fiyat' : $band . '. bant');
+        return ['mixed' => false, 'bands' => 1, 'band' => $band, 'selected' => $selected, 'total' => $total,
+                'label' => $label];
     }
-    return ['mixed' => false, 'bands' => 1, 'selected' => $selected, 'total' => $total,
+    return ['mixed' => false, 'bands' => 1, 'band' => array_key_first($bands), 'selected' => $selected, 'total' => $total,
             'label' => $selected . ' / ' . $total . ' varyant seçili'];
 }
 

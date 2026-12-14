@@ -135,6 +135,37 @@ function report_product_rows(PDO $db, int $userId, string $marketplace, string $
     return $out;
 }
 
+/** Aynı ürün kimliğine ait barkodları rapordaki ürün kartında toplar. */
+function report_group_products(array $rows): array {
+    $groups = [];
+    foreach ($rows as $r) {
+        $pid = report_product_group_key($r);
+        if (!isset($groups[$pid])) {
+            $title = (string)$r['name'];
+            // Kart başlığından beden/ölçü eki temizlenir ("… , 150 x 250").
+            $title = (string)preg_replace('/\s*,\s*\d+\s*x\s*\d+.*$/u', '', $title);
+            $groups[$pid] = ['pid' => $pid, 'title' => $title, 'category' => $r['category'],
+                'sale' => 0.0, 'qty' => 0, 'cost' => 0.0, 'profit' => 0.0, 'return_cargo' => 0.0, 'items' => []];
+        }
+        $g = &$groups[$pid];
+        $g['sale'] += (float)$r['sale'];
+        $g['qty'] += (int)$r['qty'];
+        $g['cost'] += (float)$r['cost'];
+        $g['profit'] += (float)$r['profit'];
+        $g['return_cargo'] += (float)$r['return_cargo'];
+        $g['items'][] = $r;
+        unset($g);
+    }
+    $groups = array_values($groups);
+    usort($groups, static fn($a, $b) => $b['profit'] <=> $a['profit']);
+    return $groups;
+}
+
+/** Katalog eşleşmesi bulunmayan ürünler için barkodla kararlı bir kart kimliği sağlar. */
+function report_product_group_key(array $row): string {
+    return $row['product_id'] !== '' ? $row['product_id'] : 'bc:' . $row['barcode'];
+}
+
 /** Ürün satırlarını kategori bazında toplar. */
 function report_category_rows(array $productRows): array {
     $agg = [];

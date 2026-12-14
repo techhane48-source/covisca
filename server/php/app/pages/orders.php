@@ -17,7 +17,9 @@ function app_orders_page(PDO $db): void {
 
     [$period, $fromSql, $toSql] = app_report_period();
 
+    $statuses = ['aktif' => 'Aktif', 'teslim' => 'Teslim / sevk', 'bekleyen' => 'Bekleyen', 'iptal' => 'İptal / iade', 'hepsi' => 'Tümü'];
     $group = (string)($_GET['durum'] ?? 'aktif');
+    if (!array_key_exists($group, $statuses)) $group = 'hepsi';
     $q = trim((string)($_GET['q'] ?? ''));
     $page = max(1, (int)($_GET['sayfa'] ?? 1));
     $per = 100;
@@ -125,12 +127,6 @@ function app_orders_page(PDO $db): void {
     $pages = max(1, (int)ceil((int)$tot['c'] / $per));
     $email = app_user_email($db, $uid);
 
-    app_layout_start('Sipariş Kârlılık Analizi', '/panel/rapor/siparis-karlilik', ['email' => $email]);
-    app_page_head('Sipariş Kârlılık Analizi', view_date_range($fromSql, $toSql) . ' · ' . (int)$tot['c'] . ' sipariş',
-        '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url('/panel/rapor/siparis-karlilik', [
-            'period' => $period, 'durum' => $group, 'q' => $q, 'export' => 1,
-        ])) . '">Raporu İndir</a>');
-
     $baseQuery = ['durum' => $group, 'q' => $q, 'sirala' => $orderBy];
     foreach ([
         'min_tutar' => $minTutar, 'max_tutar' => $maxTutar,
@@ -139,55 +135,65 @@ function app_orders_page(PDO $db): void {
     ] as $k => $v) {
         if ($v !== null) $baseQuery[$k] = (string)$v;
     }
+    $ranges = [
+        'Tutar (₺)' => ['min_tutar', 'max_tutar', $minTutar, $maxTutar],
+        'Kâr (₺)' => ['min_kar', 'max_kar', $minKar, $maxKar],
+        'Marj (%)' => ['min_marj', 'max_marj', $minMarj, $maxMarj],
+    ];
+    $rangeCount = count($baseQuery) - 3;
+    $advancedCount = $rangeCount + (int)($orderBy !== 'tarih');
+
+    app_layout_start('Sipariş Kârlılık Analizi', '/panel/rapor/siparis-karlilik', ['email' => $email]);
+    app_page_head('Sipariş Kârlılık Analizi', view_date_range($fromSql, $toSql) . ' · ' . (int)$tot['c'] . ' sipariş',
+        '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url('/panel/rapor/siparis-karlilik', ['period' => $period, 'export' => 1] + $baseQuery)) . '">Raporu İndir</a>');
+    app_report_date_filters('/panel/rapor/siparis-karlilik', $period, $baseQuery);
     ?>
 
-    <?php app_report_tabs('/panel/rapor/siparis-karlilik', $period, $baseQuery); ?>
-
-    <div class="tabs" style="margin-bottom:12px">
-      <?php foreach (['aktif' => 'Aktif', 'teslim' => 'Teslim/sevk', 'bekleyen' => 'Bekleyen', 'iptal' => 'İptal/iade', 'hepsi' => 'Hepsi'] as $k => $lab): ?>
-        <a class="tab<?= $group === $k ? ' is-active' : '' ?>" href="<?= view_e(view_url('/panel/rapor/siparis-karlilik', ['durum' => $k, 'period' => $period] + $baseQuery)) ?>"><?= view_e($lab) ?></a>
-      <?php endforeach; ?>
-    </div>
-
-    <form class="card" method="get" action="/panel/rapor/siparis-karlilik" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">
+    <form class="card workspace-filters" method="get" action="/panel/rapor/siparis-karlilik" aria-label="Sipariş filtreleri">
       <input type="hidden" name="period" value="<?= view_e($period) ?>">
-      <input type="hidden" name="durum" value="<?= view_e($group) ?>">
-      <div class="field" style="margin:0;min-width:220px">
-        <label for="q">Sipariş / paket numarası</label>
-        <input class="input" id="q" name="q" value="<?= view_e($q) ?>" placeholder="örn. 11914172439">
+      <div class="workspace-filter-row">
+        <div class="field workspace-filter-search">
+          <label for="q">Sipariş / paket numarası</label>
+          <input class="input" id="q" name="q" value="<?= view_e($q) ?>" placeholder="Sipariş veya paket numarası">
+        </div>
+        <div class="field">
+          <label for="durum">Sipariş durumu</label>
+          <select class="input" id="durum" name="durum">
+            <?php foreach ($statuses as $key => $label): ?>
+              <option value="<?= $key ?>"<?= $group === $key ? ' selected' : '' ?>><?= view_e($label) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="workspace-filter-actions">
+          <button class="btn" type="submit">Filtrele</button>
+          <?php if ($q !== '' || $group !== 'aktif' || $advancedCount > 0): ?>
+            <a class="btn btn-ghost" href="<?= view_e(view_url('/panel/rapor/siparis-karlilik', ['period' => $period])) ?>">Temizle</a>
+          <?php endif; ?>
+        </div>
       </div>
-      <?php
-      $ranges = [
-          'Tutar' => ['min_tutar', 'max_tutar', $minTutar, $maxTutar],
-          'Kâr' => ['min_kar', 'max_kar', $minKar, $maxKar],
-          'Marj %' => ['min_marj', 'max_marj', $minMarj, $maxMarj],
-      ];
-      foreach ($ranges as $lab => [$n1, $n2, $v1, $v2]): ?>
-        <div class="field" style="margin:0">
-          <label><?= view_e($lab) ?> min–maks</label>
-          <div style="display:flex;gap:4px">
-            <input class="input input-sm" style="width:78px" name="<?= $n1 ?>" value="<?= view_e($v1 !== null ? (string)$v1 : '') ?>" placeholder="min" inputmode="decimal">
-            <input class="input input-sm" style="width:78px" name="<?= $n2 ?>" value="<?= view_e($v2 !== null ? (string)$v2 : '') ?>" placeholder="maks" inputmode="decimal">
+      <details class="workspace-filter-disclosure"<?= $advancedCount > 0 ? ' open' : '' ?>>
+        <summary class="workspace-filter-summary">Gelişmiş filtreler<?= $advancedCount ? ' (' . $advancedCount . ')' : '' ?></summary>
+        <div class="workspace-filter-fields">
+          <?php foreach ($ranges as $label => [$minName, $maxName, $min, $max]): ?>
+            <?php app_filter_range($label, $minName, $maxName, $min, $max); ?>
+          <?php endforeach; ?>
+          <div class="field">
+            <label for="sirala">Sıralama</label>
+            <select class="input input-sm" id="sirala" name="sirala">
+              <?php foreach (['tarih' => 'En yeni sipariş', 'tutar_desc' => 'En yüksek tutar', 'tutar_asc' => 'En düşük tutar', 'kar_desc' => 'En yüksek kâr', 'kar_asc' => 'En düşük kâr', 'marj_desc' => 'En yüksek marj', 'marj_asc' => 'En düşük marj'] as $key => $label): ?>
+                <option value="<?= $key ?>"<?= $orderBy === $key ? ' selected' : '' ?>><?= view_e($label) ?></option>
+              <?php endforeach; ?>
+            </select>
           </div>
         </div>
-      <?php endforeach; ?>
-      <div class="field" style="margin:0">
-        <label for="sirala">Sırala</label>
-        <select class="input" id="sirala" name="sirala">
-          <?php foreach (['tarih' => 'Tarih (yeni)', 'tutar_desc' => 'Tutar (azalan)', 'tutar_asc' => 'Tutar (artan)', 'kar_desc' => 'Kâr (azalan)', 'kar_asc' => 'Kâr (artan)', 'marj_desc' => 'Marj (azalan)', 'marj_asc' => 'Marj (artan)'] as $k => $lab): ?>
-            <option value="<?= $k ?>" <?= $orderBy === $k ? 'selected' : '' ?>><?= view_e($lab) ?></option>
-          <?php endforeach; ?>
-        </select>
-      </div>
-      <button class="btn" type="submit">Filtrele</button>
-      <?php if ($q !== '' || $orderBy !== 'tarih' || $minTutar !== null || $maxTutar !== null || $minKar !== null || $maxKar !== null || $minMarj !== null || $maxMarj !== null): ?>
-        <a class="btn btn-ghost" href="<?= view_e(view_url('/panel/rapor/siparis-karlilik', ['period' => $period, 'durum' => $group])) ?>">Temizle</a>
-      <?php endif; ?>
-      <span class="small muted" style="margin-left:auto">
-        Toplam satış <strong><?= view_money((float)$tot['s']) ?></strong> ·
-        toplam kâr <strong><?= view_money((float)$tot['p']) ?></strong>
-      </span>
+      </details>
     </form>
+
+    <p class="workspace-filter-totals">
+      Toplam satış <strong><?= view_money((float)$tot['s']) ?></strong>
+      <span aria-hidden="true">·</span>
+      Toplam kâr <strong><?= view_money((float)$tot['p']) ?></strong>
+    </p>
 
     <div class="card">
       <div class="table-wrap">

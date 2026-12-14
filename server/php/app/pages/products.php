@@ -150,43 +150,48 @@ function app_products_page(PDO $db): void {
     }
 
     app_layout_start('Ürün Ayarları', '/panel/urunler', ['email' => $email]);
-    app_page_head('Ürün Ayarları', (int)$tot['c'] . ' ürün · ' . (int)$tot['m'] . ' tanesinde maliyet eksik');
+    app_page_head('Ürün Ayarları', (int)$tot['c'] . ' ürün · ' . (int)$tot['m'] . ' tanesinde maliyet eksik',
+        '<a class="btn btn-ghost btn-sm" href="/panel/urunler/sablon">CSV şablonu</a>'
+        . '<a class="btn btn-ghost btn-sm" href="/panel/urunler/excel">Excel indir</a>');
     flash_render();
+    $rangeFields = [
+        'Stok' => ['min_stok', 'max_stok', $minStok, $maxStok],
+        'Maliyet (₺)' => ['min_maliyet', 'max_maliyet', $minMaliyet, $maxMaliyet],
+        'Desi' => ['min_desi', 'max_desi', $minDesi, $maxDesi],
+        'İade (%)' => ['min_iade', 'max_iade', $minIade, $maxIade],
+    ];
+    $rangeCount = count($baseQuery) - 2;
     ?>
 
-    <div class="tabs" style="margin-bottom:12px">
-      <?php foreach (['hepsi' => 'Hepsi', 'eksik' => 'Maliyeti eksik', 'var' => 'Maliyeti olan'] as $k => $lab): ?>
-        <a class="tab<?= $filter === $k ? ' is-active' : '' ?>" href="<?= view_e(view_url('/panel/urunler', ['filtre' => $k] + $baseQuery)) ?>"><?= view_e($lab) ?></a>
-      <?php endforeach; ?>
-      <span style="width:8px"></span>
-      <a class="tab" href="/panel/urunler/sablon">CSV şablonu indir</a>
-      <a class="tab" href="/panel/urunler/excel">Excel dosyasını indir</a>
-    </div>
-
-    <form class="card" method="get" action="/panel/urunler" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">
-      <input type="hidden" name="filtre" value="<?= view_e($filter) ?>">
-      <div class="field" style="margin:0;min-width:320px">
-        <label for="q">Ürün adı / barkod / kategori</label>
-        <input class="input" id="q" name="q" value="<?= view_e($q) ?>" placeholder="örn. keten perde ya da ilyaketentülrenkbej-88">
-      </div>
-      <?php
-      $rangeFields = [
-          'stok' => ['min_stok', 'max_stok', $minStok, $maxStok],
-          'maliyet' => ['min_maliyet', 'max_maliyet', $minMaliyet, $maxMaliyet],
-          'desi' => ['min_desi', 'max_desi', $minDesi, $maxDesi],
-          'iade %' => ['min_iade', 'max_iade', $minIade, $maxIade],
-      ];
-      foreach ($rangeFields as $lab => [$n1, $n2, $v1, $v2]): ?>
-        <div class="field" style="margin:0">
-          <label><?= view_e($lab) ?> min–maks</label>
-          <div style="display:flex;gap:4px">
-            <input class="input input-sm" style="width:78px" name="<?= $n1 ?>" value="<?= view_e($v1 !== null ? (string)$v1 : '') ?>" placeholder="min" inputmode="decimal">
-            <input class="input input-sm" style="width:78px" name="<?= $n2 ?>" value="<?= view_e($v2 !== null ? (string)$v2 : '') ?>" placeholder="maks" inputmode="decimal">
-          </div>
+    <form class="card workspace-filters" method="get" action="/panel/urunler" aria-label="Ürün filtreleri">
+      <div class="workspace-filter-row">
+        <div class="field workspace-filter-search">
+          <label for="q">Ürün adı / barkod / kategori</label>
+          <input class="input" id="q" name="q" value="<?= view_e($q) ?>" placeholder="Ürün adı, barkod veya kategori">
         </div>
-      <?php endforeach; ?>
-      <button class="btn" type="submit">Filtrele</button>
-      <?php if ($q !== '' || $baseQuery !== ['q' => '', 'filtre' => 'hepsi']): ?><a class="btn btn-ghost" href="/panel/urunler">Temizle</a><?php endif; ?>
+        <div class="field">
+          <label for="filtre">Maliyet durumu</label>
+          <select class="input" id="filtre" name="filtre">
+            <?php foreach (['hepsi' => 'Tümü', 'eksik' => 'Maliyeti eksik', 'var' => 'Maliyeti olan'] as $key => $label): ?>
+              <option value="<?= $key ?>"<?= $filter === $key ? ' selected' : '' ?>><?= view_e($label) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="workspace-filter-actions">
+          <button class="btn" type="submit">Filtrele</button>
+          <?php if ($q !== '' || $filter !== 'hepsi' || $rangeCount > 0): ?>
+            <a class="btn btn-ghost" href="/panel/urunler">Temizle</a>
+          <?php endif; ?>
+        </div>
+      </div>
+      <details class="workspace-filter-disclosure"<?= $rangeCount > 0 ? ' open' : '' ?>>
+        <summary class="workspace-filter-summary">Gelişmiş filtreler<?= $rangeCount ? ' (' . $rangeCount . ')' : '' ?></summary>
+        <div class="workspace-filter-fields">
+          <?php foreach ($rangeFields as $label => [$minName, $maxName, $min, $max]): ?>
+            <?php app_filter_range($label, $minName, $maxName, $min, $max); ?>
+          <?php endforeach; ?>
+        </div>
+      </details>
     </form>
 
     <div class="card" style="margin-bottom:14px">

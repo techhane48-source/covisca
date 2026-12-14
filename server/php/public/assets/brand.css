@@ -1,0 +1,282 @@
+/* inter-latin-ext-wght-normal */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(./fonts/inter-latin-ext-wght-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+/* inter-latin-wght-normal */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(./fonts/inter-latin-wght-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+/* The open track follows the profile of the Covisca mark. */
+.profit-composition {
+  padding: clamp(20px, 3vw, 37px);
+  border: 1px solid #303756;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at 26% 40%, #212844 0, transparent 56%), #101425;
+  color: #f7f8ff;
+}
+
+.profit-composition-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-bottom: 16px;
+}
+
+.profit-composition-head h3 {
+  font-size: clamp(24px, 3.2vw, 41px);
+  line-height: 1.1;
+  letter-spacing: -.045em;
+}
+
+.profit-composition-head p,
+.profit-composition-sales span {
+  color: #b8c4e3;
+  font-size: 12px;
+}
+
+.profit-composition-head p { margin-bottom: 6px; }
+
+.profit-composition-sales {
+  display: grid;
+  gap: 4px;
+  text-align: right;
+}
+
+.profit-composition-sales strong {
+  white-space: nowrap;
+  font-size: clamp(15px, 1.75vw, 23px);
+  font-variant-numeric: tabular-nums;
+}
+
+.profit-composition-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.23fr) minmax(270px, .77fr);
+  align-items: center;
+  gap: clamp(15px, 4vw, 50px);
+}
+
+.profit-composition-figure { position: relative; width: min(100%, 565px); margin-inline: auto; }
+.profit-composition-figure svg { display: block; width: 100%; }
+
+.profit-track-frame, .profit-track-base, .profit-segment {
+  fill: none;
+  stroke-width: 52px;
+}
+
+.profit-track-frame { stroke: #565c8e; stroke-width: 60px; opacity: .45; }
+.profit-track-base { stroke: #292e4b; }
+.profit-segment { stroke: var(--profit-color); opacity: .77; cursor: pointer; pointer-events: stroke; }
+.profit-segment:is(:hover, .is-selected) { opacity: 1; }
+.profit-brand-cut { fill: #a69af8; opacity: .25; }
+.profit-endpoint { fill: #f0eeff; pointer-events: none; }
+
+[data-profit-color="product"] { --profit-color: #848de3; }
+[data-profit-color="orders"] { --profit-color: #c3a6fb; }
+[data-profit-color="period"] { --profit-color: #eac293; }
+[data-profit-color="net"] { --profit-color: #72dec3; }
+.has-net-loss [data-profit-color="net"] { --profit-color: #fa9aab; }
+
+.profit-composition-readout {
+  position: absolute;
+  inset: 35% auto auto 29%;
+  width: 54%;
+  display: grid;
+  gap: 5px;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.profit-composition-readout span { color: #c7cdef; font-size: clamp(9px, 1vw, 13px); }
+.profit-composition-readout strong {
+  color: #fff;
+  font-size: clamp(18px, 3.5vw, 53px);
+  line-height: 1.14;
+  letter-spacing: -.06em;
+  overflow-wrap: anywhere;
+}
+
+.profit-composition-choices { display: grid; gap: 6px; }
+.profit-composition-choices button {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 43px;
+  padding: 9px 12px;
+  border: 1px solid #353c5b;
+  border-radius: 8px;
+  background: #1d2238;
+  color: #edf0ff;
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.profit-composition-choices button:hover,
+.profit-composition-choices button[aria-pressed="true"] { border-color: var(--profit-color); background: #282d46; }
+.profit-composition-choices i { width: 8px; height: 8px; background: var(--profit-color); border-radius: 2px; }
+.profit-composition-choices strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.profit-composition-description { margin: 12px 0 9px; min-height: 2.75em; color: #ccd4ef; font-size: 12px; }
+.profit-composition-note { display: flex; align-items: center; gap: 8px; margin-top: 4px; color: #b8c4e3; font-size: 11px; }
+
+@media (max-width: 760px) {
+  .profit-composition-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .profit-composition-head { align-items: flex-start; flex-direction: column; margin-bottom: 8px; gap: 10px; }
+  .profit-composition-sales { text-align: left; }
+}
+
+@media (max-width: 620px) {
+  .profit-composition { padding: 16px; }
+  .profit-composition-readout { inset: 33% auto auto 29%; }
+  .profit-composition-readout strong { font-size: clamp(17px, 6.4vw, 29px); }
+  .profit-composition-readout span { font-size: 10px; }
+}
+
+@media print {
+  .profit-composition { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+
+:root {
+  --brand-ink: #14182d;
+  --brand-ink-deep: #101425;
+  --brand-rule: #343957;
+  --brand-slate: #c6ccef;
+  --brand-accent: #5145e5;
+  --brand-focus: #7165ee;
+  --brand-paper: #f7f7fc;
+  --brand-title-spacing: -.052em;
+}
+
+.brand-skip {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 80;
+  padding: 10px 14px;
+  border-radius: 7px;
+  background: #fff;
+  color: var(--brand-ink);
+  transform: translateY(-160%);
+}
+.brand-skip:focus { transform: translateY(0); }
+
+:where(.cv-body, .brand-auth, .adm-console, .adm-auth, .workspace) :focus-visible {
+  outline: 2px solid var(--brand-focus);
+  outline-offset: 3px;
+}
+
+.brand-auth {
+  background: var(--brand-paper);
+  color: var(--brand-ink);
+}
+
+.brand-auth .auth-wrap { padding: clamp(16px, 4vw, 50px); }
+.brand-auth .auth-card {
+  width: min(100%, 1060px);
+  max-width: 1060px;
+  min-height: 570px;
+  border-radius: 19px;
+  grid-template-columns: minmax(0, 1.06fr) minmax(360px, .94fr);
+  border: 1px solid #dedff0;
+  box-shadow: 0 22px 64px #20204b18;
+}
+
+.brand-auth .auth-side.brand-auth-identity {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 40px;
+  padding: clamp(21px, 4vw, 52px);
+  background: radial-gradient(ellipse at 20% 18%, #323266 0, transparent 70%), var(--brand-ink-deep);
+}
+
+.brand-auth-identity::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 15%;
+  right: -22%;
+  width: 105%;
+  height: 95%;
+  opacity: .25;
+  background: url('./brand/covisca-simge.svg') right top / contain no-repeat;
+  pointer-events: none;
+}
+
+.brand-auth-logo { align-self: flex-start; }
+.brand-auth-logo img { display: block; width: 146px; height: auto; }
+
+.brand-auth-copy { position: relative; }
+.brand-auth-copy h2 {
+  color: #fff;
+  font-size: clamp(34px, 4.5vw, 61px);
+  line-height: 1.03;
+  max-width: 12ch;
+  letter-spacing: var(--brand-title-spacing);
+}
+
+.brand-auth-copy p {
+  margin-top: 13px;
+  max-width: 40ch;
+  color: #d1d5f2;
+  line-height: 1.6;
+  font-size: 14px;
+}
+
+.brand-auth .auth-form {
+  min-width: 0;
+  padding: clamp(22px, 4vw, 49px);
+  align-self: center;
+}
+
+.brand-auth .auth-form h1, .brand-auth .auth-form > h2 {
+  margin: 0 0 15px;
+  font-size: clamp(24px, 3.2vw, 34px);
+  color: var(--brand-ink);
+  letter-spacing: var(--brand-title-spacing);
+  line-height: 1.13;
+}
+.brand-auth .auth-tabs { margin-bottom: 22px; }
+.brand-auth .auth-form :is(input, button) { min-height: 43px; }
+.brand-auth .auth-form .btn:not(.btn-ghost) { background: var(--brand-accent); color: #fff; }
+
+@media (max-width: 740px) {
+  .brand-auth .auth-card { grid-template-columns: 1fr; min-height: 0; }
+  .brand-auth .auth-side.brand-auth-identity { gap: 0; padding: 16px 21px; }
+  .brand-auth-logo img { width: 124px; }
+  .brand-auth-copy { display: none; }
+  .brand-auth-identity::after { width: 120px; height: 105px; right: -17px; top: -18px; }
+}
+
+.brand-state {
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    padding: 20px;
+    box-sizing: border-box;
+    margin: 0;
+    font: 16px/1.55 Inter, system-ui, sans-serif;
+    background: radial-gradient(ellipse at top, #343367, var(--brand-ink-deep) 72%);
+    color: #fff;
+}
+.brand-state main { width: min(100%, 500px); text-align: center; }
+.brand-state img { width: 142px; }
+.brand-state h1 { font-size: clamp(28px, 5vw, 43px); letter-spacing: -.045em; line-height: 1.12; margin: 24px 0 8px; }
+.brand-state p { color: #d5ddfb; }
+.brand-state a { display: inline-block; padding: 10px 16px; border-radius: 8px; background: #fff; color: var(--brand-ink); font-weight: 700; text-decoration: none; }
+.brand-state a:focus-visible { outline: 2px solid #93a7ff; outline-offset: 4px; }

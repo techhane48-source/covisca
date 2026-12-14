@@ -48,10 +48,8 @@ set_exception_handler(static function (Throwable $e): void {
         http_response_code(500);
         header('Content-Type: text/html; charset=utf-8');
     }
-    echo '<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Hata · covisca</title>'
-        . '<link rel="stylesheet" href="/assets/app.css"></head><body><div class="auth-wrap"><div class="card" style="max-width:520px">'
-        . '<h2>Bir şeyler ters gitti</h2><p class="small muted" style="margin-top:8px">İşlem tamamlanamadı. Lütfen tekrar deneyin.</p>'
-        . '<p style="margin-top:14px"><a class="btn" href="/panel">Panele dön</a></p></div></div></body></html>';
+    require_once __DIR__ . '/../app/brand.php';
+    app_brand_state('İşlem tamamlanamadı', 'Lütfen tekrar deneyin.', '/panel', 'Panele dön');
 });
 
 /* ---- statik dosyalar (/assets/*) ---- */

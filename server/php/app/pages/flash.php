@@ -299,7 +299,7 @@ function app_flash_page(PDO $db): void {
     app_layout_start('Flash Ürünler', $base, ['email' => $email]);
     app_page_head('Flash Ürünler', $active
         ? view_date((string)$active['period_start'], true) . ' – ' . view_date((string)$active['period_end'], true)
-        : '24 saatlik flash fiyat dosyasını yükle');
+        : '24 saatlik flash fiyat dosyasını yükle', app_upload_action((bool)$active));
     flash_render();
     ?>
 
@@ -310,25 +310,18 @@ function app_flash_page(PDO $db): void {
       </div>
     <?php endif; ?>
 
-    <div class="card" style="margin-bottom:14px">
-      <div class="card-head"><h3>Flash Ürünler Excel Dosyasını Yükle</h3></div>
-      <form method="post" action="<?= $base ?>" enctype="multipart/form-data" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+    <?php app_upload_panel_start((bool)$active, 'Trendyol Satıcı Paneli’nden indirdiğin Flash Ürünler dosyasını seç.'); ?>
+      <form method="post" action="<?= view_e($base) ?>" enctype="multipart/form-data">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="upload">
-        <div class="field" style="margin:0">
-          <label for="file">Dosya (.xlsx / .csv)</label>
-          <input class="input" id="file" name="file" type="file" accept=".xlsx,.csv" required>
+        <?php app_upload_picker(true); ?>
+        <div class="tariff-upload-footer">
+          <button class="btn" type="submit">Dosyayı yükle</button>
         </div>
-        <button class="btn" type="submit">Yükle</button>
-        <span class="small muted" style="margin-left:auto"><?= $total ?> ürün · <?= $selectedCount ?> seçili</span>
       </form>
-    </div>
+    <?php app_upload_panel_end((bool)$active); ?>
 
     <?php if (!$active): ?>
-      <div class="card"><div class="empty">
-        <h3>Henüz flash dosyası yüklenmedi</h3>
-        <p class="small">Dosyayı yükleyince 24 saatlik flash fiyatındaki kârlılık burada görünür.</p>
-      </div></div>
       <?php app_layout_end(); return; ?>
     <?php endif; ?>
 

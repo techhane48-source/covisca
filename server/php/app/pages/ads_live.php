@@ -6,6 +6,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/../layout.php';
+require_once __DIR__ . '/../finance_chart.php';
 require_once __DIR__ . '/reports.php';
 require_once __DIR__ . '/../../lib/finance.php';
 require_once __DIR__ . '/../../lib/reports.php';
@@ -53,10 +54,33 @@ function app_report_ads_page(PDO $db): void {
     $sale = (float)$o['sale'];
     $profit = (float)$o['profit'];
 
+    $adDays = [];
+    if ($types) {
+        $tz = new DateTimeZone('Europe/Istanbul');
+        $end = new DateTimeImmutable($toSql, $tz);
+        $start = max(new DateTimeImmutable($fromSql, $tz), $end->modify('-119 days')->setTime(0, 0));
+        [$chartFrom, $chartTo] = finance_utc_bounds($start->format('Y-m-d H:i:s'), $toSql);
+        $daily = $db->prepare("SELECT transaction_date, debt FROM finance_items
+            WHERE user_id = ? AND marketplace = ? AND transaction_date >= ? AND transaction_date < ? AND bucket = 'ads'");
+        $daily->execute([$uid, $mk, $chartFrom, $chartTo]);
+        $utc = new DateTimeZone('UTC');
+        $spend = [];
+        while ($entry = $daily->fetch(PDO::FETCH_ASSOC)) {
+            $day = (new DateTimeImmutable((string)$entry['transaction_date'], $utc))->setTimezone($tz)->format('Y-m-d');
+            $spend[$day] = ($spend[$day] ?? 0.0) + (float)$entry['debt'];
+        }
+        $total = 0.0;
+        for ($day = $start->setTime(0, 0); $day < $end; $day = $day->modify('+1 day')) {
+            $amount = $spend[$day->format('Y-m-d')] ?? 0.0;
+            $total += $amount;
+            $adDays[] = ['label' => $day->format('d.m'), 'profit' => $amount, 'cum' => $total];
+        }
+    }
+
     $email = app_user_email($db, $uid);
-    app_layout_start('Reklam Kârlılık Analizi', '/panel/rapor/reklam-karlilik', ['email' => $email]);
+    app_layout_start('Reklam Kârlılık Analizi', '/panel/rapor/reklam-karlilik', ['email' => $email, 'finance_chart' => (bool)$adDays]);
     app_page_head('Reklam Kârlılık Analizi', view_date_range($fromSql, $toSql));
-    app_report_tabs('/panel/rapor/reklam-karlilik', $period);
+    app_report_date_filters('/panel/rapor/reklam-karlilik', $period);
     ?>
 
     <div class="kpi-grid">
@@ -82,13 +106,13 @@ function app_report_ads_page(PDO $db): void {
       </div>
     </div>
 
-    <?php if ($types): $maxD = 0.0; foreach ($types as $t0) { $maxD = max($maxD, (float)$t0['d']); } ?>
-    <div class="card" style="margin-bottom:14px">
-      <div class="card-head"><h3>Reklam gider dağılımı</h3><span class="spacer"></span><span class="badge info">ACOS / ROAS</span></div>
-      <?php foreach ($types as $t): $w = $maxD > 0 ? max(4.0, (float)$t['d'] / $maxD * 100) : 0.0; ?>
-        <div class="hbar-row"><span><?= view_e((string)$t['transaction_type']) ?></span><div class="hbar-track"><div class="hbar-fill" style="width:<?= calc_format($w) ?>%"></div></div><b class="num"><?= view_money((float)$t['d']) ?></b></div>
-      <?php endforeach; ?>
-    </div>
+    <?php if ($adDays): ?>
+      <section class="card ads-spend-chart" style="margin-bottom:14px">
+        <?php app_finance_chart($adDays, 'Günlük', spending: true); ?>
+        <?php if ($start->format('Y-m-d H:i:s') !== $fromSql): ?>
+          <p class="small muted" style="margin-top:8px">Grafik seçili dönemin son 120 gününü gösterir. Özet ve tablo seçili dönemin tamamını kapsar.</p>
+        <?php endif; ?>
+      </section>
     <?php endif; ?>
 
     <div class="mcard">
@@ -251,16 +275,31 @@ function app_live_page(PDO $db): void {
     foreach ($hs->fetchAll(PDO::FETCH_ASSOC) as $r) $todayH[max(0, min(23, (int)$r['h']))] = (float)$r['profit'];
     $hs->execute([$uid, $mk, $yFrom, $yTo]);
     foreach ($hs->fetchAll(PDO::FETCH_ASSOC) as $r) $yestH[max(0, min(23, (int)$r['h']))] = (float)$r['profit'];
-    // Kümülatif
-    $curT = 0.0; $curY = 0.0;
-    $hourly = [];
+    // Saat sınırları, tamamlanan saatleri gösterir. Açık saat için dün aynı dakikaya kadar kesilir.
+    $currentHour = (int)$now->format('G');
+    $todayCutoff = $now->format('Y-m-d H:i:s');
+    $yesterdayCutoff = $now->modify('-1 day')->format('Y-m-d H:i:s');
+    $soFar = $db->prepare("SELECT COALESCE(SUM(profit), 0) FROM orders
+        WHERE user_id = ? AND marketplace = ? AND order_date >= ? AND order_date < ?
+          AND LOWER(status) NOT IN ('cancelled','unsupplied')");
+    $soFar->execute([$uid, $mk, $from, $todayCutoff]);
+    $todaySameTime = (float)$soFar->fetchColumn();
+    $soFar->execute([$uid, $mk, $yFrom, $yesterdayCutoff]);
+    $yesterdaySameTime = (float)$soFar->fetchColumn();
+
+    $hourly = [['at' => 0, 'label' => '00:00', 'profit' => 0, 'cum' => 0]];
+    $curT = 0.0;
+    $curY = 0.0;
     for ($h = 0; $h < 24; $h++) {
+        if ($h === $currentHour && $now > $now->setTime($h, 0)) {
+            $hourly[] = ['at' => $h + ((int)$now->format('i') * 60 + (int)$now->format('s')) / 3600,
+                'label' => $now->format('H:i'), 'profit' => $todaySameTime, 'cum' => $yesterdaySameTime];
+        }
         $curT += $todayH[$h];
         $curY += $yestH[$h];
-        $hourly[$h] = ['today' => $curT, 'yesterday' => $curY];
+        $hourly[] = ['at' => $h + 1, 'label' => sprintf('%02d:00', $h + 1),
+            'profit' => $h < $currentHour ? $curT : null, 'cum' => $curY];
     }
-    $maxAbs = 1.0;
-    foreach ($hourly as $h) $maxAbs = max($maxAbs, abs($h['today']), abs($h['yesterday']));
 
     // Bugünün ürünleri
     $rows = report_product_rows($db, $uid, $mk, $from, $to);
@@ -281,7 +320,7 @@ function app_live_page(PDO $db): void {
     $dSalePct = $ySale != 0.0 ? ($sale - $ySale) / abs($ySale) * 100 : null;
 
     $email = app_user_email($db, $uid);
-    app_layout_start('Canlı Performans', '/panel/canli-performans', ['email' => $email]);
+    app_layout_start('Canlı Performans', '/panel/canli-performans', ['email' => $email, 'finance_chart' => true]);
     app_page_head('Canlı Performans', 'Bugün · ' . view_date($from, false),
         '<form method="post" action="/panel/canli-performans" style="display:inline">'
         . csrf_field()
@@ -293,7 +332,7 @@ function app_live_page(PDO $db): void {
 
     <div class="kpi-grid">
       <div class="kpi is-hero">
-        <div class="kpi-label">Bugünkü net kâr</div>
+        <div class="kpi-label">Bugünkü sipariş kârı</div>
         <div class="kpi-value"><?= view_money($profit) ?></div>
         <div class="kpi-foot"><?= (int)($o['c'] ?? 0) ?> sipariş · dün <?= view_money($yProfit) ?>
           <?= $dProfitPct !== null ? '(' . ($dProfitPct >= 0 ? '+' : '') . view_pct($dProfitPct) . ')' : '' ?></div>
@@ -316,8 +355,12 @@ function app_live_page(PDO $db): void {
       </div>
     </div>
 
-    <div class="card" style="margin-bottom:14px">
-      <div class="card-head"><h3>Günlük finans</h3><span class="small muted" style="margin-left:auto">iptal hariç · maliyeti eksik siparişler satışa girmez</span></div>
+    <div class="live-analysis">
+    <section class="card live-chart">
+      <?php app_finance_chart($hourly, 'Saatlik', true); ?>
+    </section>
+    <section class="card live-finance">
+      <div class="card-head"><h3>Günlük finans</h3><span class="small muted" style="margin-left:auto">İptal edilen siparişler hariç</span></div>
       <div class="table-wrap"><table class="data">
         <tbody>
           <tr><td>Satış</td><td class="num"><?= view_money($sale) ?></td></tr>
@@ -330,81 +373,10 @@ function app_live_page(PDO $db): void {
           <tr><td>Stopaj</td><td class="num">-<?= view_money((float)($o['stopaj'] ?? 0)) ?></td></tr>
           <tr><td>Reklam</td><td class="num">-<?= view_money($fin['ads']) ?></td></tr>
           <tr><td>Ceza</td><td class="num">-<?= view_money($fin['penalty']) ?></td></tr>
-          <tr style="font-weight:700;background:#FFF7F4"><td>Kâr (reklam/ceza hariç)</td><td class="num"><?= view_money($profit) ?></td></tr>
+          <tr style="font-weight:700;background:#FFF7F4"><td>Sipariş kârı (reklam ve ceza hariç)</td><td class="num"><?= view_money($profit) ?></td></tr>
         </tbody>
       </table></div>
-    </div>
-
-    <div class="mcard" style="padding:14px 16px;margin-bottom:14px">
-      <div class="card-head" style="margin-bottom:8px">
-        <h3 style="font-size:12.5px">Saatlik kümülatif kâr</h3>
-        <span class="spacer"></span>
-        <span class="small muted"><span style="color:var(--blue-500)">━</span> Bugün · <span style="color:#94a3b8">┅</span> Dün</span>
-      </div>
-      <div class="arwrap">
-        <svg id="arChartL">
-          <defs>
-            <linearGradient id="gFillL" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3B82F6" stop-opacity=".30"/><stop offset="55%" stop-color="#8B5CF6" stop-opacity=".13"/><stop offset="100%" stop-color="#8B5CF6" stop-opacity="0"/></linearGradient>
-            <linearGradient id="gLineL" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#3B82F6"/><stop offset="100%" stop-color="#8B5CF6"/></linearGradient>
-          </defs>
-          <g id="arGridL"></g><path id="arAreaL" fill="url(#gFillL)"></path>
-          <path id="arPathYL" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5 4" stroke-linejoin="round"></path>
-          <path id="arPathL" fill="none" stroke="url(#gLineL)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
-          <circle id="arDotL" r="4.5" fill="#fff" stroke="#3B82F6" stroke-width="2.5" opacity="0"/>
-        </svg>
-        <div class="ar-cross" id="arCrossL"></div><div class="ar-tip" id="arTipL"></div>
-      </div>
-      <script>
-      (function () {
-        var T = <?= json_encode(array_map(static fn($h) => (float)$h['today'], $hourly)) ?>;
-        var YD = <?= json_encode(array_map(static fn($h) => (float)$h['yesterday'], $hourly)) ?>;
-        var svg = document.getElementById('arChartL'); if (!svg) return;
-        function fmtT(v) { return v.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺'; }
-        function smooth(pts) {
-          var d = 'M' + pts[0][0] + ',' + pts[0][1];
-          for (var i = 0; i < pts.length - 1; i++) {
-            var p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
-            d += 'C' + (p1[0] + (p2[0] - p0[0]) / 6) + ',' + (p1[1] + (p2[1] - p0[1]) / 6) + ' ' + (p2[0] - (p3[0] - p1[0]) / 6) + ',' + (p2[1] - (p3[1] - p1[1]) / 6) + ' ' + p2[0] + ',' + p2[1];
-          }
-          return d;
-        }
-        function render() {
-          var W = svg.parentElement.clientWidth || 640, H = 170, pad = { t: 10, b: 20, l: 8, r: 8 };
-          var all = T.concat(YD, [0]);
-          var min = Math.min.apply(null, all), max = Math.max.apply(null, all);
-          if (max - min < 1) { max = min + 1; }
-          function Xp(i) { return pad.l + (W - pad.l - pad.r) * i / 23; }
-          function Yp(v) { return pad.t + (H - pad.t - pad.b) * (1 - (v - min) / (max - min)); }
-          var pT = T.map(function (v, i) { return [Xp(i), Yp(v)]; });
-          var pY = YD.map(function (v, i) { return [Xp(i), Yp(v)]; });
-          var dT = smooth(pT), dY = smooth(pY);
-          svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('width', W); svg.setAttribute('height', H);
-          var grid = '';
-          for (var r = 0; r <= 3; r++) { var y = pad.t + (H - pad.t - pad.b) * r / 3; grid += '<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + y + '" y2="' + y + '" stroke="#e8edf8" stroke-dasharray="3 4"/>'; }
-          for (var h = 0; h < 24; h += 4) { grid += '<text x="' + Xp(h) + '" y="' + (H - 5) + '" font-size="9" fill="#96a3bd" text-anchor="middle">' + (h < 10 ? '0' + h : h) + '</text>'; }
-          document.getElementById('arGridL').innerHTML = grid;
-          document.getElementById('arPathL').setAttribute('d', dT);
-          document.getElementById('arPathYL').setAttribute('d', dY);
-          var y0 = (min <= 0 && max >= 0) ? Yp(0) : (H - pad.b);
-          document.getElementById('arAreaL').setAttribute('d', dT + 'L' + pT[23][0] + ',' + y0 + 'L' + pT[0][0] + ',' + y0 + 'Z');
-          var cross = document.getElementById('arCrossL'), tip = document.getElementById('arTipL'), dot = document.getElementById('arDotL');
-          svg.onmousemove = function (e) {
-            var rc = svg.getBoundingClientRect();
-            var i = Math.round((e.clientX - rc.left - pad.l) / ((W - pad.l - pad.r) / 23));
-            i = Math.max(0, Math.min(23, i));
-            cross.style.left = pT[i][0] + 'px'; cross.style.opacity = 1;
-            dot.setAttribute('cx', pT[i][0]); dot.setAttribute('cy', pT[i][1]); dot.setAttribute('opacity', 1);
-            dot.setAttribute('stroke', T[i] < 0 ? '#e5484d' : '#3B82F6');
-            tip.style.left = Math.max(60, Math.min(W - 60, pT[i][0])) + 'px';
-            tip.style.top = (pT[i][1] - 6) + 'px'; tip.style.opacity = 1;
-            tip.innerHTML = (T[i] < 0 ? '−' : '+') + fmtT(Math.abs(T[i])) + '<small>' + (i < 10 ? '0' + i : i) + ':00 · dün ' + fmtT(YD[i]) + '</small>';
-          };
-          svg.onmouseleave = function () { cross.style.opacity = 0; tip.style.opacity = 0; dot.setAttribute('opacity', 0); };
-        }
-        render();
-        window.addEventListener('resize', render);
-      })();
-      </script>
+    </section>
     </div>
 
     <div class="mcard">
@@ -439,7 +411,7 @@ function app_live_page(PDO $db): void {
                     <button class="btn btn-ghost btn-sm" type="submit">Kaydet</button>
                   </form>
                 </td>
-                <td class="num"><strong><?= view_money($r['profit']) ?></strong> <?= how_button(['price' => (float)$r['sale'], 'cost' => (float)$r['cost'], 'cargo' => 0, 'reklam' => 0, 'kar' => (float)$r['profit'], 'title' => (string)($r['name'] !== '' ? $r['name'] : $r['barcode']), 'size' => 'Bugün · ' . (int)$r['qty'] . ' adet', 'barcode' => (string)$r['barcode'], 'foto' => (string)($imgMap[(string)$r['barcode']] ?? ''), 'lab' => 'Bugünkü net kâr']) ?></td>
+                <td class="num"><strong><?= view_money($r['profit']) ?></strong> <?= how_button(['price' => (float)$r['sale'], 'cost' => (float)$r['cost'], 'cargo' => 0, 'reklam' => 0, 'kar' => (float)$r['profit'], 'title' => (string)($r['name'] !== '' ? $r['name'] : $r['barcode']), 'size' => 'Bugün · ' . (int)$r['qty'] . ' adet', 'barcode' => (string)$r['barcode'], 'foto' => (string)($imgMap[(string)$r['barcode']] ?? ''), 'lab' => 'Bugünkü sipariş kârı']) ?></td>
                 <td class="num"><?= $r['sale'] > 0 ? view_pct($r['profit'] / $r['sale'] * 100) : '—' ?></td>
                 <td class="num muted">—</td>
                 <td class="num"><?= $info && $info['return_rate'] !== null ? view_pct((float)$info['return_rate']) : '—' ?></td>

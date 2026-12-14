@@ -279,7 +279,7 @@ function app_checkout_page(PDO $db): void {
       </div>
       <?php if (!payment_ready()): ?>
         <div class="alert warn">
-          Ödeme sağlayıcısı yapılandırılmadı. Yönetici <code>PAYMENT_PROVIDER</code> ve sağlayıcı anahtarlarını tanımlamalı.
+          <p>Ödeme sağlayıcısı yapılandırılmadı. Yönetici <code>PAYMENT_PROVIDER</code> ve sağlayıcı anahtarlarını tanımlamalı.</p>
         </div>
       <?php endif; ?>
       <?= payment_logos_html($db) ?>
@@ -318,9 +318,7 @@ function app_checkout_page(PDO $db): void {
           <div class="field" style="max-width:260px"><label for="coupon">Kupon kodu (isteğe bağlı)</label><input class="input" id="coupon" name="coupon" value="<?= view_e($postedCoupon) ?>"></div>
 
           <div class="alert" style="margin:10px 0">
-            Kupon kodunuz <strong>bu adımda uygulanır</strong>; bir sonraki adımda vergiler dahil kesin tutarı
-            Ön Bilgilendirme Formu ile görüp onaylarsınız. Kart bilgileriniz Covisca veritabanına
-            <strong>kaydedilmez</strong>; ödeme sağlayıcısının güvenli formunda işlenir.
+            <p>Kupon kodunuz bu adımda uygulanır. Vergiler dahil kesin tutarı bir sonraki adımda Ön Bilgilendirme Formunda görüp onaylarsınız. Kart bilgileri ödeme sağlayıcısının güvenli formunda işlenir.</p>
           </div>
 
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
@@ -330,12 +328,11 @@ function app_checkout_page(PDO $db): void {
 
         <?php else: ?>
           <div class="alert ok" style="margin:10px 0">
-            Kupon <?= trim($postedCoupon) !== '' ? '<strong>' . view_e($postedCoupon) . '</strong> uygulandı ·' : '' ?>
-            tahsil edilecek <strong>kesin tutar: <?= number_format($amount, 2, ',', '.') ?> ₺</strong> (vergiler dahil).
+            <p><?php if (trim($postedCoupon) !== ''): ?>Kupon <strong><?= view_e($postedCoupon) ?></strong> uygulandı. <?php endif; ?>Vergiler dahil tahsil edilecek tutar <strong><?= number_format($amount, 2, ',', '.') ?> ₺</strong>.</p>
           </div>
           <?= app_pre_billing_html($db, $plan, $integrationId, $period, $quote) ?>
           <div class="alert" style="margin:10px 0">
-            Kart bilgileriniz Covisca veritabanına <strong>kaydedilmez</strong>; ödeme sağlayıcısının güvenli formunda işlenir.
+            <p>Kart bilgileri ödeme sağlayıcısının güvenli formunda işlenir.</p>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
             <button class="btn" type="submit" <?= payment_ready() ? '' : 'disabled' ?>>Ödeme yap ve aboneliği başlat — <?= number_format($amount, 2, ',', '.') ?> ₺</button>

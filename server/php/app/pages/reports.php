@@ -69,29 +69,46 @@ function app_report_period(): array {
     return [$period, $from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s'), $from];
 }
 
-function app_report_tabs(string $base, string $period, array $extra = []): void {
-    echo '<div class="tabs" style="margin-bottom:12px">';
-    foreach ([
-        'today' => 'Bugün', 'yesterday' => 'Dün', 'week' => 'Bu hafta',
-        '7' => 'Son 7 gün', '10' => 'Son 10 gün', '15' => 'Son 15 gün', '20' => 'Son 20 gün',
-        '30' => 'Son 30 gün', 'month' => 'Bu ay', 'prevmonth' => 'Geçen ay', 'prevprevmonth' => 'Önceki ay',
-    ] as $k => $lab) {
-        $href = view_url($base, array_merge($extra, ['period' => $k]));
-        echo '<a class="tab' . ($period === $k ? ' is-active' : '') . '" href="' . view_e($href) . '">' . view_e($lab) . '</a>';
-    }
-    $rf = (string)($_SESSION['report_from'] ?? '');
-    $rt = (string)($_SESSION['report_to'] ?? '');
-    echo '<form method="get" action="' . view_e($base) . '" style="display:flex;gap:6px;align-items:center;margin-left:10px">';
-    foreach ($extra as $k => $v) {
-        if (is_scalar($v)) echo '<input type="hidden" name="' . view_e((string)$k) . '" value="' . view_e((string)$v) . '">';
-    }
-    echo '<input type="hidden" name="period" value="custom">';
-    echo '<input class="input input-sm" type="date" name="from" value="' . view_e($rf) . '" style="width:150px">';
-    echo '<span class="small muted">–</span>';
-    echo '<input class="input input-sm" type="date" name="to" value="' . view_e($rt) . '" style="width:150px">';
-    echo '<button class="btn btn-ghost btn-sm" type="submit">Uygula</button>';
-    echo '</form>';
-    echo '</div>';
+function app_report_date_filters(string $base, string $period, array $extra = []): void {
+    $dates = [
+        'Gün ve hafta' => ['today' => 'Bugün', 'yesterday' => 'Dün', 'week' => 'Bu hafta'],
+        'Son günler' => ['7' => 'Son 7 gün', '10' => 'Son 10 gün', '15' => 'Son 15 gün', '20' => 'Son 20 gün', '30' => 'Son 30 gün'],
+        'Ay' => ['month' => 'Bu ay', 'prevmonth' => 'Geçen ay', 'prevprevmonth' => 'Önceki ay'],
+    ];
+    $extra = array_filter($extra, 'is_scalar');
+    ?>
+    <section class="workspace-date-filters" aria-label="Rapor dönemi">
+      <form method="get" action="<?= view_e($base) ?>" class="workspace-period-form">
+        <?php foreach ($extra as $key => $value): ?>
+          <input type="hidden" name="<?= view_e((string)$key) ?>" value="<?= view_e((string)$value) ?>">
+        <?php endforeach; ?>
+        <label for="report-period">Dönem</label>
+        <select class="input input-sm" id="report-period" name="period">
+          <?php if ($period === 'custom'): ?><option value="custom" selected>Özel tarih aralığı</option><?php endif; ?>
+          <?php foreach ($dates as $group => $options): ?>
+            <optgroup label="<?= view_e($group) ?>">
+              <?php foreach ($options as $key => $label): ?>
+                <option value="<?= view_e($key) ?>"<?= $period === (string)$key ? ' selected' : '' ?>><?= view_e($label) ?></option>
+              <?php endforeach; ?>
+            </optgroup>
+          <?php endforeach; ?>
+        </select>
+        <button class="btn btn-ghost btn-sm" type="submit">Uygula</button>
+      </form>
+      <details class="workspace-custom-date"<?= $period === 'custom' ? ' open' : '' ?>>
+        <summary class="workspace-filter-summary">Özel tarih aralığı</summary>
+        <form method="get" action="<?= view_e($base) ?>" class="report-date-form">
+          <?php foreach ($extra as $key => $value): ?>
+            <input type="hidden" name="<?= view_e((string)$key) ?>" value="<?= view_e((string)$value) ?>">
+          <?php endforeach; ?>
+          <input type="hidden" name="period" value="custom">
+          <label>Başlangıç<input class="input input-sm" type="date" name="from" value="<?= view_e((string)($_SESSION['report_from'] ?? '')) ?>" required></label>
+          <label>Bitiş<input class="input input-sm" type="date" name="to" value="<?= view_e((string)($_SESSION['report_to'] ?? '')) ?>" required></label>
+          <button class="btn btn-ghost btn-sm" type="submit">Tarihi uygula</button>
+        </form>
+      </details>
+    </section>
+    <?php
 }
 
 function report_csv(string $filename, array $header, array $rows): never {
@@ -142,6 +159,7 @@ function app_report_products_page(PDO $db): void {
 
     $q = trim((string)($_GET['q'] ?? ''));
     $cat = trim((string)($_GET['kategori'] ?? ''));
+    $product = trim((string)($_GET['urun'] ?? ''));
     $cats = [];
     foreach ($rows as $r) {
         if ($r['category'] !== '') $cats[$r['category']] = true;
@@ -149,8 +167,9 @@ function app_report_products_page(PDO $db): void {
     $cats = array_keys($cats);
     sort($cats);
 
-    if ($q !== '' || $cat !== '') {
-        $rows = array_values(array_filter($rows, static function ($r) use ($q, $cat) {
+    if ($q !== '' || $cat !== '' || $product !== '') {
+        $rows = array_values(array_filter($rows, static function ($r) use ($q, $cat, $product) {
+            if ($product !== '' && report_product_group_key($r) !== $product) return false;
             if ($cat !== '' && $r['category'] !== $cat) return false;
             if ($q !== '' && mb_stripos($r['barcode'] . ' ' . $r['name'], $q) === false) return false;
             return true;
@@ -168,28 +187,7 @@ function app_report_products_page(PDO $db): void {
         $totReturn += $r['return_cargo'];
     }
 
-    // Ürün KARTI bazında grupla (melontik: varyantlar tek ürün kartı altında toplanır).
-    $groups = [];
-    foreach ($rows as $r) {
-        $pid = $r['product_id'] !== '' ? $r['product_id'] : 'bc:' . $r['barcode'];
-        if (!isset($groups[$pid])) {
-            $title = (string)$r['name'];
-            // Kart başlığından beden/ölçü eki temizlenir ("… , 150 x 250").
-            $title = (string)preg_replace('/\s*,\s*\d+\s*x\s*\d+.*$/u', '', $title);
-            $groups[$pid] = ['pid' => $pid, 'title' => $title, 'category' => $r['category'],
-                'sale' => 0.0, 'qty' => 0, 'cost' => 0.0, 'profit' => 0.0, 'return_cargo' => 0.0, 'items' => []];
-        }
-        $g = &$groups[$pid];
-        $g['sale'] += (float)$r['sale'];
-        $g['qty'] += (int)$r['qty'];
-        $g['cost'] += (float)$r['cost'];
-        $g['profit'] += (float)$r['profit'];
-        $g['return_cargo'] += (float)$r['return_cargo'];
-        $g['items'][] = $r;
-        unset($g);
-    }
-    $groups = array_values($groups);
-    usort($groups, static fn($a, $b) => $b['profit'] <=> $a['profit']);
+    $groups = report_group_products($rows);
     $imgMap = products_image_map($db, $uid, $mk, array_column($rows, 'barcode'));
 
     if (isset($_GET['export'])) {
@@ -208,27 +206,38 @@ function app_report_products_page(PDO $db): void {
     }
 
     $email = app_user_email($db, $uid);
+    $filters = ['q' => $q, 'kategori' => $cat, 'urun' => $product];
     app_layout_start('Ürün Kârlılık Analizi', '/panel/rapor/urun-karlilik', ['email' => $email]);
     app_page_head('Ürün Kârlılık Analizi', view_date_range($fromSql, $toSql) . ' · ' . count($groups) . ' ürün kartı · ' . count($rows) . ' varyant',
-        '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url('/panel/rapor/urun-karlilik', ['period' => $period, 'q' => $q, 'kategori' => $cat, 'export' => 1])) . '">Raporu İndir</a>');
-    app_report_tabs('/panel/rapor/urun-karlilik', $period, ['q' => $q, 'kategori' => $cat]);
+        '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url('/panel/rapor/urun-karlilik', ['period' => $period, 'export' => 1] + $filters)) . '">Raporu İndir</a>');
+    app_report_date_filters('/panel/rapor/urun-karlilik', $period, $filters);
     ?>
 
-    <form class="card" method="get" action="/panel/rapor/urun-karlilik" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">
+    <form class="card workspace-filters" method="get" action="/panel/rapor/urun-karlilik" aria-label="Ürün kârlılığı filtreleri">
       <input type="hidden" name="period" value="<?= view_e($period) ?>">
-      <div class="field" style="margin:0;min-width:260px">
-        <label for="q">Ürün / barkod</label>
-        <input class="input" id="q" name="q" value="<?= view_e($q) ?>" placeholder="Ürün adı veya barkod">
+      <?php if ($product !== ''): ?>
+        <input type="hidden" name="urun" value="<?= view_e($product) ?>">
+        <p class="workspace-filter-totals">Seçili ürün <strong><?= view_e(($groups[0]['title'] ?? '') ?: $product) ?></strong></p>
+      <?php endif; ?>
+      <div class="workspace-filter-row">
+        <div class="field workspace-filter-search">
+          <label for="q">Ürün / barkod</label>
+          <input class="input" id="q" name="q" value="<?= view_e($q) ?>" placeholder="Ürün adı veya barkod">
+        </div>
+        <div class="field" style="margin:0">
+          <label for="kategori">Kategori</label>
+          <select class="input" id="kategori" name="kategori">
+            <option value="">Tümü</option>
+            <?php foreach ($cats as $c): ?><option value="<?= view_e($c) ?>" <?= $cat === $c ? 'selected' : '' ?>><?= view_e($c) ?></option><?php endforeach; ?>
+          </select>
+        </div>
+        <div class="workspace-filter-actions">
+          <button class="btn" type="submit">Filtrele</button>
+          <?php if ($q !== '' || $cat !== '' || $product !== ''): ?>
+            <a class="btn btn-ghost" href="<?= view_e(view_url('/panel/rapor/urun-karlilik', ['period' => $period])) ?>">Temizle</a>
+          <?php endif; ?>
+        </div>
       </div>
-      <div class="field" style="margin:0">
-        <label for="kategori">Kategori</label>
-        <select class="input" id="kategori" name="kategori">
-          <option value="">Tümü</option>
-          <?php foreach ($cats as $c): ?><option value="<?= view_e($c) ?>" <?= $cat === $c ? 'selected' : '' ?>><?= view_e($c) ?></option><?php endforeach; ?>
-        </select>
-      </div>
-      <button class="btn" type="submit">Filtrele</button>
-      <a class="btn btn-ghost" href="/panel/rapor/urun-karlilik">Temizle</a>
     </form>
 
     <div class="mcard">
@@ -339,16 +348,35 @@ function app_report_categories_page(PDO $db): void {
     app_layout_start('Kategori Kârlılık Analizi', '/panel/rapor/kategori-karlilik', ['email' => $email]);
     app_page_head('Kategori Kârlılık Analizi', view_date_range($fromSql, $toSql),
         '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url('/panel/rapor/kategori-karlilik', ['period' => $period, 'export' => 1])) . '">Raporu İndir</a>');
-    app_report_tabs('/panel/rapor/kategori-karlilik', $period);
+    app_report_date_filters('/panel/rapor/kategori-karlilik', $period);
     ?>
 
-    <?php if ($rows): $maxP = 0.0; foreach ($rows as $r0) { $maxP = max($maxP, abs((float)$r0['profit'])); } ?>
-    <div class="card" style="margin-bottom:14px">
-      <div class="card-head"><h3>Kategori kâr dağılımı</h3></div>
-      <?php foreach (array_slice($rows, 0, 8) as $r): $w = $maxP > 0 ? max(4.0, abs((float)$r['profit']) / $maxP * 100) : 0.0; ?>
-        <div class="hbar-row"><span><?= view_e((string)$r['category']) ?></span><div class="hbar-track"><div class="hbar-fill<?= (float)$r['profit'] < 0 ? ' neg' : '' ?>" style="width:<?= calc_format($w) ?>%"></div></div><b class="num"><?= view_money((float)$r['profit']) ?></b></div>
-      <?php endforeach; ?>
-    </div>
+    <?php if ($rows):
+        $ranked = $rows;
+        usort($ranked, static fn(array $a, array $b): int => abs((float)$b['profit']) <=> abs((float)$a['profit']));
+        $ranked = array_slice($ranked, 0, 8);
+        $ceiling = abs((float)$ranked[0]['profit']);
+        $hasLoss = min(array_column($ranked, 'profit')) < 0;
+    ?>
+      <section class="card category-impact">
+        <div class="card-head"><h3>Kategorilerin kâra etkisi</h3></div>
+        <?php if ($hasLoss): ?>
+          <div class="category-scale"><span>Zarar</span><strong>0 ₺</strong><span>Kâr</span></div>
+        <?php endif; ?>
+        <ul class="category-impact-list<?= $hasLoss ? ' has-loss' : '' ?>">
+          <?php foreach ($ranked as $category):
+              $value = (float)$category['profit'];
+              $width = $ceiling > 0 ? abs($value) / $ceiling * ($hasLoss ? 50 : 100) : 0;
+          ?>
+            <li>
+              <span><?= view_e((string)$category['category']) ?></span>
+              <span class="category-track" aria-hidden="true"><i class="<?= $value < 0 ? 'is-loss' : '' ?>" style="width:<?= $width ?>%"></i></span>
+              <strong class="<?= $value < 0 ? 'is-loss' : '' ?>"><?= view_money($value) ?></strong>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+        <?php if (count($rows) > count($ranked)): ?><p class="small muted">Mutlak kâr veya zarar tutarı en yüksek 8 kategori</p><?php endif; ?>
+      </section>
     <?php endif; ?>
 
     <div class="mcard">
@@ -402,7 +430,7 @@ function app_report_returns_page(PDO $db): void {
     $email = app_user_email($db, $uid);
     app_layout_start('İade Zarar Analizi', '/panel/rapor/iade-zarar', ['email' => $email]);
     app_page_head('İade Zarar Analizi', view_date_range($fromSql, $toSql));
-    app_report_tabs('/panel/rapor/iade-zarar', $period);
+    app_report_date_filters('/panel/rapor/iade-zarar', $period);
     ?>
 
     <div class="kpi-grid">
@@ -437,6 +465,26 @@ function app_report_returns_page(PDO $db): void {
         <div class="kpi-foot">kargo zararı oranı</div>
       </div>
     </div>
+
+    <?php
+    $highestCargoLoss = (float)($byProduct[0]['return_cargo'] ?? 0);
+    if ($highestCargoLoss > 0):
+    ?>
+      <section class="card return-ranking">
+        <div class="card-head"><h3>İade kargo zararı en yüksek 5 varyant</h3></div>
+        <?php foreach (array_slice($byProduct, 0, 5) as $item):
+            $loss = (float)$item['return_cargo'];
+            if ($loss <= 0) break;
+            $name = $item['name'] !== '' ? $item['name'] : $item['barcode'];
+        ?>
+          <div class="hbar-row">
+            <span title="<?= view_e($name . ' · ' . $item['barcode']) ?>"><?= view_e($name) ?><small><?= view_e($item['barcode']) ?></small></span>
+            <div class="hbar-track" aria-hidden="true"><div class="hbar-fill neg" style="width:<?= $loss / $highestCargoLoss * 100 ?>%"></div></div>
+            <b class="num"><?= view_money($loss) ?></b>
+          </div>
+        <?php endforeach; ?>
+      </section>
+    <?php endif; ?>
 
     <?php $imgMap = products_image_map($db, $uid, $mk, array_column($byProduct, 'barcode')); ?>
     <div class="mcard">

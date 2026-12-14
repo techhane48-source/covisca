@@ -1,12 +1,10 @@
 <?php
 declare(strict_types=1);
 
-/*
- * covisca — uygulama kabuğu (sol menü + üst bar).
- * Bilgi mimarisi melontik ile aynı; görünüm covisca'ya ait.
- */
+/* Covisca müşteri paneli: modül gezinmesi ve ortak sayfa başlığı. */
 
 require_once __DIR__ . '/../lib/view.php';
+require_once __DIR__ . '/brand.php';
 require_once __DIR__ . '/../lib/verify.php';
 require_once __DIR__ . '/../lib/subscription.php';
 
@@ -14,7 +12,7 @@ require_once __DIR__ . '/../lib/subscription.php';
 function app_nav(): array {
     return [
         'Genel' => [
-            ['Dashboard', '/panel'],
+            ['Mağaza Özeti', '/panel'],
             ['Canlı Performans', '/panel/canli-performans'],
         ],
         'Promosyon Kârlılık' => [
@@ -108,16 +106,7 @@ function app_maintenance_page(PDO $db): void {
         $msg = (string)($st->fetchColumn() ?: '');
     } catch (Throwable $e) {}
     if (!headers_sent()) header('Content-Type: text/html; charset=utf-8');
-    ?><!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bakım · covisca</title>
-<style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:radial-gradient(1200px 600px at 20% 0%,#0d2a67,#081426);color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
-.card{max-width:520px;text-align:center}.logo{font-size:26px;font-weight:800;letter-spacing:.5px}.logo b{color:#39bdf8}
-h1{font-size:24px;margin:18px 0 8px}p{color:#c7d6ea;line-height:1.6}</style></head>
-<body><div class="card"><div class="logo">covis<b>ca</b></div>
-<h1>Kısa bir bakım çalışması yapıyoruz</h1>
-<p><?= htmlspecialchars($msg !== '' ? $msg : 'Lütfen birkaç dakika sonra tekrar deneyin.', ENT_QUOTES, 'UTF-8') ?></p>
-<p style="color:#7ecbff;font-size:13px">Verileriniz güvende.</p></div></body></html>
-<?php
+    app_brand_state('Kısa bir bakım çalışması yapıyoruz', $msg !== '' ? $msg : 'Lütfen birkaç dakika sonra tekrar deneyin.');
 }
 
 /**
@@ -160,10 +149,16 @@ function app_user_email(PDO $db, int $uid): string {
 /** HTML başlığı + menü + üst bar. */
 function app_layout_start(string $title, string $route, array $opts = []): void {
     $email = (string)($opts['email'] ?? '');
+    $navigation = app_nav();
     $group = '';
-    foreach (app_nav() as $g => $items) {
-        foreach ($items as [$label, $href]) {
-            if ($href === $route) { $group = $g; break 2; }
+    $current = '';
+    foreach ($navigation as $navGroup => $items) {
+        foreach ($items as [,$href]) {
+            if ($href === $route || ($href !== '/panel' && str_starts_with($route, $href . '/'))) {
+                $group = $navGroup;
+                $current = $href;
+                break 2;
+            }
         }
     }
     $sbStore = ''; $sbPlan = '';
@@ -196,97 +191,102 @@ function app_layout_start(string $title, string $route, array $opts = []): void 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= view_e($title) ?> · covisca</title>
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/tokens.css?v=<?= (int)@filemtime(__DIR__ . '/../public/assets/tokens.css') ?>">
 <link rel="stylesheet" href="/assets/app.css?v=<?= (int)@filemtime(__DIR__ . '/../public/assets/app.css') ?>">
+<?php app_brand_link(); ?>
+<link rel="stylesheet" href="/assets/panel.css?v=<?= (int)filemtime(__DIR__ . '/../public/assets/panel.css') ?>">
+<script src="/assets/panel.js?v=<?= (int)filemtime(__DIR__ . '/../public/assets/panel.js') ?>" defer></script>
+<?php if (!empty($opts['finance_chart'])): ?>
+<script src="/assets/finance-chart.js?v=<?= (int)filemtime(__DIR__ . '/../public/assets/finance-chart.js') ?>" defer></script>
+<?php endif; ?>
 </head>
-<body>
-<div class="app" id="app">
-  <div class="scrim" data-close-nav></div>
-  <aside class="sidebar">
-    <a class="brand" href="/panel">
-      <img class="brand-logo" src="/assets/brand/covisca-logo-koyu-zemin.svg" alt="covisca">
-    </a>
-    <div class="nav-search-wrap"><input id="navSearch" class="nav-search" type="search" placeholder="Menüde ara…" aria-label="Menüde ara"></div>
-    <nav class="nav">
-      <?php foreach (app_nav() as $navGroup => $navItems): ?>
-        <div class="nav-group">
-          <button type="button" class="nav-title nav-title-btn" data-nav-toggle><?= view_e($navGroup) ?></button>
-          <div class="nav-items">
-          <?php foreach ($navItems as [$label, $href]): ?>
-            <a class="nav-item<?= view_active($href, $route) ? ' is-active' : '' ?>" href="<?= view_e($href) ?>"><?= view_e($label) ?></a>
-          <?php endforeach; ?>
+<body class="workspace">
+<a class="workspace-skip" href="#panel-content">İçeriğe geç</a>
+<header class="workspace-header">
+  <div class="workspace-frame">
+    <div class="workspace-masthead">
+      <a class="workspace-brand" href="/panel" aria-label="Covisca mağaza özeti">
+        <img src="/assets/brand/covisca-logo-koyu-zemin.svg" alt="Covisca">
+      </a>
+      <button class="workspace-nav-toggle" type="button" aria-controls="workspace-modules" aria-expanded="false">
+        <span class="workspace-menu-icon" aria-hidden="true"></span>Menü
+      </button>
+      <nav class="workspace-modules" id="workspace-modules" aria-label="Panel modülleri">
+        <?php foreach ($navigation as $navGroup => $items): ?>
+          <?php $groupLabel = match ($navGroup) { 'Genel' => 'Genel Bakış', 'Promosyon Kârlılık' => 'Promosyonlar', default => $navGroup }; ?>
+          <details class="workspace-module" name="workspace-module"<?= $navGroup === $group ? ' data-current-module' : '' ?>>
+            <summary><?= view_e($groupLabel) ?></summary>
+            <ul class="workspace-module-menu">
+              <?php foreach ($items as [$label, $href]): ?>
+                <li><a href="<?= view_e($href) ?>"<?= $href === $current ? ' aria-current="' . ($href === $route ? 'page' : 'true') . '"' : '' ?>><?= view_e($label) ?></a></li>
+              <?php endforeach; ?>
+            </ul>
+          </details>
+        <?php endforeach; ?>
+      </nav>
+      <?php if ($sbStore !== ''): ?>
+        <a class="workspace-store" href="/panel/entegrasyon" aria-label="Mağaza entegrasyonu · <?= view_e($sbStore) ?>">
+          <strong><?= view_e($sbStore) ?></strong>
+          <?php if ($sbPlan !== ''): ?><span><?= view_e($sbPlan) ?></span><?php endif; ?>
+        </a>
+      <?php endif; ?>
+      <div class="workspace-actions">
+        <button class="workspace-search" type="button" aria-label="Sayfa ara" data-panel-search>
+          <span class="workspace-search-icon" aria-hidden="true"></span><span>Sayfa ara</span><kbd aria-hidden="true">Ctrl K</kbd>
+        </button>
+        <details class="workspace-account">
+          <summary aria-label="Hesap menüsü"><span class="workspace-avatar"><?= view_e($email !== '' ? mb_strtoupper(mb_substr($email, 0, 1)) : 'C') ?></span></summary>
+          <div class="workspace-account-menu">
+            <?php if ($email !== ''): ?><span><?= view_e($email) ?></span><?php endif; ?>
+            <a href="/panel/hesabim">Hesabım</a>
+            <form method="post" action="/cikis">
+              <?= csrf_field() ?>
+              <button type="submit">Çıkış yap</button>
+            </form>
           </div>
-        </div>
-      <?php endforeach; ?>
-    </nav>
-    <?php if ($sbStore !== '' || $sbPlan !== ''): ?>
-    <div class="sb-foot">
-      <?php if ($sbStore !== ''): ?><div class="sb-store"><?= view_e($sbStore) ?></div><?php endif; ?>
-      <?php if ($sbPlan !== ''): ?><div class="sb-plan"><i></i><?= view_e($sbPlan) ?></div><?php endif; ?>
-    </div>
-    <?php endif; ?>
-  </aside>
-
-  <div class="main">
-    <header class="topbar">
-      <button class="icon-btn nav-toggle" type="button" data-open-nav aria-label="Menü">☰</button>
-      <span class="crumb"><?= view_e($group !== '' ? $group : 'Panel') ?> › <b><?= view_e($title) ?></b></span>
-      <div class="topbar-right">
-        <?php if ($email !== ''): ?><span class="avatar"><?= view_e(mb_strtoupper(mb_substr($email, 0, 1))) ?></span><span class="user-email"><?= view_e($email) ?></span><?php endif; ?>
-        <form method="post" action="/cikis" class="inline">
-          <?= csrf_field() ?>
-          <button class="btn btn-ghost btn-sm" type="submit">Çıkış</button>
-        </form>
+        </details>
       </div>
-    </header>
-    <main class="content">
+    </div>
+  </div>
+</header>
+<dialog class="workspace-finder" id="panel-finder" aria-labelledby="panel-finder-title">
+  <div class="workspace-finder-head">
+    <h2 id="panel-finder-title">Sayfa ara</h2>
+    <form method="dialog"><button class="btn btn-ghost btn-sm" type="submit">Kapat</button></form>
+  </div>
+  <input class="input" id="panel-finder-input" type="search" aria-label="Sayfa adı" placeholder="Sayfa adı yaz" autofocus>
+  <div class="workspace-finder-results">
+    <?php foreach ($navigation as $navGroup => $items): ?>
+      <section data-finder-group>
+        <h3><?= view_e($navGroup) ?></h3>
+        <?php foreach ($items as [$label, $href]): ?>
+          <a href="<?= view_e($href) ?>"<?= $href === $route ? ' aria-current="page"' : '' ?>><?= view_e($label) ?></a>
+        <?php endforeach; ?>
+      </section>
+    <?php endforeach; ?>
+    <p id="panel-finder-empty" role="status" hidden>Aramana uygun sayfa bulunamadı.</p>
+  </div>
+</dialog>
+<main id="panel-content" class="content workspace-content" tabindex="-1">
 <?php
+}
+
+/** Sayısal filtrelerin alt ve üst sınırlarını birlikte gösterir. */
+function app_filter_range(string $label, string $minName, string $maxName, ?float $min, ?float $max): void {
+    ?>
+    <fieldset class="workspace-filter-range">
+      <legend><?= view_e($label) ?></legend>
+      <div>
+        <input class="input input-sm" name="<?= view_e($minName) ?>" value="<?= view_e((string)$min) ?>" placeholder="En az" aria-label="<?= view_e($label . ' en az') ?>" inputmode="decimal">
+        <input class="input input-sm" name="<?= view_e($maxName) ?>" value="<?= view_e((string)$max) ?>" placeholder="En çok" aria-label="<?= view_e($label . ' en çok') ?>" inputmode="decimal">
+      </div>
+    </fieldset>
+    <?php
 }
 
 function app_layout_end(): void {
     ?>
-    </main>
-  </div>
-</div>
-<script>
-  (function () {
-    var app = document.getElementById('app');
-    var open = document.querySelectorAll('[data-open-nav]');
-    var close = document.querySelectorAll('[data-close-nav]');
-    open.forEach(function (b) { b.addEventListener('click', function () { app.classList.add('nav-open'); }); });
-    close.forEach(function (b) { b.addEventListener('click', function () { app.classList.remove('nav-open'); }); });
-    try {
-      var closed = JSON.parse(localStorage.getItem('navClosed') || '[]');
-      document.querySelectorAll('.nav-group').forEach(function (g, i) {
-        if (closed.indexOf(i) >= 0) g.classList.add('collapsed');
-      });
-      document.querySelectorAll('[data-nav-toggle]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          var g = b.closest('.nav-group');
-          g.classList.toggle('collapsed');
-          var now = [];
-          document.querySelectorAll('.nav-group').forEach(function (x, xi) { if (x.classList.contains('collapsed')) now.push(xi); });
-          try { localStorage.setItem('navClosed', JSON.stringify(now)); } catch (e) {}
-        });
-      });
-      var ns = document.getElementById('navSearch');
-      if (ns) ns.addEventListener('input', function () {
-        var q = ns.value.trim().toLocaleLowerCase('tr-TR');
-        document.querySelectorAll('.nav-group').forEach(function (g) {
-          var any = false;
-          g.querySelectorAll('.nav-item').forEach(function (a) {
-            var hit = !q || a.textContent.toLocaleLowerCase('tr-TR').indexOf(q) >= 0;
-            a.classList.toggle('nav-hide', !hit);
-            if (hit) any = true;
-          });
-          g.classList.toggle('nav-hide', !any);
-          if (q) g.classList.remove('collapsed');
-        });
-      });
-    } catch (e) {}
-  })();
-</script>
+</main>
 </body>
 </html>
 <?php
@@ -296,10 +296,50 @@ function app_layout_end(): void {
 function app_page_head(string $title, string $subtitle = '', string $actions = ''): void {    ?>
     <div class="page-head">
       <div>
-        <h2><?= view_e($title) ?></h2>
+        <h1><?= view_e($title) ?></h1>
         <?php if ($subtitle !== ''): ?><p class="page-sub"><?= $subtitle ?></p><?php endif; ?>
       </div>
       <?php if ($actions !== ''): ?><div class="page-actions"><?= $actions ?></div><?php endif; ?>
     </div>
+    <?php
+}
+
+/** Yeni dosya eylemi yalnızca ekranda mevcut bir dosya varsa başlıkta yer alır. */
+function app_upload_action(bool $hasUpload): string {
+    return $hasUpload ? '<button class="btn" type="button" data-workspace-upload>Yeni dosya yükle</button>' : '';
+}
+
+function app_upload_panel_start(bool $hasUpload, string $description): void {
+    ?>
+    <?php if ($hasUpload): ?>
+      <dialog class="card tariff-upload tariff-upload-dialog" id="workspace-upload" aria-labelledby="workspace-upload-title">
+    <?php else: ?>
+      <section class="card tariff-upload tariff-upload-first" aria-labelledby="workspace-upload-title">
+    <?php endif; ?>
+      <div class="tariff-upload-head">
+        <div>
+          <h2 id="workspace-upload-title"><?= $hasUpload ? 'Yeni dosya yükle' : 'İlk dosyanı yükle' ?></h2>
+          <p><?= view_e($description) ?></p>
+        </div>
+        <?php if ($hasUpload): ?>
+          <form method="dialog"><button type="submit" class="btn btn-ghost btn-sm">Kapat</button></form>
+        <?php endif; ?>
+      </div>
+    <?php
+}
+
+function app_upload_panel_end(bool $hasUpload): void {
+    echo $hasUpload ? '</dialog>' : '</section>';
+}
+
+function app_upload_picker(bool $allowCsv = false): void {
+    ?>
+    <label class="tariff-dropzone" for="file">
+      <span class="tariff-file-icon" aria-hidden="true"></span>
+      <strong>Dosya seç</strong>
+      <span><?= $allowCsv ? 'XLSX veya CSV' : 'XLSX' ?></span>
+      <input id="file" name="file" type="file" accept="<?= $allowCsv ? '.xlsx,.csv' : '.xlsx' ?>" required data-workspace-file>
+    </label>
+    <p class="tariff-upload-selection" id="workspace-file-selection" role="status" hidden></p>
     <?php
 }

@@ -7,6 +7,7 @@ declare(strict_types=1);
  *   /sifre-sifirla   : token ile yeni şifre belirleme (bağlantı açmak şifreyi değiştirmez)
  */
 
+require_once __DIR__ . '/../brand.php';
 require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/verify.php';
 require_once __DIR__ . '/../../lib/mail_events.php';
@@ -21,25 +22,14 @@ function app_password_shell_start(string $title, string $sideNote): void {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= view_e($title) ?> · covisca</title>
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/tokens.css?v=<?= (int)@filemtime(__DIR__ . '/../../public/assets/tokens.css') ?>">
 <link rel="stylesheet" href="/assets/app.css?v=<?= (int)@filemtime(__DIR__ . '/../../public/assets/app.css') ?>">
+<?php app_brand_link(); ?>
 </head>
-<body>
+<body class="brand-auth">
 <div class="auth-wrap">
   <div class="auth-card">
-    <aside class="auth-side">
-      <div>
-        <div class="brand-name">covisca</div>
-        <p style="margin-top:8px">Hesap güvenliği</p>
-      </div>
-      <div style="display:grid;gap:10px">
-        <span class="badge">Tek kullanımlık bağlantı</span>
-        <span class="badge">30 dakika geçerli</span>
-        <span class="badge">Tüm oturumlar kapatılır</span>
-      </div>
-      <p class="small" style="color:#A2938F"><?= view_e($sideNote) ?></p>
-    </aside>
+    <?php app_brand_auth_identity('Hesap güvenliği', $sideNote); ?>
 
     <div class="auth-form">
 <?php

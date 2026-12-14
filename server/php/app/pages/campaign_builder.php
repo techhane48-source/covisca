@@ -130,19 +130,17 @@ function app_campaign_builder_page(PDO $db): void {
     app_layout_start('Kendi Kampanyanı Oluştur', $base, ['email' => $email]);
     app_page_head('Kendi Kampanyanı Oluştur', $upload
         ? ((string)$upload['campaign_name'] !== '' ? (string)$upload['campaign_name'] . ' · ' : '') . count($rows) . ' ürün'
-        : 'Trendyol kampanya Excel dosyanızı yükleyin');
+        : 'Trendyol kampanya Excel dosyanızı yükleyin', app_upload_action((bool)$upload));
     flash_render();
     ?>
 
-    <div class="card" style="margin-bottom:14px">
+    <?php app_upload_panel_start((bool)$upload, 'Trendyol’da Excel ile Toplu Ekle adımından indirdiğin kampanya dosyasını seç.'); ?>
       <form method="post" enctype="multipart/form-data" action="<?= view_e($base) ?>">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="upload">
-        <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
-          <div class="field" style="margin:0;min-width:360px;flex:1">
-            <label for="file">Trendyol kampanya Excel</label>
-            <input class="input" id="file" type="file" name="file" accept=".xlsx" required>
-          </div>
+        <?php app_upload_picker(); ?>
+        <div class="workspace-upload-fields">
+
           <div class="field" style="margin:0">
             <label for="promo_type">İndirim türü</label>
             <select class="input" id="promo_type" name="promo_type">
@@ -168,7 +166,7 @@ function app_campaign_builder_page(PDO $db): void {
           İndirim türü/sepet/indirim boş bırakılırsa dosya adından okunur (örn. “1000 TL Üzerine 100 TL”).
         </p>
       </form>
-    </div>
+    <?php app_upload_panel_end((bool)$upload); ?>
 
     <?php if ($upload): ?>
       <div class="kpi-grid" style="margin-bottom:14px">

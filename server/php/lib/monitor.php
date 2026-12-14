@@ -59,7 +59,8 @@ function monitor_boot(PDO $db): void {
         $capture('exception', $e->getMessage(), $e->getFile(), $e->getLine());
         // varsayılan davranışı bozmayalım: hatayı tekrar fırlatma — HTTP 500 HTML dönsün
         if (!headers_sent()) http_response_code(500);
-        echo '<!doctype html><meta charset="utf-8"><title>Hata</title><div style="font-family:sans-serif;padding:40px">Bir hata oluştu. Sorun kaydedildi; en kısa sürede düzelteceğiz. <a href="/">Geri dön</a></div>';
+        require_once __DIR__ . '/../app/brand.php';
+        app_brand_state('Bir hata oluştu', 'Sorun kaydedildi. Lütfen daha sonra tekrar deneyin.', '/', 'Ana sayfaya dön');
         exit(1);
     });
 

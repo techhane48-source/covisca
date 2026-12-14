@@ -248,24 +248,20 @@ function app_discounts_page(PDO $db): void {
     app_layout_start('İndirimler', $base, ['email' => $email]);
     app_page_head('İndirimler', $upload
         ? view_date((string)$upload['created_at']) . ' · ' . (int)$upload['row_count'] . ' ürün · ' . count($groups) . ' ürün kartı'
-        : 'Trendyol İndirim Excel dosyanızı yükleyin');
+        : 'Trendyol İndirim Excel dosyanızı yükleyin', app_upload_action((bool)$upload));
     ?>
     <div class="info-banner"><span>ℹ</span><span>Kargo tutarı, ürün ayarlarınızdaki desi ve teslimat tipiyle tahmini hesaplanır. Gerçek siparişte pazaryerinin bildirdiği desi ve kargo faturası farklı olabilir.</span><a href="/panel/urunler" style="margin-left:auto">Ürün ayarlarında desiyi düzenle ›</a></div>
 
-    <div class="card" style="margin-bottom:14px">
-      <form method="post" enctype="multipart/form-data" action="<?= view_e($base) ?>">
+    <?php app_upload_panel_start((bool)$upload, 'Trendyol indirim ekranından indirdiğin Ürünler.xlsx dosyasını seç.'); ?>
+      <form method="post" action="<?= view_e($base) ?>" enctype="multipart/form-data">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="upload">
-        <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
-          <div class="field" style="margin:0;min-width:320px;flex:1">
-            <label for="file">Trendyol İndirim Excel (Ürünler.xlsx)</label>
-            <input class="input" id="file" type="file" name="file" accept=".xlsx" required>
-          </div>
-          <button class="btn" type="submit">Yükle</button>
+        <?php app_upload_picker(false); ?>
+        <div class="tariff-upload-footer">
+          <button class="btn" type="submit">Dosyayı yükle</button>
         </div>
-        <p class="muted" style="margin:8px 0 0">Beklenen sütunlar: Trendyol Ürün ID · Ürün Bilgisi · Marka · Renk · Barkod · Model Kodu · Güncel Satış Fiyatı · Buybox · Kampayaya Dahil Edilsin Mi?</p>
       </form>
-    </div>
+    <?php app_upload_panel_end((bool)$upload); ?>
 
     <?php if ($upload): ?>
     <form class="card" method="get" action="<?= view_e($base) ?>" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">

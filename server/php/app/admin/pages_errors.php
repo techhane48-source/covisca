@@ -4,20 +4,18 @@ declare(strict_types=1);
 /* covisca — Admin: Hata İzleme (/admin/hatalar) */
 
 function admin_errors_page(PDO $db): void {
-    $admin = admin_layout_start($db, null, 'Hata İzleme');
-    $perm = 'system.view';
-    // (admin_require router'da yapıldı)
+    $admin = admin_require($db, 'system.view');
+    admin_layout_start($db, $admin, 'Hata İzleme');
 
     $rows = monitor_recent($db, 80);
     $fatal = array_values(array_filter($rows, static fn($r) => in_array($r['level'], ['fatal', 'exception'], true)));
 
-    echo '<h2 style="margin:0 0 4px">Hata İzleme</h2>';
     echo '<p class="muted" style="margin:0 0 16px">Web isteklerinde yakalanan hatalar. Aynı hata tekrarları sayaca (×n) birleştirilir. Zamanlar UTC.</p>';
 
     echo '<div class="card" style="margin-bottom:14px"><strong>Son 80 kayıt</strong> · ölümcül/exception: ' . count($fatal) . '</div>';
 
     if (!$rows) {
-        echo '<div class="card"><em>Kayıtlı hata yok. Sessiz ve temiz. 🙂</em></div>';
+        echo '<div class="card"><em>Kayıtlı hata yok.</em></div>';
         admin_layout_end();
         return;
     }

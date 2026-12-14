@@ -47,7 +47,7 @@ function app_campaigns_page(PDO $db): void {
     app_layout_start('Kampanyalar', campaigns_base_url(), ['email' => $email]);
     app_page_head('Kampanyalar', view_date_range($fromSql, $toSql) . ' · ' . count($rows) . ' kampanya',
         '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url(campaigns_base_url(), ['period' => $period, 'q' => $q, 'export' => 1])) . '">Raporu İndir</a>');
-    app_report_tabs(campaigns_base_url(), $period, ['q' => $q]);
+    app_report_date_filters(campaigns_base_url(), $period, ['q' => $q]);
     ?>
     <form class="card" method="get" action="<?= view_e(campaigns_base_url()) ?>" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">
       <input type="hidden" name="period" value="<?= view_e($period) ?>">
@@ -135,7 +135,7 @@ function app_campaign_detail_page(PDO $db): void {
     app_layout_start('Kampanya Detayı', '/panel/rapor/kampanya-karlilik', ['email' => $email]);
     app_page_head($name, view_date_range($fromSql, $toSql) . ' · ' . $det['orders'] . ' sipariş · ' . count($rows) . ' ürün',
         '<a class="btn btn-ghost btn-sm" href="' . view_e(view_url('/panel/rapor/kampanya-karlilik', ['period' => $period, 'kampanya' => $name, 'export' => 1])) . '">Raporu İndir</a>');
-    app_report_tabs('/panel/rapor/kampanya-karlilik', $period, ['kampanya' => $name]);
+    app_report_date_filters('/panel/rapor/kampanya-karlilik', $period, ['kampanya' => $name]);
     ?>
     <div class="kpi-grid">
       <div class="kpi"><div class="kpi-label">Kâr</div><div class="kpi-value"><?= view_money($tot['profit']) ?></div><div class="kpi-foot"><?= $tot['sale'] > 0 ? view_pct($tot['profit'] / $tot['sale'] * 100) : '—' ?> marj · <?= how_button(['price' => (float)$tot['gross'], 'cost' => (float)$tot['cost'], 'cargo' => 0, 'reklam' => (float)$tot['discount'], 'kar' => (float)$tot['profit'], 'title' => 'Kampanya toplamı', 'lab' => 'Kampanya net kârı']) ?></div></div>

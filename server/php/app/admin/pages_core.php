@@ -22,24 +22,32 @@ function admin_dashboard_page(PDO $db): void {
     $growth = admin_growth($db, 'day', 14);
     $month = admin_growth($db, 'month', 6);
 
-    admin_layout_start($db, $admin, 'Dashboard', '/admin');
+    admin_layout_start($db, $admin, 'Genel Bakış', '/admin');
     ?>
+    <section class="adm-overview" aria-labelledby="adm-overview-heading">
+      <div class="adm-overview-primary">
+        <h2 id="adm-overview-heading">Bugünkü gelir</h2>
+        <strong><?= admin_money($todayF['revenue']) ?></strong>
+        <p>Tamamlanan ödemeler</p>
+      </div>
+      <dl class="adm-overview-metrics">
+        <div><dt>Ücretli abonelik</dt><dd><?= (int)$m['paid_subs'] ?></dd></div>
+        <div><dt>Aktif mağaza</dt><dd><?= (int)$m['active_stores'] ?></dd></div>
+        <div><dt>Aylık yinelenen gelir</dt><dd><?= admin_money($m['mrr']) ?></dd></div>
+      </dl>
+    </section>
     <div class="grid g4">
       <?php
       $cards = [
           ['Toplam üye', number_format($m['total_users'], 0, ',', '.'), 'kayıtlı hesap'],
           ['Aktif müşteri', number_format($m['active_subs'], 0, ',', '.'), 'aktif abonelik'],
           ['Deneme', number_format($m['trials'], 0, ',', '.'), 'trialing'],
-          ['Ücretli abonelik', number_format($m['paid_subs'], 0, ',', '.'), 'ücretli aktif'],
-          ['Aktif mağaza', number_format($m['active_stores'], 0, ',', '.'), 'bağlı mağaza'],
-          ['MRR', admin_money($m['mrr']), 'aylık yinelenen gelir'],
           ['ARR', admin_money($m['arr']), 'yıllık projeksiyon'],
           ['Churn (30g)', admin_pct($m['churn_rate']), 'iptal/süre bitişi'],
           ['Dönüşüm', admin_pct($m['conversion']), 'deneme → ücretli'],
           ['ARPU', admin_money($m['arpu']), 'ücretli başına'],
           ['LTV', admin_money($m['ltv']), 'ARPU / churn'],
           ['CAC', admin_money($m['cac']), $m['cac'] === null ? 'pazarlama gideri yok' : 'son 30 gün'],
-          ['Bugün gelir', admin_money($todayF['revenue']), 'ödenmiş'],
           ['Bugün yeni üye', number_format($todayF['new_members'], 0, ',', '.'), 'kayıt'],
           ['Bugün yeni abonelik', number_format($todayF['new_subscriptions'], 0, ',', '.'), 'ilk ödeme'],
           ['Bugün kayıp', number_format($todayF['lost'], 0, ',', '.'), 'expired/canceled'],
@@ -134,7 +142,7 @@ function admin_customers_page(PDO $db): void {
                 (SELECT s.price_snapshot FROM subscriptions s JOIN integrations i ON i.id = s.integration_id
                   WHERE i.user_id = u.id ORDER BY s.id DESC LIMIT 1) sub_price,
                 (SELECT COUNT(*) FROM products pp WHERE pp.user_id = u.id AND (pp.cost IS NULL OR pp.cost <= 0)) no_cost_products,
-                (SELECT COUNT(*) FROM oo WHERE oo.user_id = u.id AND oo.cost_missing = 1) cost_missing_orders
+                (SELECT COUNT(*) FROM orders oo WHERE oo.user_id = u.id AND oo.cost_missing = 1) cost_missing_orders
          FROM users u WHERE $whereSql ORDER BY u.id DESC LIMIT $per OFFSET " . (($page - 1) * $per)
     );
     $st->execute($args);

@@ -397,25 +397,22 @@ function app_star_page(PDO $db): void {
     app_layout_start('Avantajlı Ürün Etiketi', $base, ['email' => $email]);
     app_page_head('Avantajlı Ürün Etiketi', $active
         ? $totalGroups . ' ürün · ' . count($allItems) . ' varyant'
-        : 'Avantajlı etiket dosyasını yükle');
+        : 'Avantajlı etiket dosyasını yükle', app_upload_action((bool)$active));
     flash_render();
     ?>
 
-    <div class="card" style="margin-bottom:14px">
-      <div class="card-head"><h3>Avantajlı Ürün Etiketi Excel Dosyası Yükle</h3></div>
-      <form method="post" action="<?= $base ?>" enctype="multipart/form-data" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+    <?php app_upload_panel_start((bool)$active, 'Trendyol Satıcı Paneli’nden indirdiğin Avantajlı Ürün Etiketi dosyasını seç.'); ?>
+      <form method="post" action="<?= view_e($base) ?>" enctype="multipart/form-data">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="upload">
-        <div class="field" style="margin:0">
-          <label for="file">Dosya (.xlsx)</label>
-          <input class="input" id="file" name="file" type="file" accept=".xlsx,.csv" required>
+        <?php app_upload_picker(true); ?>
+        <div class="tariff-upload-footer">
+          <button class="btn" type="submit">Dosyayı yükle</button>
         </div>
-        <button class="btn" type="submit">Yükle</button>
       </form>
-    </div>
+    <?php app_upload_panel_end((bool)$active); ?>
 
     <?php if (!$active): ?>
-      <div class="card"><div class="empty"><h3>Etiket dosyası yüklenmedi</h3></div></div>
       <?php app_layout_end(); return; ?>
     <?php endif; ?>
 

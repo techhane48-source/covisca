@@ -269,29 +269,28 @@ function app_campaign_files_page(PDO $db, string $type = 'offers'): void {
     app_layout_start($label, $base, ['email' => $email]);
     app_page_head($label, $upload
         ? view_e((string)$upload['file_name']) . ' · ' . count($rows) . ' ürün · kampanya fiyatı: ' . view_e($priceLabel)
-        : 'Trendyol kampanya Excel\'ini yükleyin');
+        : 'Trendyol kampanya Excel\'ini yükleyin', app_upload_action((bool)$upload));
     ?>
     <div class="info-banner"><span>ℹ</span><span>Kargo tutarı, ürün ayarlarınızdaki desi ve teslimat tipiyle tahmini hesaplanır. Gerçek siparişte pazaryerinin bildirdiği desi ve kargo faturası farklı olabilir.</span><a href="/panel/urunler" style="margin-left:auto">Ürün ayarlarında desiyi düzenle ›</a></div>
 
-    <div class="card" style="margin-bottom:14px">
-      <div class="card-head"><h3><?= view_e($label) ?> Excel Dosyası Yükle</h3></div>
-      <form method="post" action="<?= view_e($base) ?>" enctype="multipart/form-data" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;padding:12px 14px">
+    <?php app_upload_panel_start((bool)$upload, 'Trendyol kampanya ekranından indirdiğin toplu işlem dosyasını seç.'); ?>
+      <form method="post" action="<?= view_e($base) ?>" enctype="multipart/form-data">
         <input type="hidden" name="_csrf" value="<?= view_e(csrf_token()) ?>">
         <input type="hidden" name="action" value="upload">
-        <div class="field" style="margin:0;min-width:260px">
-          <label for="file">Excel (.xlsx)</label>
-          <input class="input" type="file" id="file" name="file" accept=".xlsx" required>
+        <?php app_upload_picker(); ?>
+
+        <div class="tariff-upload-footer">
+          <?php if ($rows): ?>
+            <a class="btn btn-ghost" href="<?= view_e($base) ?>?temizle=0">Yenile</a>
+          <?php endif; ?>
+          <button class="btn" type="submit">Dosyayı yükle</button>
         </div>
-        <button class="btn" type="submit">Yükle</button>
-        <?php if ($rows): ?>
-          <a class="btn btn-ghost" href="<?= view_e($base) ?>?temizle=0">Yenile</a>
-        <?php endif; ?>
       </form>
       <div class="hint" style="padding:0 14px 12px">
         Trendyol kampanya ekranındaki “Excel ile Toplu İşlem / Excel Oluştur” ile indirdiğiniz dosyayı yükleyin.
         Sütunlar otomatik tanınır; seçtiğiniz ürünler aynı dosya biçiminde geri indirilir.
       </div>
-    </div>
+    <?php app_upload_panel_end((bool)$upload); ?>
 
     <?php if ($upload): ?>
     <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">

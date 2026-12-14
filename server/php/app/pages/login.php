@@ -6,6 +6,7 @@ declare(strict_types=1);
  * POST: action=login|register. Başarıda /panel'e (doğrulanmamışsa /dogrula'ya) yönlendirir.
  */
 
+require_once __DIR__ . '/../brand.php';
 require_once __DIR__ . '/../layout.php';
 require_once __DIR__ . '/../../lib/verify.php';
 require_once __DIR__ . '/../../lib/mail_events.php';
@@ -107,44 +108,18 @@ function app_login_page(PDO $db): void {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= $mode === 'register' ? 'Kayıt' : 'Giriş' ?> · covisca</title>
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/tokens.css?v=<?= (int)@filemtime(__DIR__ . '/../../public/assets/tokens.css') ?>">
 <link rel="stylesheet" href="/assets/app.css?v=<?= (int)@filemtime(__DIR__ . '/../../public/assets/app.css') ?>">
+<?php app_brand_link(); ?>
 </head>
-<body>
+<body class="brand-auth">
 <div class="auth-wrap">
   <div class="auth-card">
-    <aside class="auth-side">
-      <div>
-        <div class="brand-name"><img src="/assets/brand/covisca-logo-koyu-zemin.svg" alt="Covisca"></div>
-        <h2 class="auth-side-h">Trendyol kârını<br><span class="grad-text">kuruşuna kadar</span> gör.</h2>
-        <p style="margin-top:12px">Maliyet, kargo, komisyon ve reklam tek ekranda birleşir — panel senkron edildikçe hesap kendiliğinden akar.</p>
-      </div>
-      <div class="calc playing" id="calc" aria-hidden="true">
-        <div class="c-order">
-          <div class="c-thumb"><img src="/assets/brand/covisca-simge.svg" alt=""></div>
-          <div>
-            <div style="font-size:12.5px;font-weight:700;color:#fff">ROMA Fon Perde 300×250</div>
-            <div style="font-size:10.5px;color:#8fa0c4">Sipariş #11929168797 · Trendyol</div>
-          </div>
-          <span style="margin-left:auto;font-size:9.5px;font-weight:800;color:#7ee2a8;letter-spacing:.08em">CANLI</span>
-        </div>
-        <div class="c-row"><span>Satış tutarı</span><b>429,90 ₺</b></div>
-        <div class="c-row cost"><span>Ürün maliyeti</span><b>−142,50 ₺</b></div>
-        <div class="c-row cost"><span>Kargo (desi 4)</span><b>−34,90 ₺</b></div>
-        <div class="c-row cost"><span>Trendyol komisyonu (%12,5)</span><b>−53,74 ₺</b></div>
-        <div class="c-row cost"><span>Reklam (Beyaz Rakip)</span><b>−21,00 ₺</b></div>
-        <div class="c-total">
-          <span class="lab">NET KÂR</span>
-          <span class="v" id="calcProfit">+0,00 ₺</span>
-          <span class="c-badge">KÂRLI ✓</span>
-        </div>
-        <div class="c-foot">Bu hesap panelinde her sipariş için otomatik yapılır</div>
-      </div>
-    </aside>
+    <?php app_brand_auth_identity('Satışın net kâra nasıl dönüştüğünü gör.', 'Trendyol siparişlerinde ürün maliyetini, kargoyu ve komisyonu aynı hesapta izle.'); ?>
 
     <div class="auth-form">
-      <div class="auth-tabs">
+      <h1><?= $mode === 'register' ? 'Covisca hesabı oluştur' : 'Hesabına giriş yap' ?></h1>
+      <div class="auth-tabs" aria-label="Hesap işlemleri">
         <a class="auth-tab<?= $mode === 'login' ? ' is-active' : '' ?>" href="/giris">Giriş</a>
         <a class="auth-tab<?= $mode === 'register' ? ' is-active' : '' ?>" href="/giris?kayit=1">Kayıt</a>
       </div>
@@ -249,30 +224,7 @@ function app_login_page(PDO $db): void {
     </div>
   </div>
 </div>
-<script>
-(function () {
-  var el = document.getElementById('calc');
-  if (!el) return;
-  var target = 177.76;
-  function fmt(v) { return '+' + v.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺'; }
-  function play() {
-    el.classList.remove('playing'); void el.offsetWidth; el.classList.add('playing');
-    var p = document.getElementById('calcProfit');
-    if (!p) return;
-    var t0 = performance.now(), delay = 2200, dur = 1400;
-    p.textContent = '+0,00 ₺';
-    var iv = setInterval(function () {
-      var e = performance.now() - t0;
-      if (e < delay) return;
-      var k = Math.min(1, (e - delay) / dur);
-      p.textContent = fmt(target * k);
-      if (k >= 1) clearInterval(iv);
-    }, 50);
-  }
-  play();
-  setInterval(play, 6200);
-})();
-</script>
+
 </body>
 </html>
 <?php
