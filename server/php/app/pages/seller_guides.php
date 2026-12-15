@@ -32,8 +32,8 @@ function app_seller_resource_page(PDO $db, string $route): void {
         return;
     }
 
-    app_public_shell($guide['title'], 'rehberler', static function () use ($guide) {
-        app_seller_guide_content($guide);
+    app_public_shell($guide['title'], 'rehberler', static function () use ($guide, $route) {
+        app_seller_guide_content($guide, $route);
     }, $db, $route, $guide['description']);
 }
 
@@ -112,10 +112,20 @@ function app_seller_guides_content(): void {
     $catalog = app_seller_guide_catalog();
     ?>
     <div class="cv-resource">
-      <header class="resource-intro">
-        <h1>Trendyol satıcı rehberleri</h1>
-        <p>Fiyat, promosyon ve mağaza kârlılığı hakkında örnek hesaplar ve uygulama adımları.</p>
-        <a class="cv-btn" href="<?= COVISCA_PROFIT_GUIDE_PATH ?>">Trendyol kârını hesapla</a>
+      <header class="resource-intro resource-hero">
+        <div>
+          <h1>Trendyol satıcı rehberleri</h1>
+          <p>Fiyat vermeden, kampanyaya girmeden ve reklam bütçeni artırmadan önce kârını nasıl hesaplayacağını öğren.</p>
+          <a class="cv-btn" href="<?= COVISCA_PROFIT_GUIDE_PATH ?>">Trendyol kârını hesapla</a>
+        </div>
+        <a class="resource-feature" href="<?= COVISCA_PRICE_BAND_GUIDE_PATH ?>">
+          <span>Komisyon tarifesi örneği</span>
+          <div class="resource-feature-metrics">
+            <div><small>Mevcut sipariş kârı</small><strong>180 ₺</strong></div>
+            <div><small>Teklifte sipariş kârı</small><strong>154 ₺</strong></div>
+          </div>
+          <span class="resource-feature-link">Fiyat bandı rehberini incele <span aria-hidden="true">→</span></span>
+        </a>
       </header>
 
       <nav class="resource-topics" aria-label="Rehber konuları">
@@ -140,37 +150,84 @@ function app_seller_guides_content(): void {
     </div>
 <?php }
 
-function app_seller_guide_content(array $guide): void {
+function app_seller_guide_content(array $guide, string $route): void {
     [$actionUrl, $actionLabel] = match ($guide['next_step']) {
         'ornek' => [COVISCA_PROFIT_GUIDE_PATH . '?ornek=perde#hesaplayici', 'Perde örneğini hesaplayıcıda aç'],
         'hesap' => [COVISCA_PROFIT_GUIDE_PATH, 'Kendi sipariş kârını hesapla'],
         'magaza' => ['/giris?kayit=1', 'Mağazanı bağla'],
     };
+    $slug = substr($route, strlen(COVISCA_GUIDES_PATH) + 1);
+    $related = [];
+    foreach (app_seller_guide_catalog() as $group) {
+        if (isset($group['articles'][$slug])) {
+            $related = array_slice(array_diff_key($group['articles'], [$slug => true]), 0, 3, true);
+            break;
+        }
+    }
     ?>
     <article class="cv-resource resource-article">
-      <a href="<?= COVISCA_GUIDES_PATH ?>">Tüm satıcı rehberleri</a>
-      <header class="resource-intro">
+      <a class="resource-back" href="<?= COVISCA_GUIDES_PATH ?>">← Tüm satıcı rehberleri</a>
+      <header class="resource-intro resource-article-intro">
         <h1><?= view_e($guide['title']) ?></h1>
         <p><?= view_e($guide['description']) ?></p>
       </header>
 
-      <?php foreach ($guide['sections'] as $heading => $body): ?>
-        <section>
-          <h2><?= view_e($heading) ?></h2>
-          <p><?= view_e($body) ?></p>
-        </section>
-      <?php endforeach; ?>
+      <div class="resource-article-layout">
+        <div class="resource-prose">
+          <?php if (isset($guide['case'])): ?>
+            <dl class="resource-case" aria-label="Temsili hesap sonuçları">
+              <?php foreach ($guide['case'] as $label => $value): ?>
+                <div><dt><?= view_e($label) ?></dt><dd><?= view_e($value) ?></dd></div>
+              <?php endforeach; ?>
+            </dl>
+          <?php endif; ?>
 
-      <div class="resource-action">
-        <a class="cv-btn" href="<?= view_e($actionUrl) ?>"><?= view_e($actionLabel) ?></a>
-      </div>
-      <aside class="resource-sources" aria-label="Kaynaklar">
-        <h2>Trendyol Akademi kaynakları</h2>
-        <ul>
-          <?php foreach ($guide['sources'] as $slug => $label): ?>
-            <li><a href="https://akademi.trendyol.com/satici-bilgi-merkezi/detay/<?= rawurlencode($slug) ?>"><?= view_e($label) ?></a></li>
+          <?php $sectionNumber = 0; ?>
+          <?php foreach ($guide['sections'] as $heading => $body): ?>
+            <section id="konu-<?= ++$sectionNumber ?>">
+              <h2><?= view_e($heading) ?></h2>
+              <p><?= view_e($body) ?></p>
+            </section>
           <?php endforeach; ?>
-        </ul>
-      </aside>
+
+          <?php if (isset($guide['checklist'])): ?>
+            <section class="resource-checklist">
+              <h2>Mağazanda kontrol et</h2>
+              <ul>
+                <?php foreach ($guide['checklist'] as $item): ?><li><?= view_e($item) ?></li><?php endforeach; ?>
+              </ul>
+            </section>
+          <?php endif; ?>
+
+          <div class="resource-action">
+            <a class="cv-btn" href="<?= view_e($actionUrl) ?>"><?= view_e($actionLabel) ?></a>
+          </div>
+          <aside class="resource-sources" aria-label="Kaynaklar">
+            <h2>Trendyol Akademi kaynakları</h2>
+            <ul>
+              <?php foreach ($guide['sources'] as $source => $label): ?>
+                <li><a href="https://akademi.trendyol.com/satici-bilgi-merkezi/detay/<?= rawurlencode($source) ?>"><?= view_e($label) ?></a></li>
+              <?php endforeach; ?>
+            </ul>
+          </aside>
+        </div>
+        <aside class="resource-article-rail">
+          <nav aria-label="Bu rehberde">
+            <strong>Bu rehberde</strong>
+            <?php $sectionNumber = 0; ?>
+            <?php foreach (array_keys($guide['sections']) as $heading): ?>
+              <a href="#konu-<?= ++$sectionNumber ?>"><?= view_e($heading) ?></a>
+            <?php endforeach; ?>
+          </nav>
+          <?php if ($related): ?>
+            <nav aria-label="İlgili rehberler">
+              <strong>İlgili rehberler</strong>
+              <?php foreach ($related as $relatedSlug => $relatedGuide): ?>
+                <a href="<?= COVISCA_GUIDES_PATH . '/' . view_e($relatedSlug) ?>"><?= view_e($relatedGuide['title']) ?></a>
+              <?php endforeach; ?>
+            </nav>
+          <?php endif; ?>
+        </aside>
+      </div>
     </article>
 <?php }

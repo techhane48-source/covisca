@@ -13,6 +13,16 @@ return [
                     'Farkı kapatmak için kaç sipariş gerekir?' => 'Mevcut fiyatta 100 sipariş 18.000 ₺ bırakır. Aynı hedefi teklifin 154 ₺’lik sipariş sonucuna böl ve adedi yukarı yuvarla: 117 sipariş. Bu adet, teklifin hangi hacimde mevcut sonucu yakalayacağını gösterir.',
                     'Kendi teklifini nasıl kontrol edersin?' => 'Satıcı panelindeki fiyat ve komisyonu iki sütuna gir. Teklif kargo veya satıcı katkısını değiştiriyorsa gideri teklif sütununda güncelle. Adet eşiğini benzer bir satış dönemiyle karşılaştır.',
                 ],
+                'case' => [
+                    'Mevcut sipariş kârı' => '180 ₺',
+                    'Teklifte sipariş kârı' => '154 ₺',
+                    'Aynı kâr için gereken adet' => '117 sipariş',
+                ],
+                'checklist' => [
+                    'Satıcı panelinde ürünün teklif satırını seç. Mevcut ve önerilen fiyatı kendi komisyon oranıyla ayrı kaydet.',
+                    'Teklif fiyatında kargo veya kampanya katkısı değişiyorsa ikinci hesabı o tutarlarla güncelle.',
+                    'Gereken sipariş adedini benzer bir dönemle karşılaştır. Stok veya sevkiyat kapasitenin bu adedi karşılayıp karşılamadığına bak.',
+                ],
                 'sources' => [
                     'urun-komisyon-tarifeleri' => 'Ürün Komisyon Tarifeleri',
                     'komisyon-tutari-hesaplama' => 'Komisyon Tutarı Hesaplama',
@@ -103,6 +113,15 @@ return [
                     'Ürün hasarlı dönerse ne değişir?' => 'Örtünün ürün maliyeti 350 ₺ ise ve ürün tamamen satılamaz durumdaysa örnek kayıp 485 ₺ olur. Ürün tekrar stoğa girebiliyorsa maliyetin tamamını iade zararı olarak bir kez daha yazma.',
                     'Gerçek siparişinde hangi kayıtlara bakarsın?' => 'İade işlemindeki satış ters kaydını, komisyon hareketini, satıcıya yansıyan kargo satırlarını ve stok durumunu aynı sipariş üzerinden eşleştir. Veriler tamamlanmadan bulduğun sonucu geçici olarak izle.',
                 ],
+                'case' => [
+                    'Ürün yeniden satılabilir' => '135 ₺ kayıp',
+                    'Ürün satılamaz' => '485 ₺ kayıp',
+                ],
+                'checklist' => [
+                    'Sipariş ve paket numarasıyla satış ve iade hareketlerini eşleştir. Satışın ve komisyonun ne kadarının ters kayda alındığını kontrol et.',
+                    'Gidiş ve dönüş kargosu aynı faturadaysa iki satırı ayır. Aynı gideri hem ödeme hareketinden hem faturadan toplama.',
+                    'Ürün yeniden satılabiliyorsa stoğa dönüşü kaydet. Satılamıyorsa geri kazanabildiğin tutarı maliyetten düş.',
+                ],
                 'sources' => [
                     'iadelerde-komisyon' => 'İadelerde Komisyon',
                     'iade-surecleri' => 'İade Süreçleri',
@@ -152,6 +171,16 @@ return [
                     'Ciro ile kârı ayrı takip et' => 'Bu temsili kampanyada ücret sonrası 10 × (70 − 60) = 100 ₺ kalır. İadeler veya başka giderler varsa sonuç değişir. Reklamdan gelen ciroyu tek başına sipariş kârı gibi okumak, bütçenin gerçek etkisini göstermez.',
                     'Raporda aynı dönemi karşılaştır' => 'Harcama, reklama atfedilen siparişler ve iade kayıtları için aynı tarih aralığını seç. Ürünlerin marjı farklıysa hesabı ürün düzeyinde yap ve sonra toplamı karşılaştır.',
                 ],
+                'case' => [
+                    'Başabaş reklam maliyeti' => '70 ₺ / sipariş',
+                    'Gerçekleşen maliyet' => '60 ₺ / sipariş',
+                    'Örnek kampanya sonucu' => '100 ₺ kâr',
+                ],
+                'checklist' => [
+                    'Reklamdan önce ürünün kârını, komisyonu ve kargoyu sipariş başına kaydet.',
+                    'Aynı tarih aralığındaki reklam harcamasını ve reklama atfedilen siparişleri al. Bekleyen iadeleri işaretle.',
+                    'Sipariş maliyeti başabaş tutarına yaklaşıyorsa bütçeyi artırmadan önce hangi ürünlerin marjı düşürdüğünü incele.',
+                ],
                 'sources' => [
                     'urun-reklamlari' => 'Ürün Reklamları',
                     'reklam-raporlari' => 'Reklam Raporları',
@@ -186,6 +215,16 @@ return [
                     'Üç tutarı aynı örnekte gör' => 'Temsili bir dönemde satış toplamı 10.000 ₺, hakedişe yansıyan kesintiler 2.200 ₺ ise 7.800 ₺ hakediş kalır. Ekstrede yer almayan ürün maliyetleri 4.700 ₺ ve ayrıca ödediğin reklam 600 ₺ ise, bu sadeleştirilmiş örnekte işletme sonucu 2.500 ₺.',
                     'Aynı gideri iki kere çıkarma' => 'Reklam veya kargo zaten hakedişte düşülmüşse, aynı hareketi ayrıca gider yazma. Cari hesap satırlarını kontrol et ve bağımsız ödediğin giderleri ayır. Ödeme günü ile satış dönemini de ayrı takip et.',
                     'Tutarlar uyuşmuyorsa nereden başlarsın?' => 'Bir ödeme dönemi ve onunla eşleşen işlemleri seç. İadeleri, açık işlemleri ve dönem farklarını işaretle. Daha sonra sipariş maliyetlerini ekleyerek paranın yatmasıyla işin kârının neden farklı göründüğünü izle.',
+                ],
+                'case' => [
+                    'Dönem satış cirosu' => '10.000 ₺',
+                    'Örnek hakediş' => '7.800 ₺',
+                    'Örnek işletme sonucu' => '2.500 ₺',
+                ],
+                'checklist' => [
+                    'Satış dönemi ile banka ödeme tarihini ayrı sütunlarda tut. Ödeme raporunu aynı işlem grubu üzerinden eşleştir.',
+                    'Cari hesap ekstresindeki kesintileri işaretle. Dışarıdan ödediğin reklam veya diğer giderleri ayrı ekle.',
+                    'Maliyeti eksik barkodları tamamlayıp dönem sonucunu yeniden hesapla.',
                 ],
                 'sources' => [
                     'trendyoldan-alacaginiz-odemeler-hakedis' => 'Trendyol’dan Alacağınız Ödemeler (Hakediş)',
