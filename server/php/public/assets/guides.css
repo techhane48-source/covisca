@@ -324,3 +324,70 @@
     .resource-article-rail { position: static; }
     .resource-prose section { scroll-margin-top: 150px; }
 }
+
+.cv-guide-tools { margin-bottom: 28px; }
+.cv-guide-tools > h2 { margin-bottom: 10px; }
+.cv-guide-tools .resource-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cv-guide-tools .resource-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-decoration: none;
+    color: var(--brand-ink);
+}
+.cv-guide-tools .resource-tile strong { color: #4033a8; text-decoration: underline; text-underline-offset: .18em; }
+.cv-guide-tools .resource-tile span { line-height: 1.5; }
+.cv-guide-tools .resource-tile:hover { border-color: #9b8cec; }
+
+.cv-guide-workbook {
+    margin: 0 0 24px;
+    padding: clamp(15px, 3vw, 23px);
+    border: 1px solid #dcd5f9;
+    border-radius: 15px;
+    background: #f0edfc;
+}
+.resource-prose .cv-guide-workbook h2 { margin-top: 0; }
+.cv-guide-workbook-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+}
+.cv-guide-workbook-fields label { display: grid; gap: 4px; font-size: 13px; font-weight: 670; }
+.cv-guide-workbook-fields input {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    padding: 8px 10px;
+    border: 1px solid #d5cef4;
+    border-radius: 8px;
+    background: #fff;
+    color: var(--brand-ink);
+    font: inherit;
+    font-size: 16px;
+}
+.cv-guide-workbook-note { font-size: 13px; margin: 10px 0; }
+.cv-guide-workbook-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.cv-guide-workbook-actions .cv-btn { cursor: pointer; }
+.cv-guide-workbook-results { margin-top: 15px; }
+.cv-guide-workbook-results dl {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+    gap: 14px;
+    padding: 16px;
+    background: #201f3d;
+    color: #f8f7ff;
+    border-radius: 12px;
+}
+.cv-guide-workbook-results dt { color: #dfdaf7; font-size: 12px; line-height: 1.4; }
+.cv-guide-workbook-results dd { margin: 5px 0 0; font-size: 18px; font-weight: 750; overflow-wrap: anywhere; }
+.cv-guide-questions details { padding: 10px 0; border-bottom: 1px solid #e7e5f4; }
+.cv-guide-questions summary { font-weight: 680; cursor: pointer; }
+.cv-guide-questions details p { margin: 7px 0 0; }
+
+@media (max-width: 720px) {
+    .cv-guide-tools .resource-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 440px) {
+    .cv-guide-workbook-fields { grid-template-columns: minmax(0, 1fr); }
+}

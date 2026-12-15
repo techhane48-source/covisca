@@ -22,7 +22,8 @@ function app_public_shell(
     ?PDO $db = null,
     ?string $canonicalPath = null,
     string $description = '',
-    bool $noindex = false
+    bool $noindex = false,
+    ?string $pageScript = null
 ): void {
     if (!headers_sent()) header('Content-Type: text/html; charset=utf-8');
     $pageTitle = $title . ' · Covisca';
@@ -63,6 +64,9 @@ function app_public_shell(
 <?php endif; ?>
 <?php if ($active === 'hesaplayici'): ?>
 <script src="/assets/profit-calculator.js?v=<?= (int)filemtime(__DIR__ . '/../../public/assets/profit-calculator.js') ?>" defer></script>
+<?php endif; ?>
+<?php if ($pageScript !== null): ?>
+<script src="/assets/<?= view_e($pageScript) ?>?v=<?= (int)filemtime(__DIR__ . '/../../public/assets/' . $pageScript) ?>" defer></script>
 <?php endif; ?>
 <?php if ($active === 'anasayfa'): ?>
 <script src="/assets/finance-chart.js?v=<?= (int)filemtime(__DIR__ . '/../../public/assets/finance-chart.js') ?>" defer></script>

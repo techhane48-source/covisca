@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/public_info.php';
+require_once __DIR__ . '/../guide_workbooks.php';
 
 function app_seller_resource_page(PDO $db, string $route): void {
     if ($route === COVISCA_PROFIT_GUIDE_PATH) {
@@ -32,9 +33,10 @@ function app_seller_resource_page(PDO $db, string $route): void {
         return;
     }
 
-    app_public_shell($guide['seo_title'] ?? $guide['title'], 'rehberler', static function () use ($guide, $route) {
-        app_seller_guide_content($guide, $route);
-    }, $db, $route, $guide['description']);
+    $workbook = app_guide_workbook($route);
+    app_public_shell($guide['seo_title'] ?? $guide['title'], 'rehberler', static function () use ($guide, $route, $workbook) {
+        app_seller_guide_content($guide, $route, $workbook);
+    }, $db, $route, $guide['description'], pageScript: $workbook === null ? null : 'guide-workbook.js');
 }
 
 function app_profit_calculator_content(): void { ?>
@@ -128,6 +130,21 @@ function app_seller_guides_content(): void {
         </a>
       </header>
 
+      <section class="cv-guide-tools" aria-labelledby="guide-tools-heading">
+        <h2 id="guide-tools-heading">Satıcının hesaplama araçları</h2>
+        <div class="resource-grid">
+          <a class="cv-card resource-tile" href="<?= COVISCA_GUIDES_PATH ?>/trendyol-iade-kargo-zarari#uygulamali-hesap">
+            <strong>İade zararını hesapla</strong><span>İade başına kaybı ve her gönderiye düşen payı gör.</span>
+          </a>
+          <a class="cv-card resource-tile" href="<?= COVISCA_GUIDES_PATH ?>/trendyol-reklam-karliligi#uygulamali-hesap">
+            <strong>Başa baş ROAS’ı bul</strong><span>Reklam maliyetini ürününün bıraktığı kârla karşılaştır.</span>
+          </a>
+          <a class="cv-card resource-tile" href="<?= COVISCA_GUIDES_PATH ?>/trendyol-hakedis-ciro-net-kar-farki#uygulamali-hesap">
+            <strong>Hakediş farkını hesapla</strong><span>Ekstredeki hareketleri banka ödemesiyle karşılaştır.</span>
+          </a>
+        </div>
+      </section>
+
       <nav class="resource-topics" aria-label="Rehber konuları">
         <?php foreach ($catalog as $id => $group): ?>
           <a href="#<?= view_e($id) ?>"><?= view_e($group['title']) ?></a>
@@ -150,7 +167,7 @@ function app_seller_guides_content(): void {
     </div>
 <?php }
 
-function app_seller_guide_content(array $guide, string $route): void {
+function app_seller_guide_content(array $guide, string $route, ?array $workbook): void {
     [$actionUrl, $actionLabel] = match ($guide['next_step']) {
         'ornek' => [COVISCA_PROFIT_GUIDE_PATH . '?ornek=perde#hesaplayici', 'Perde örneğini hesaplayıcıda aç'],
         'hesap' => [COVISCA_PROFIT_GUIDE_PATH, 'Kendi sipariş kârını hesapla'],
@@ -174,6 +191,7 @@ function app_seller_guide_content(array $guide, string $route): void {
 
       <div class="resource-article-layout">
         <div class="resource-prose">
+          <?php if ($workbook !== null): app_guide_workbook_content($workbook); endif; ?>
           <?php if (isset($guide['case'])): ?>
             <dl class="resource-case" aria-label="Temsili hesap sonuçları">
               <?php foreach ($guide['case'] as $label => $value): ?>
@@ -199,6 +217,15 @@ function app_seller_guide_content(array $guide, string $route): void {
             </section>
           <?php endif; ?>
 
+          <?php if ($workbook !== null): ?>
+            <section class="cv-guide-questions">
+              <h2>Sık sorulanlar</h2>
+              <?php foreach ($workbook['questions'] as $question => $answer): ?>
+                <details><summary><?= view_e($question) ?></summary><p><?= view_e($answer) ?></p></details>
+              <?php endforeach; ?>
+            </section>
+          <?php endif; ?>
+
           <div class="resource-action">
             <a class="cv-btn" href="<?= view_e($actionUrl) ?>"><?= view_e($actionLabel) ?></a>
           </div>
@@ -214,6 +241,7 @@ function app_seller_guide_content(array $guide, string $route): void {
         <aside class="resource-article-rail">
           <nav aria-label="Bu rehberde">
             <strong>Bu rehberde</strong>
+            <?php if ($workbook !== null): ?><a href="#uygulamali-hesap">Hesaplayıcı</a><?php endif; ?>
             <?php $sectionNumber = 0; ?>
             <?php foreach (array_keys($guide['sections']) as $heading): ?>
               <a href="#konu-<?= ++$sectionNumber ?>"><?= view_e($heading) ?></a>
