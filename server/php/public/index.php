@@ -195,6 +195,11 @@ if ($route === COVISCA_PROFIT_GUIDE_PATH || $route === COVISCA_GUIDES_PATH
     app_seller_resource_page($db, $route);
     exit;
 }
+if ($route === COVISCA_ANALYTICS_PATH || $route === COVISCA_COST_PATH) {
+    require_once __DIR__ . '/../app/pages/product_public.php';
+    app_public_product_page($db, $route);
+    exit;
+}
 if ($route === '/hakkimizda') {
     require_once __DIR__ . '/../app/pages/public_info.php';
     app_about_page($db);

@@ -49,13 +49,10 @@ function app_public_shell(
 <meta property="og:site_name" content="Covisca">
 <meta property="og:locale" content="tr_TR">
 <?php endif; ?>
-<?php if ($canonicalPath === '/'): ?>
-<script type="application/ld+json"><?= json_encode([
-    '@context' => 'https://schema.org',
-    '@type' => 'WebSite',
-    'name' => 'Covisca',
-    'url' => $canonical,
-], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?></script>
+<?php if ($canonicalPath !== null && !$noindex): ?>
+<script type="application/ld+json"><?= json_encode(
+    app_public_schema($canonicalPath, $title), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG
+) ?></script>
 <?php endif; ?>
 <link rel="stylesheet" href="/assets/tokens.css?v=<?= (int)@filemtime(__DIR__ . '/../../public/assets/tokens.css') ?>">
 <link rel="stylesheet" href="/assets/app.css?v=<?= (int)@filemtime(__DIR__ . '/../../public/assets/app.css') ?>">
@@ -75,7 +72,7 @@ function app_public_shell(
 <header class="cv-head"><div class="cv-head-in">
   <a class="cv-brand" href="/" aria-label="Covisca ana sayfa"><img src="/assets/brand/covisca-logo-koyu-zemin.svg" alt="Covisca"></a>
   <nav class="cv-nav" aria-label="Site menüsü">
-    <a href="/#nasil">Nasıl çalışır</a>
+    <a href="<?= COVISCA_ANALYTICS_PATH ?>"<?= $active === 'cozumler' ? ' class="cv-on"' : '' ?><?= $canonicalPath === COVISCA_ANALYTICS_PATH ? ' aria-current="page"' : '' ?>>Kâr analizi</a>
     <a href="/fiyat"<?= $active === 'fiyat' ? ' class="cv-on" aria-current="page"' : '' ?>>Paketler</a>
     <a href="<?= COVISCA_GUIDES_PATH ?>"<?= $active === 'rehberler' ? ' class="cv-on"' : '' ?><?= $canonicalPath === COVISCA_GUIDES_PATH ? ' aria-current="page"' : '' ?>>Rehberler</a>
     <a href="/yardim"<?= $active === 'yardim' ? ' class="cv-on"' : '' ?><?= $canonicalPath === '/yardim' ? ' aria-current="page"' : '' ?>>Yardım</a>
@@ -92,7 +89,7 @@ function app_public_shell(
     <?php if ($band !== ''): ?><div class="cv-band" style="margin-top:12px;background:#fff;border-radius:10px;padding:10px 14px;display:inline-block"><?= $band ?></div><?php endif; ?>
   </div>
   <div><h4>ÜRÜN</h4>
-    <a href="<?= COVISCA_PROFIT_GUIDE_PATH ?>">Trendyol kâr hesaplama</a><a href="<?= COVISCA_GUIDES_PATH ?>">Satıcı rehberleri</a><a href="/fiyat">Fiyatlandırma</a><a href="/yardim">Yardım Merkezi</a><a href="/giris">Giriş / Kayıt</a><a href="/panel/destek">Destek</a>
+    <a href="<?= COVISCA_ANALYTICS_PATH ?>">Trendyol kâr analizi</a><a href="<?= COVISCA_COST_PATH ?>">Ürün maliyeti takibi</a><a href="<?= COVISCA_PROFIT_GUIDE_PATH ?>">Trendyol kâr hesaplama</a><a href="<?= COVISCA_GUIDES_PATH ?>">Satıcı rehberleri</a><a href="/fiyat">Fiyatlandırma</a><a href="/yardim">Yardım Merkezi</a><a href="/giris">Giriş / Kayıt</a><a href="/panel/destek">Destek</a>
   </div>
   <div><h4>HUKUKİ</h4>
     <a href="/hukuki">Hukuki belgeler</a>
@@ -197,6 +194,34 @@ function app_home_page(PDO $db): void {
     <p><a href="<?= COVISCA_PROFIT_GUIDE_PATH ?>">Trendyol kârını ücretsiz hesapla</a></p>
   </section>
 
+  <section class="cv-section" aria-labelledby="cv-calisma-baslik">
+    <h2 id="cv-calisma-baslik">Satış verilerinden hangi kararları çıkarabilirsin?</h2>
+    <div class="cv-grid g2">
+      <article class="cv-card cv-info-block">
+        <h3>Hangi ürün ciro yapıyor, hangisi kâr bırakıyor?</h3>
+        <p>Ürün ve siparişleri satış tutarı, maliyet ve kesintilerle birlikte incele. Kârlı görünen bir ürünün reklam veya iade giderinden sonra mağazaya ne bıraktığını değerlendir.</p>
+        <a href="<?= COVISCA_ANALYTICS_PATH ?>">Trendyol kâr analizini incele</a>
+      </article>
+      <article class="cv-card cv-info-block">
+        <h3>Hangi varyantın alış maliyeti eksik?</h3>
+        <p>Aynı modelin farklı barkodları farklı maliyetlere sahip olabilir. Ürün maliyetlerini ayrı kaydet, toplu dosyayla güncelle ve raporu etkileyen eksikleri kontrol et.</p>
+        <a href="<?= COVISCA_COST_PATH ?>">Trendyol ürün maliyetlerini nasıl takip edersin?</a>
+      </article>
+    </div>
+  </section>
+  <section class="cv-section cv-discovery">
+    <div>
+      <h2>600 ₺ mi, düşük komisyonlu 550 ₺ mi?</h2>
+      <p>Örnek bir perdede ilk fiyat 180 ₺, teklif edilen fiyat 154 ₺ sipariş kârı bırakıyor. Teklife geçince aynı toplam kâr için 100 yerine 117 satış gerekiyor.</p>
+      <a class="cv-btn" href="<?= COVISCA_PROFIT_GUIDE_PATH ?>?ornek=perde#hesaplayici">Örneği hesaplayıcıda aç</a>
+    </div>
+    <ul class="cv-link-list">
+      <li><a href="<?= COVISCA_PRICE_BAND_GUIDE_PATH ?>">Komisyon bandı ne zaman avantajlı?</a></li>
+      <li><a href="/rehberler/trendyol-iade-kargo-zarari">Bir Trendyol iadesi kaça mal olur?</a></li>
+      <li><a href="/rehberler/trendyol-hakedis-ciro-net-kar-farki">Hakediş ile net kâr arasındaki fark</a></li>
+    </ul>
+  </section>
+
   <?php if ($plans): ?>
     <section class="cv-section">
       <h2>Mağazana uygun paket</h2>
@@ -269,6 +294,18 @@ function app_about_page(PDO $db): void {
             <a href="/iletisim">Covisca ile iletişime geç</a>
           </section>
         </div>
+        <section class="cv-card cv-info-block cv-public-section">
+          <h2>Covisca kimler için?</h2>
+          <p>Siparişleri Trendyol’da, maliyetleri Excel’de, reklam giderlerini ayrı raporlarda takip eden mağazalar için. Özellikle aynı ürünün farklı ölçü, renk veya paketlerde farklı maliyet taşıdığı kataloglarda barkod bazında takip işe yarar.</p>
+          <h3>İlk mağaza raporu nasıl oluşur?</h3>
+          <ol class="cv-readable-list">
+            <li>Mağazanı bağla ve aktarılan ilk siparişleri satıcı panelinle karşılaştır.</li>
+            <li>Maliyetleri barkodla eşleştir. Eksik maliyetli kayıtları raporu yorumlamadan önce kontrol et.</li>
+            <li>Siparişlerin kârını gördükten sonra reklam, iade ve diğer dönem giderlerinin mağaza sonucuna etkisini incele.</li>
+          </ol>
+          <p>Covisca bağımsız bir abonelik ürünüdür. Trendyol mağaza verilerine izin verdiğin bağlantı üzerinden erişir.</p>
+          <a href="/rehberler/trendyol-magazasi-coviscaya-nasil-baglanir">Mağaza bağlantısı adımlarını gör</a>
+        </section>
       </div>
     <?php }, $db, '/hakkimizda',
         'Covisca’nın Trendyol satıcıları için sipariş, ürün maliyeti ve mağaza kârlılığı verilerini nasıl bir araya getirdiğini öğren.');
@@ -306,6 +343,14 @@ function app_contact_page(PDO $db): void {
             <a href="/hukuki">Abonelik ve gizlilik belgelerini incele</a>
           </section>
         </div>
+        <section class="cv-card cv-info-block cv-public-section">
+          <h2>Talebine göre hangi yolu kullanmalısın?</h2>
+          <dl class="cv-detail-list">
+            <div><dt>Mağaza bağlantısı veya senkronizasyon</dt><dd>Mağaza adını ve ekranda gördüğün hata metnini belirt. <a href="/rehberler/trendyol-magazasi-coviscaya-nasil-baglanir">Bağlantı adımlarını kontrol et</a>.</dd></div>
+            <div><dt>Ürün maliyeti veya kâr raporu</dt><dd>İlgili barkodu, tarih aralığını ve sorunun göründüğü ekranı belirt. <a href="<?= COVISCA_COST_PATH ?>">Maliyet eşleştirme akışını incele</a>.</dd></div>
+            <div><dt>Abonelik, ödeme veya iade</dt><dd>Hesabına bağlı e-posta adresini ve varsa ödeme referansını ekle. <a href="/hukuki/refund">İptal ve iade koşullarını incele</a>.</dd></div>
+          </dl>
+        </section>
       </div>
     <?php }, $db, '/iletisim',
         'Covisca e-posta, telefon ve destek kanallarına ulaş. Trendyol mağaza bağlantısı, abonelik, ödeme ve iade talepleri için destek al.');
@@ -383,10 +428,38 @@ function app_pricing_page(PDO $db): void {
           <?php endforeach; ?>
         </div>
 
+        <?php if (count($plans) > 1): ?>
+          <section class="cv-card cv-info-block cv-public-section">
+            <h2>Paketleri karşılaştır</h2>
+            <div class="table-wrap cv-compare-wrap" role="region" aria-label="Paket karşılaştırması" tabindex="0">
+              <table class="cv-compare-table">
+                <thead><tr><th scope="col">Paket kapsamı</th>
+                  <?php foreach ($plans as $plan): ?><th scope="col"><?= view_e($plan['name']) ?></th><?php endforeach; ?>
+                </tr></thead>
+                <tbody>
+                  <tr><th scope="row">Kâr raporu geçmişi</th>
+                    <?php foreach ($plans as $plan): $days = $reportDaysByPlan[(int)$plan['id']] ?? 0; ?>
+                      <td><?= $days > 0 ? number_format($days, 0, ',', '.') . ' güne kadar' : 'Paket detayını incele' ?></td>
+                    <?php endforeach; ?>
+                  </tr>
+                  <?php foreach (['reports.advanced', 'export.excel', 'promo.tools', 'reports.penalty_detail'] as $key): ?>
+                    <tr><th scope="row"><?= view_e(sub_feature_label($key)) ?></th>
+                      <?php foreach ($plans as $plan): ?>
+                        <td><?= in_array($key, $featuresByPlan[(int)$plan['id']] ?? [], true) ? 'Dahil' : 'Dahil değil' ?></td>
+                      <?php endforeach; ?>
+                    </tr>
+                  <?php endforeach; ?>
+                </tbody>
+              </table>
+            </div>
+            <p>Paket seçerken geçmiş rapor ihtiyacına ve kullandığın analizlere bak. Birden fazla mağaza yönetiyorsan abonelik mağaza bazında açılır.</p>
+          </section>
+        <?php endif; ?>
         <section class="cv-card cv-info-block cv-public-section">
           <h2>Deneme ve abonelik</h2>
           <dl class="cv-detail-list">
             <div><dt>Deneme için kart gerekir mi?</dt><dd>Denemede kart bilgisi alınmaz. Süre sonunda otomatik ödeme yapılmaz.</dd></div>
+            <div><dt>Denemede ilk hangi adımları atabilirim?</dt><dd>Mağazanı bağla, birkaç ürünün maliyetini ekle ve aynı siparişleri Trendyol paneliyle karşılaştır. <a href="<?= COVISCA_ANALYTICS_PATH ?>">Kâr analizi örneğini incele</a>.</dd></div>
             <div><dt>Abonelik nasıl yenilenir?</dt><dd>Mevcut dönem sona erdiğinde yenileme için yeni sipariş ve onay gerekir.</dd></div>
             <div><dt>İptal veya iade için nereye başvururum?</dt><dd>Abonelik ekranını kullanabilir veya <a href="/iletisim">destek ekibine ulaşabilirsin</a>. Koşullar <a href="/hukuki/subscription">Abonelik Sözleşmesi</a> ve <a href="/hukuki/refund">İptal ve İade Politikası</a> sayfalarında yer alır.</dd></div>
           </dl>
