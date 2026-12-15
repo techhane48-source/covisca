@@ -32,7 +32,7 @@ function app_seller_resource_page(PDO $db, string $route): void {
         return;
     }
 
-    app_public_shell($guide['title'], 'rehberler', static function () use ($guide, $route) {
+    app_public_shell($guide['seo_title'] ?? $guide['title'], 'rehberler', static function () use ($guide, $route) {
         app_seller_guide_content($guide, $route);
     }, $db, $route, $guide['description']);
 }

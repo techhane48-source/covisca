@@ -107,11 +107,13 @@ return [
         'articles' => [
             'trendyol-iade-kargo-zarari' => [
                 'title' => 'Trendyol iadesinde sipariş başına ne kadar zarar ediyorum?',
+                'seo_title' => 'Trendyol İade Kargo Bedeli ve Zarar Hesaplama',
                 'description' => 'İadeye dönen bir siparişte kargo, geri dönen komisyon ve yeniden satılabilir stok üzerinden maliyet hesabı yap.',
                 'sections' => [
-                    'Yeniden satılabilir bir ürün örneği' => 'Temsili bir koltuk örtüsü iadesinde satışın ve komisyonun tamamı ters kayda alınmış, ürün yeniden satılabilir durumda olsun. Ekstrede 65 ₺ gidiş kargosu, 58 ₺ dönüş kargosu ve 12 ₺ paketleme gideri kaldıysa iade sonucu 135 ₺ kayıptır.',
+                    'Yeniden satılabilir bir ürün örneği' => 'Temsili bir koltuk örtüsü iadesinde satışın ve komisyonun tamamı ters kayda alınmış, ürün yeniden satılabilir durumda olsun. Ekstrede 65 ₺ gidiş ve 58 ₺ dönüş kargosu, mağaza kayıtlarında ayrıca 12 ₺ paketleme gideri kaldıysa iade sonucu 135 ₺ kayıptır.',
                     'Ürün hasarlı dönerse ne değişir?' => 'Örtünün ürün maliyeti 350 ₺ ise ve ürün tamamen satılamaz durumdaysa örnek kayıp 485 ₺ olur. Ürün tekrar stoğa girebiliyorsa maliyetin tamamını iade zararı olarak bir kez daha yazma.',
-                    'Gerçek siparişinde hangi kayıtlara bakarsın?' => 'İade işlemindeki satış ters kaydını, komisyon hareketini, satıcıya yansıyan kargo satırlarını ve stok durumunu aynı sipariş üzerinden eşleştir. Veriler tamamlanmadan bulduğun sonucu geçici olarak izle.',
+                    'İade kargo bedelini nereden kontrol edersin?' => 'Gerçek iade kargo bedelini kargo faturasındaki taşıma kaydından kontrol et. Sipariş veya paket numarasıyla satış ters kaydını, komisyon hareketini ve varsa iki yönün kargosunu eşleştir. İzlediğin ekstre ile kargo faturasında aynı kesinti görünüyorsa tek defa say.',
+                    'İade maliyetini satış dönemine nasıl yayarsın?' => 'Örnek olarak 100 gönderinin 8’i geri dönüyor ve her tamamlanmış iade ortalama 135 ₺ kayıp bırakıyorsa toplam iade kaybı 1.080 ₺, gönderilen sipariş başına etkisi 10,80 ₺ olur. Bu ortalamayı marj planında kullan. Açık iadeleri tamamlananlardan ayır ve hasarlı dönüşlerin maliyetini ayrıca izle.',
                 ],
                 'case' => [
                     'Ürün yeniden satılabilir' => '135 ₺ kayıp',
@@ -165,10 +167,12 @@ return [
         'articles' => [
             'trendyol-reklam-karliligi' => [
                 'title' => 'Trendyol reklamı satış getiriyor ama kâr bırakıyor mu?',
+                'seo_title' => 'Trendyol Reklam Kârlılığı ve Başa Baş ROAS Hesabı',
                 'description' => 'Reklam öncesi sipariş kârından başlayarak sipariş başına başabaş reklam maliyetini hesapla.',
                 'sections' => [
                     'Önce reklamsız siparişin ne bıraktığını bul' => 'Bir örtü siparişi reklam hariç tüm giderlerden sonra 70 ₺ bırakıyorsa, örnekte sipariş başına başabaş reklam maliyeti 70 ₺’dir. 600 ₺ harcama karşılığında 10 sipariş geldiğinde reklam maliyeti sipariş başına 60 ₺ olur.',
                     'Ciro ile kârı ayrı takip et' => 'Bu temsili kampanyada ücret sonrası 10 × (70 − 60) = 100 ₺ kalır. İadeler veya başka giderler varsa sonuç değişir. Reklamdan gelen ciroyu tek başına sipariş kârı gibi okumak, bütçenin gerçek etkisini göstermez.',
+                    'Başa baş ROAS nasıl hesaplanır?' => 'Örnek sipariş cirosu 350 ₺ ve reklam öncesi sipariş kârı 70 ₺ ise aynı ciro bazında başa baş ROAS 350 ÷ 70, yani 5 kattır. Bu örnekte 10 siparişin cirosu 3.500 ₺, reklam harcaması 600 ₺ ise gerçekleşen ROAS yaklaşık 5,83 kattır. İade etkisi, ürün karması veya ölçüm dönemi değiştiğinde eşiği yeniden hesapla.',
                     'Raporda aynı dönemi karşılaştır' => 'Harcama, reklama atfedilen siparişler ve iade kayıtları için aynı tarih aralığını seç. Ürünlerin marjı farklıysa hesabı ürün düzeyinde yap ve sonra toplamı karşılaştır.',
                 ],
                 'case' => [
@@ -210,11 +214,13 @@ return [
         'articles' => [
             'trendyol-hakedis-ciro-net-kar-farki' => [
                 'title' => 'Trendyol hakedişi, ciro ve net kâr arasındaki fark nedir?',
+                'seo_title' => 'Trendyol Hakediş Hesaplama: Ciro ve Net Kâr Farkı',
                 'description' => 'Satış cirosundan hesaba yansıyan hakedişe ve ürün maliyeti sonrası kâra aynı örnek üzerinden ulaş.',
                 'sections' => [
                     'Üç tutarı aynı örnekte gör' => 'Temsili bir dönemde satış toplamı 10.000 ₺, hakedişe yansıyan kesintiler 2.200 ₺ ise 7.800 ₺ hakediş kalır. Ekstrede yer almayan ürün maliyetleri 4.700 ₺ ve ayrıca ödediğin reklam 600 ₺ ise, bu sadeleştirilmiş örnekte işletme sonucu 2.500 ₺.',
                     'Aynı gideri iki kere çıkarma' => 'Reklam veya kargo zaten hakedişte düşülmüşse, aynı hareketi ayrıca gider yazma. Cari hesap satırlarını kontrol et ve bağımsız ödediğin giderleri ayır. Ödeme günü ile satış dönemini de ayrı takip et.',
                     'Tutarlar uyuşmuyorsa nereden başlarsın?' => 'Bir ödeme dönemi ve onunla eşleşen işlemleri seç. İadeleri, açık işlemleri ve dönem farklarını işaretle. Daha sonra sipariş maliyetlerini ekleyerek paranın yatmasıyla işin kârının neden farklı göründüğünü izle.',
+                    'Hakediş kontrolü için bir tablo aç' => 'Sipariş veya paket numarası, satış tarihi, ödeme tarihi, işlem türü, ekstre tutarı ve ürün maliyeti sütunlarını ayır. Örneğin satış bu hafta, ilgili ödeme sonraki hafta ise iki tarih aynı kayıtta kalır. Böylece haftalık nakit toplamıyla satılan ürünlerin kârlılığını ayrı karşılaştırabilirsin.',
                 ],
                 'case' => [
                     'Dönem satış cirosu' => '10.000 ₺',
