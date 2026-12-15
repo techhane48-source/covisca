@@ -291,9 +291,9 @@ if ($route === '/yardim' || str_starts_with($route, '/yardim/')) {
     app_help_page($db, $route === '/yardim' ? '' : substr($route, strlen('/yardim/')));
     exit;
 }
-if (str_starts_with($route, '/hukuki/')) {
+if ($route === '/hukuki' || str_starts_with($route, '/hukuki/')) {
     require_once __DIR__ . '/../app/pages/public_info.php';
-    app_legal_page($db, substr($route, strlen('/hukuki/')));
+    app_legal_page($db, $route === '/hukuki' ? '' : substr($route, strlen('/hukuki/')));
     exit;
 }
 

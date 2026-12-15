@@ -21,18 +21,22 @@ function app_public_shell(
     callable $content,
     ?PDO $db = null,
     ?string $canonicalPath = null,
-    string $description = ''
+    string $description = '',
+    bool $noindex = false
 ): void {
     if (!headers_sent()) header('Content-Type: text/html; charset=utf-8');
     $pageTitle = $title . ' · Covisca';
     $canonical = $canonicalPath === null ? null : COVISCA_SEO_ORIGIN . $canonicalPath;
     $ci = ($db instanceof PDO) ? company_info($db) : [];
     $band = ($db instanceof PDO) ? payment_logos_html($db) : '';
+    $footerEmail = $db instanceof PDO ? trim((string)exp_setting($db, 'support_email')) : '';
+    $footerPhone = trim((string)($ci['company_phone'] ?? ''));
     ?>
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#0B1220">
 <title><?= view_e($pageTitle) ?></title>
+<?php if ($noindex): ?><meta name="robots" content="noindex"><?php endif; ?>
 <?php if ($description !== ''): ?>
 <meta name="description" content="<?= view_e($description) ?>">
 <meta property="og:description" content="<?= view_e($description) ?>">
@@ -74,7 +78,8 @@ function app_public_shell(
     <a href="/#nasil">Nasıl çalışır</a>
     <a href="/fiyat"<?= $active === 'fiyat' ? ' class="cv-on" aria-current="page"' : '' ?>>Paketler</a>
     <a href="<?= COVISCA_GUIDES_PATH ?>"<?= $active === 'rehberler' ? ' class="cv-on"' : '' ?><?= $canonicalPath === COVISCA_GUIDES_PATH ? ' aria-current="page"' : '' ?>>Rehberler</a>
-    <a href="/yardim"<?= $active === 'yardim' ? ' class="cv-on" aria-current="page"' : '' ?>>Yardım</a>
+    <a href="/yardim"<?= $active === 'yardim' ? ' class="cv-on"' : '' ?><?= $canonicalPath === '/yardim' ? ' aria-current="page"' : '' ?>>Yardım</a>
+    <a href="/hakkimizda"<?= $active === 'hakkimizda' ? ' class="cv-on" aria-current="page"' : '' ?>>Hakkımızda</a>
     <a href="/iletisim"<?= $active === 'iletisim' ? ' class="cv-on" aria-current="page"' : '' ?>>İletişim</a>
   </nav>
   <div class="cv-account"><a href="/giris">Giriş yap</a><a class="cv-cta" href="/giris?kayit=1">Ücretsiz dene</a></div>
@@ -90,16 +95,17 @@ function app_public_shell(
     <a href="<?= COVISCA_PROFIT_GUIDE_PATH ?>">Trendyol kâr hesaplama</a><a href="<?= COVISCA_GUIDES_PATH ?>">Satıcı rehberleri</a><a href="/fiyat">Fiyatlandırma</a><a href="/yardim">Yardım Merkezi</a><a href="/giris">Giriş / Kayıt</a><a href="/panel/destek">Destek</a>
   </div>
   <div><h4>HUKUKİ</h4>
+    <a href="/hukuki">Hukuki belgeler</a>
     <a href="/hukuki/privacy">Gizlilik Politikası</a><a href="/hukuki/kvkk">KVKK Aydınlatma Metni</a><a href="/hukuki/cookie">Çerez Politikası</a>
     <a href="/hukuki/terms">Kullanım Koşulları</a><a href="/hukuki/subscription">Abonelik Sözleşmesi</a>
     <a href="/hukuki/distance_sales">Mesafeli Satış</a><a href="/hukuki/digital_delivery">Teslimat Koşulları</a><a href="/hukuki/refund">İptal / İade</a>
   </div>
   <div><h4>İLETİŞİM</h4>
     <a href="/hakkimizda">Hakkımızda</a><a href="/iletisim">İletişim</a>
-    <a href="mailto:info@covisca.com">info@covisca.com</a>
-    <a href="tel:05449147647">0544 914 76 47</a>
+    <?php if ($footerEmail !== ''): ?><a href="mailto:<?= view_e($footerEmail) ?>"><?= view_e($footerEmail) ?></a><?php endif; ?>
+    <?php if ($footerPhone !== ''): ?><a href="tel:<?= view_e(preg_replace('/[^+0-9]/', '', $footerPhone)) ?>"><?= view_e($footerPhone) ?></a><?php endif; ?>
     <?php if (trim((string)($ci['company_address'] ?? '')) !== ''): ?><p style="font-size:12px;line-height:1.7;margin:6px 0 0"><?= view_e((string)$ci['company_address']) ?></p><?php endif; ?>
-    <?php if (trim((string)($ci['company_tax_no'] ?? '')) !== ''): ?><p style="font-size:12px;margin:2px 0 0">VKN: <?= view_e((string)$ci['company_tax_no']) ?> · Pendik VD</p><?php endif; ?>
+    <?php if (trim((string)($ci['company_tax_no'] ?? '')) !== ''): ?><p style="font-size:12px;margin:2px 0 0">VKN: <?= view_e((string)$ci['company_tax_no']) ?><?= trim((string)($ci['company_tax_office'] ?? '')) !== '' ? ' · ' . view_e($ci['company_tax_office']) . ' VD' : '' ?></p><?php endif; ?>
   </div>
 </div>
 <div class="cv-copy">© <?= date('Y') ?> Covisca · Ümit Aslan. Tüm hakları saklıdır.</div>
@@ -209,215 +215,306 @@ function app_home_page(PDO $db): void {
     'Trendyol mağazanı bağla. Sipariş bazında net kârı, komisyon ve kargo kesintilerini, ürün maliyetlerini ve reklam giderlerini Covisca’da takip et.');
 }
 
-/** /hakkimizda — iyzico başvuru gereksinimi. */
+/** Yayındaki şirket bilgileri yönetim panelinden gelir. */
+function app_public_company_details(array $company): void {
+    $tax = implode(' / ', array_filter([trim($company['company_tax_office'] ?? ''), trim($company['company_tax_no'] ?? '')]));
+    $fields = [
+        'Ticari unvan' => $company['company_title'] ?? '',
+        'Adres' => $company['company_address'] ?? '',
+        (trim($company['company_tax_no'] ?? '') === '' ? 'Vergi dairesi' : 'Vergi dairesi / no') => $tax,
+        'Ticari sicil no' => $company['company_registry_no'] ?? '',
+        'KEP' => $company['company_kep'] ?? '',
+    ];
+    ?>
+    <dl class="cv-detail-list">
+      <?php foreach ($fields as $label => $value): ?>
+        <?php if (trim($value) !== ''): ?>
+          <div><dt><?= view_e($label) ?></dt><dd><?= view_e($value) ?></dd></div>
+        <?php endif; ?>
+      <?php endforeach; ?>
+    </dl>
+<?php }
+
 function app_about_page(PDO $db): void {
-    $ci = company_info($db);
+    $company = company_info($db);
     $about = trim((string)exp_setting($db, 'about_text'));
-    app_public_shell('Hakkımızda', 'hakkimizda', static function () use ($ci, $db, $about) { ?>
-  <div class="card">
-    <h1 style="margin:0 0 10px;font-size:26px">Hakkımızda</h1>
-    <?php if ($about !== ''): ?>
-      <div style="white-space:pre-wrap;line-height:1.8"><?= view_e($about) ?></div>
-    <?php else: ?>
-    <p style="line-height:1.8">Covisca; Trendyol satıcılarının sipariş, maliyet ve kâr verilerini tek panelde
-       birleştiren bir <strong>dijital abonelik (SaaS) hizmetidir</strong>. Hizmetimiz aylık/yıllık abonelikle sunulur;
-       tüm veriler müşteriye aittir ve KVKK kapsamında korunur.</p>
-    <?php endif; ?>
-    <h3 style="margin-top:16px">Şirket bilgileri</h3>
-    <?php if (trim((string)$ci['company_title']) !== ''): ?>
-      <p class="small" style="line-height:1.9">
-        <strong><?= view_e((string)$ci['company_title']) ?></strong><br>
-        <?= view_e((string)$ci['company_address']) ?><br>
-        Vergi Dairesi/No: <?= view_e((string)$ci['company_tax_office']) ?> / <?= view_e((string)$ci['company_tax_no']) ?><br>
-        MERSİS/Sicil: <?= view_e((string)$ci['company_registry_no']) ?><br>
-        Telefon: <?= view_e((string)$ci['company_phone']) ?> · E-posta: <?= view_e((string)exp_setting($db, 'support_email')) ?>
-        <?php if (trim((string)$ci['company_kep']) !== ''): ?><br>KEP: <?= view_e((string)$ci['company_kep']) ?><?php endif; ?>
-      </p>
-    <?php else: ?>
-      <p class="small muted">Şirket bilgileri yayınlanmak üzere hazırlanıyor. Sorularınız için:
-        <?= view_e((string)exp_setting($db, 'support_email')) ?></p>
-    <?php endif; ?>
-    <p class="small" style="margin-top:14px">Destek ve iş modeli: <a href="/iletisim">İletişim</a> ·
-       Fiyatlar: <a href="/fiyat">Fiyatlandırma</a></p>
-  </div>
-<?php }, $db, '/hakkimizda',
-    'Covisca’nın Trendyol satıcıları için sipariş, maliyet ve kârlılık verilerini nasıl bir araya getirdiğini öğren.');
+    app_public_shell('Hakkımızda | Trendyol Kârlılık Analizi', 'hakkimizda', static function () use ($company, $about) { ?>
+      <div class="cv-public-page">
+        <header class="cv-public-hero cv-public-hero-split">
+          <div>
+            <h1>Covisca hakkında</h1>
+            <p>Trendyol mağazanda hangi ürünün kazandırdığını ve hangi giderin kârını düşürdüğünü sipariş verilerinle gör.</p>
+            <a class="cv-btn" href="/fiyat">Paketleri incele</a>
+          </div>
+          <div class="cv-profit-flow">
+            <span>Satış tutarı</span>
+            <span>Ürün maliyeti, komisyon ve kargo</span>
+            <strong>Sipariş kârı</strong>
+          </div>
+        </header>
+        <div class="cv-info-grid">
+          <section class="cv-card cv-info-block">
+            <h2>Covisca ne yapar?</h2>
+            <?php if ($about !== ''): ?>
+              <div class="cv-document-text"><?= view_e($about) ?></div>
+            <?php else: ?>
+              <p>Covisca, Trendyol mağazanı API üzerinden bağlar. Siparişlerini ürün maliyetleri ve kesintilerle birlikte takip edebilir, fiyat değişikliğinin kâra etkisini inceleyebilirsin.</p>
+              <p>Mağaza Özeti’nde sipariş kârını, iadeleri ve dönem giderlerini birlikte değerlendir. Ürün maliyetlerini tek tek veya Excel ile toplu ekleyebilirsin.</p>
+            <?php endif; ?>
+            <a href="<?= COVISCA_PROFIT_GUIDE_PATH ?>">Örnek bir siparişin kârını hesapla</a>
+          </section>
+          <section class="cv-card cv-info-block">
+            <h2>Şirket bilgileri</h2>
+            <?php app_public_company_details($company); ?>
+            <a href="/iletisim">Covisca ile iletişime geç</a>
+          </section>
+        </div>
+      </div>
+    <?php }, $db, '/hakkimizda',
+        'Covisca’nın Trendyol satıcıları için sipariş, ürün maliyeti ve mağaza kârlılığı verilerini nasıl bir araya getirdiğini öğren.');
 }
 
-/** /iletisim — iyzico başvuru gereksinimi (unvan, adres, telefon, e-posta, sicil). */
 function app_contact_page(PDO $db): void {
-    $ci = company_info($db);
-    $support = (string)exp_setting($db, 'support_email');
-    app_public_shell('İletişim', 'iletisim', static function () use ($ci, $support, $db) { ?>
-  <div class="card">
-    <h1 style="margin:0 0 10px;font-size:26px">İletişim</h1>
-    <?php if (trim((string)$ci['company_title']) !== ''): ?>
-      <table style="line-height:1.9">
-        <tr><td class="small muted">Ticari unvan</td><td><?= view_e((string)$ci['company_title']) ?></td></tr>
-        <tr><td class="small muted">Adres</td><td><?= view_e((string)$ci['company_address']) ?></td></tr>
-        <tr><td class="small muted">Vergi dairesi / no</td><td><?= view_e((string)$ci['company_tax_office']) ?> / <?= view_e((string)$ci['company_tax_no']) ?></td></tr>
-        <tr><td class="small muted">MERSİS / sicil no</td><td><?= view_e((string)$ci['company_registry_no']) ?></td></tr>
-        <tr><td class="small muted">Telefon</td><td><?= view_e((string)$ci['company_phone']) ?></td></tr>
-        <tr><td class="small muted">Destek e-posta</td><td><a href="mailto:<?= view_e($support) ?>"><?= view_e($support) ?></a></td></tr>
-        <?php if (trim((string)$ci['company_kep']) !== ''): ?><tr><td class="small muted">KEP</td><td><?= view_e((string)$ci['company_kep']) ?></td></tr><?php endif; ?>
-      </table>
-    <?php else: ?>
-      <p class="small muted">İletişim bilgileri hazırlanıyor. Sorularınız için: <?= view_e($support) ?></p>
-    <?php endif; ?>
-    <p class="small" style="margin-top:14px;line-height:1.8">Abonelik, ödeme, erişim, iptal ve iade talepleriniz için
-      kayıtlı e-posta adresinizden bize ulaşabilirsiniz. Başvurunuzda talebinizi ve varsa işlem referansını belirtin.</p>
-    <p class="small" style="margin-top:10px">Destek talepleri için oturum açtıktan sonra
-      <a href="/panel/destek">Destek</a> ekranını kullanabilirsiniz.</p>
-  </div>
-<?php }, $db, '/iletisim',
-    'Covisca ekibine abonelik, Trendyol mağaza bağlantısı, ödeme ve destek taleplerin için ulaş.');
+    $company = company_info($db);
+    $email = trim((string)exp_setting($db, 'support_email'));
+    $phone = trim((string)($company['company_phone'] ?? ''));
+    $phoneLink = preg_replace('/[^+0-9]/', '', $phone);
+    app_public_shell('İletişim ve Destek', 'iletisim', static function () use ($company, $email, $phone, $phoneLink) { ?>
+      <div class="cv-public-page">
+        <header class="cv-public-hero">
+          <h1>Covisca iletişim</h1>
+          <p>Mağaza bağlantısı, abonelik, ödeme veya hesabınla ilgili destek için Covisca ekibine ulaş.</p>
+        </header>
+        <div class="cv-info-grid">
+          <section class="cv-card cv-info-block">
+            <h2>Destek kanalları</h2>
+            <dl class="cv-detail-list cv-contact-list">
+              <?php if ($email !== ''): ?>
+                <div><dt>E-posta</dt><dd><a href="mailto:<?= view_e($email) ?>"><?= view_e($email) ?></a></dd></div>
+              <?php endif; ?>
+              <?php if ($phoneLink !== ''): ?>
+                <div><dt>Telefon</dt><dd><a href="tel:<?= view_e($phoneLink) ?>"><?= view_e($phone) ?></a></dd></div>
+              <?php endif; ?>
+              <div><dt>Covisca hesabın varsa</dt><dd><a href="/panel/destek">Destek talebi aç</a></dd></div>
+            </dl>
+            <p>Ödeme, abonelik ve iade taleplerinde kayıtlı e-posta adresini ve varsa işlem referansını belirt.</p>
+            <a href="/yardim">Yardım Merkezi’ni incele</a>
+          </section>
+          <section class="cv-card cv-info-block">
+            <h2>Şirket bilgileri</h2>
+            <?php app_public_company_details($company); ?>
+            <a href="/hukuki">Abonelik ve gizlilik belgelerini incele</a>
+          </section>
+        </div>
+      </div>
+    <?php }, $db, '/iletisim',
+        'Covisca e-posta, telefon ve destek kanallarına ulaş. Trendyol mağaza bağlantısı, abonelik, ödeme ve iade talepleri için destek al.');
 }
 
-/** /fiyat — paket/fiyat verisi tek kaynak: DB. Statik fiyat yazılmaz. (Panel routes'ta pricing_margin.php önceliklidir.) */
+/** Paket özellikleri ve tutarlar abonelik kayıtlarından okunur. */
 if (!function_exists('app_pricing_page')) {
 function app_pricing_page(PDO $db): void {
     $plans = [];
     $featuresByPlan = [];
+    $reportDaysByPlan = [];
     try {
-        $plans = $db->query('SELECT * FROM plans WHERE is_public = 1 AND is_active = 1 AND price_monthly > 0 ORDER BY sort_order, id')->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($plans as $p) {
-            $st = $db->prepare('SELECT feature_key FROM plan_features WHERE plan_id = ? AND enabled = 1 ORDER BY feature_key');
-            $st->execute([(int)$p['id']]);
-            $featuresByPlan[(int)$p['id']] = $st->fetchAll(PDO::FETCH_COLUMN);
+        $plans = array_values(array_filter(sub_plans($db), static fn(array $plan): bool => (float)$plan['price_monthly'] > 0));
+        foreach ($plans as $plan) {
+            $id = (int)$plan['id'];
+            $featuresByPlan[$id] = array_keys(array_filter(sub_plan_features($db, $id)));
+            $reportDaysByPlan[$id] = (int)(sub_plan_limits($db, $id)['report_days'] ?? 0);
         }
-    } catch (Throwable $e) {}
-    app_public_shell('Trendyol Kâr Takip Paketleri ve Fiyatları', 'fiyat', static function () use ($plans, $featuresByPlan) { ?>
-  <header class="cv-page-heading">
-    <div>
-      <h1>Paketler ve fiyatlar</h1>
-      <p>Her abonelik tek mağaza için geçerlidir. 7 günlük denemeyi kart bilgisi girmeden başlatabilirsin.</p>
-    </div>
-    <div class="cv-switch" id="cvSwitch" aria-label="Ödeme dönemi">
-      <button type="button" class="on" data-cv-period="m" aria-pressed="true">Aylık</button>
-      <button type="button" data-cv-period="y" aria-pressed="false">Yıllık</button>
-    </div>
-  </header>
-  <div class="cv-grid g2 cv-price-grid">
-    <?php if (!$plans): ?>
-      <div class="cv-card"><p>Paket bilgisi şu an görüntülenemiyor.</p></div>
-    <?php endif; ?>
-    <?php foreach ($plans as $i => $p):
-        $feats = $featuresByPlan[(int)$p['id']] ?? [];
-        if (function_exists('sub_feature_label')) {
-            $feats = array_map(static fn(string $k): string => sub_feature_label($k), $feats);
-        }
-        $isPro = mb_stripos((string)$p['name'], 'pro') !== false || $i === count($plans) - 1;
-        $yearly = (float)$p['price_yearly'];
-    ?>
-    <div class="cv-card cv-price-card<?= $isPro ? ' is-pro' : '' ?>">
-      <h2 style="margin:0 0 2px;font-size:18px"><?= view_e((string)$p['name']) ?></h2>
-      <div style="font-size:32px;font-weight:800;margin:8px 0 2px"><span class="cv-pm"><?= number_format((float)$p['price_monthly'], 2, ',', '.') ?> ₺<span style="font-size:14px;font-weight:400;color:#5a6b85"> /ay</span></span><span class="cv-py" hidden><?= number_format((float)$yearly, 2, ',', '.') ?> ₺<span style="font-size:14px;font-weight:400;color:#5a6b85"> /yıl</span></span></div>
-      <?php if ($yearly > 0): ?><div class="small cv-yr-note" style="color:#5a6b85;margin-bottom:12px" hidden>Yıllık ödemede <strong><?= number_format($yearly / 12, 2, ',', '.') ?> ₺/ay'a gelir</strong> — 1 yıl erişim</div><?php endif; ?>
-      <?php if ($feats): ?>
-        <ul class="cv-price-features">
-          <?php foreach ($feats as $f): ?><li style="border-bottom:1px solid #eef3fb;font-size:13.5px">✓ <?= view_e((string)$f) ?></li><?php endforeach; ?>
-        </ul>
+    } catch (PDOException $e) {
+        $plans = [];
+    }
+    $hasYearly = count(array_filter($plans, static fn(array $plan): bool => (float)$plan['price_yearly'] > 0)) > 0;
+    app_public_shell('Trendyol Kâr Takip Paketleri ve Fiyatları', 'fiyat', static function () use ($plans, $featuresByPlan, $reportDaysByPlan, $hasYearly) { ?>
+      <div class="cv-public-page">
+        <header class="cv-public-hero">
+          <h1>Covisca paketleri ve fiyatları</h1>
+          <p>Trendyol mağazan için paket özelliklerini ve ödeme dönemlerini karşılaştır. Her abonelik bir mağaza için geçerlidir.</p>
+        </header>
+
+        <?php if ($hasYearly): ?>
+          <div class="cv-switch cv-pricing-switch" id="cvSwitch" role="group" aria-label="Ödeme dönemi" hidden>
+            <button type="button" class="on" data-cv-period="m" aria-pressed="true">Aylık</button>
+            <button type="button" data-cv-period="y" aria-pressed="false">Yıllık</button>
+          </div>
+        <?php endif; ?>
+
+        <div class="cv-grid g2 cv-price-grid">
+          <?php if (!$plans): ?>
+            <div class="cv-card"><p>Paketler şu an görüntülenemiyor. <a href="/iletisim">İletişim</a></p></div>
+          <?php endif; ?>
+          <?php foreach ($plans as $plan):
+              $planId = (int)$plan['id'];
+              $features = $featuresByPlan[$planId] ?? [];
+              $reportDays = $reportDaysByPlan[$planId] ?? 0;
+              $yearly = (float)$plan['price_yearly'];
+              $advanced = in_array('reports.advanced', $features, true);
+          ?>
+            <section class="cv-card cv-price-card<?= $advanced ? ' is-pro' : '' ?>">
+              <h2><?= view_e((string)$plan['name']) ?></h2>
+              <div class="cv-price-amount" aria-live="polite">
+                <div class="cv-pm"><?= view_money((float)$plan['price_monthly']) ?> <small>/ ay</small></div>
+                <div class="cv-py" hidden>
+                  <?php if ($yearly > 0): ?>
+                    <?= view_money($yearly) ?> <small>/ yıl</small>
+                    <p>Aylık karşılığı <?= view_money($yearly / 12) ?>. Ödeme yıllık alınır.</p>
+                  <?php else: ?>
+                    <p>Bu pakette yıllık seçenek bulunmuyor.</p>
+                  <?php endif; ?>
+                </div>
+              </div>
+              <?php if ($reportDays > 0 && in_array('reports.basic', $features, true)): ?>
+                <p class="cv-price-history"><strong><?= number_format($reportDays, 0, ',', '.') ?> güne kadar kâr raporu geçmişi</strong></p>
+              <?php endif; ?>
+              <?php if ($features): ?>
+                <ul class="cv-price-features">
+                  <?php foreach ($features as $key): ?>
+                    <?php if ($key !== 'reports.basic' || $reportDays <= 0): ?>
+                      <li><?= view_e(sub_feature_label($key)) ?></li>
+                    <?php endif; ?>
+                  <?php endforeach; ?>
+                </ul>
+              <?php endif; ?>
+              <a class="cv-btn cv-price-action" href="/giris?kayit=1">Ücretsiz denemeyi başlat</a>
+            </section>
+          <?php endforeach; ?>
+        </div>
+
+        <section class="cv-card cv-info-block cv-public-section">
+          <h2>Deneme ve abonelik</h2>
+          <dl class="cv-detail-list">
+            <div><dt>Deneme için kart gerekir mi?</dt><dd>Denemede kart bilgisi alınmaz. Süre sonunda otomatik ödeme yapılmaz.</dd></div>
+            <div><dt>Abonelik nasıl yenilenir?</dt><dd>Mevcut dönem sona erdiğinde yenileme için yeni sipariş ve onay gerekir.</dd></div>
+            <div><dt>İptal veya iade için nereye başvururum?</dt><dd>Abonelik ekranını kullanabilir veya <a href="/iletisim">destek ekibine ulaşabilirsin</a>. Koşullar <a href="/hukuki/subscription">Abonelik Sözleşmesi</a> ve <a href="/hukuki/refund">İptal ve İade Politikası</a> sayfalarında yer alır.</dd></div>
+          </dl>
+        </section>
+      </div>
+      <?php if ($hasYearly): ?>
+        <script>
+        (() => {
+          const period = document.getElementById('cvSwitch');
+          period.hidden = false;
+          const buttons = period.querySelectorAll('button');
+          buttons.forEach((button) => button.addEventListener('click', () => {
+            const yearly = button.dataset.cvPeriod === 'y';
+            buttons.forEach((item) => {
+              item.classList.toggle('on', item === button);
+              item.setAttribute('aria-pressed', String(item === button));
+            });
+            document.querySelectorAll('.cv-pm').forEach((price) => { price.hidden = yearly; });
+            document.querySelectorAll('.cv-py').forEach((price) => { price.hidden = !yearly; });
+          }));
+        })();
+        </script>
       <?php endif; ?>
-      <a class="cv-btn cv-price-action" href="/giris?kayit=1"><?= $isPro ? 'Profesyoneli dene' : 'Ücretsiz denemeyi başlat' ?></a>
-    </div>
-    <?php endforeach; ?>
-  </div>
-  <div class="cv-card small" style="margin-top:18px;line-height:1.8">
-    <strong>Bilmeniz gerekenler:</strong> Denemede kart bilgisi alınmaz ve süre sonunda otomatik ücret çekilmez.
-    Ücretli erişim ödemeniz doğrulandıktan sonra etkinleşir. Abonelik dönem sonunda sona erer; yenileme için
-    yeni sipariş ve onay gerekir. İptal için Abonelik ekranı veya info@covisca.com.
-    Ayrıntılar: <a href="/hukuki/subscription">Abonelik Sözleşmesi</a> ·
-    <a href="/hukuki/refund">İptal / İade Politikası</a>.
-  </div>
-  <script>
-  (function () {
-    var sw = document.getElementById('cvSwitch'); if (!sw) return;
-    sw.querySelectorAll('button').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var y = b.dataset.cvPeriod === 'y';
-        sw.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
-        document.querySelectorAll('.cv-pm').forEach(function (e) { e.hidden = y; });
-        document.querySelectorAll('.cv-py').forEach(function (e) { e.hidden = !y; });
-        document.querySelectorAll('.cv-yr-note').forEach(function (e) { e.hidden = !y; });
-      });
-    });
-  })();
-  </script>
-<?php }, $db, '/fiyat',
-    'Covisca’nın Trendyol satıcıları için aylık ve yıllık abonelik paketlerini, kârlılık raporlarını ve paket özelliklerini karşılaştır.');
+    <?php }, $db, '/fiyat',
+        'Covisca’nın Trendyol satıcıları için aylık ve yıllık abonelik paketlerini, sipariş kârlılığı raporlarını ve Excel özelliklerini karşılaştır.');
 }
 }
 
-/** /yardim ve /yardim/{slug} */
 function app_help_page(PDO $db, string $slug = ''): void {
     if ($slug !== '') {
         $article = help_article_public($db, $slug);
         if ($article === null) {
             http_response_code(404);
-            app_public_shell('Yardım', 'yardim', static function () { ?>
-              <div class="card"><h1>Yazı bulunamadı</h1><p><a class="btn" href="/yardim">Yardım Merkezi'ne dön</a></p></div>
-            <?php });
+            app_public_shell('Yardım yazısı bulunamadı', 'yardim', static function () { ?>
+              <div class="cv-public-page"><h1>Yardım yazısı bulunamadı</h1><a href="/yardim">Yardım Merkezi’ne dön</a></div>
+            <?php }, $db, noindex: true);
             return;
         }
-        app_public_shell((string)$article['title'], 'yardim', static function () use ($article) { ?>
-          <div class="card">
-            <p class="small muted"><a href="/yardim">← Yardım Merkezi</a></p>
-            <h1 style="margin:6px 0"><?= view_e((string)$article['title']) ?></h1>
-            <div style="white-space:pre-wrap;line-height:1.75"><?= view_e((string)$article['body']) ?></div>
-          </div>
-        <?php }, canonicalPath: '/yardim/' . rawurlencode((string)$article['slug']));
+        $title = (string)$article['title'];
+        $description = mb_strimwidth(trim((string)preg_replace('/\s+/u', ' ', (string)$article['body'])), 0, 155, '…', 'UTF-8');
+        app_public_shell($title, 'yardim', static function () use ($article, $title) { ?>
+          <article class="cv-public-page cv-document">
+            <a href="/yardim">← Yardım Merkezi</a>
+            <header class="cv-document-heading"><h1><?= view_e($title) ?></h1></header>
+            <div class="cv-document-text"><?= view_e($article['body']) ?></div>
+          </article>
+        <?php }, $db, '/yardim/' . rawurlencode((string)$article['slug']), $description);
         return;
     }
-    $articles = help_articles_public($db);
-    app_public_shell('Yardım Merkezi ve Kullanım Rehberleri', 'yardim', static function () use ($articles) { ?>
-      <div class="card">
-        <h1 style="margin:0 0 6px;font-size:26px">Yardım Merkezi</h1>
-        <p class="small muted" style="margin:0">İçerikler sistem yöneticileri tarafından güncellenir.</p>
-      </div>
-      <div class="card" style="margin-top:14px">
-        <?php if (!$articles): ?><p>Henüz yayınlanmış içerik yok.</p><?php endif; ?>
-        <ul style="margin:0;padding-left:18px;line-height:2">
-          <?php foreach ($articles as $a): ?>
-            <li><a href="/yardim/<?= view_e((string)$a['slug']) ?>"><?= view_e((string)$a['title']) ?></a>
-                <span class="small muted">(<?= view_e((string)$a['category']) ?>)</span></li>
-          <?php endforeach; ?>
-        </ul>
+
+    $groups = [];
+    foreach (help_articles_public($db) as $article) {
+        $groups[trim((string)$article['category']) ?: 'Genel'][$article['slug']] = $article['title'];
+    }
+    app_public_shell('Yardım Merkezi ve Kullanım Rehberleri', 'yardim', static function () use ($groups) { ?>
+      <div class="cv-public-page">
+        <header class="cv-public-hero">
+          <h1>Covisca Yardım Merkezi</h1>
+          <p>Mağaza bağlantısı, ürün maliyetleri ve kâr raporları için kullanım adımlarını bul.</p>
+        </header>
+        <div class="cv-info-grid">
+          <section class="cv-card cv-info-block">
+            <h2>Kullanım yazıları</h2>
+            <?php if (!$groups): ?><p>Mağaza ve kârlılık konuları için satıcı rehberlerine göz atabilirsin.</p><?php endif; ?>
+            <?php foreach ($groups as $group => $articles): ?>
+              <h3><?= view_e($group) ?></h3>
+              <ul class="cv-link-list">
+                <?php foreach ($articles as $slug => $title): ?>
+                  <li><a href="/yardim/<?= rawurlencode((string)$slug) ?>"><?= view_e($title) ?></a></li>
+                <?php endforeach; ?>
+              </ul>
+            <?php endforeach; ?>
+            <a href="<?= COVISCA_GUIDES_PATH ?>">Trendyol satıcı rehberlerini aç</a>
+          </section>
+          <section class="cv-card cv-info-block">
+            <h2>Destek al</h2>
+            <p>Hesabın veya aboneliğin hakkında bize ulaşabilirsin.</p>
+            <a class="cv-btn" href="/iletisim">İletişim seçeneklerini gör</a>
+          </section>
+        </div>
       </div>
     <?php }, $db, '/yardim',
-    'Covisca kullanımıyla ilgili yardım yazılarına göz at ve mağaza bağlantısı, ürün maliyetleri ve kârlılık takibi hakkında bilgi al.');
+        'Covisca kullanım rehberlerine göz at. Trendyol mağaza bağlantısı, ürün maliyetleri, kâr raporları ve destek hakkında bilgi al.');
 }
 
-/** /hukuki/{kind} — sürümlü hukuki metinler. */
-function app_legal_page(PDO $db, string $kind): void {
-    if (!in_array($kind, COVISCA_LEGAL_KINDS, true)) {
+const COVISCA_PUBLIC_LEGAL_TITLES = [
+    'privacy' => 'Gizlilik Politikası', 'kvkk' => 'KVKK Aydınlatma Metni', 'cookie' => 'Çerez Politikası',
+    'terms' => 'Kullanım Koşulları', 'subscription' => 'Abonelik Sözleşmesi', 'distance_sales' => 'Mesafeli Satış Sözleşmesi',
+    'digital_delivery' => 'Dijital Teslimat Koşulları', 'refund' => 'İptal ve İade Politikası',
+];
+
+function app_legal_page(PDO $db, string $kind = ''): void {
+    if ($kind === '') {
+        app_public_shell('Hukuki Belgeler ve Abonelik Koşulları', '', static function () { ?>
+          <div class="cv-public-page">
+            <header class="cv-public-hero"><h1>Covisca hukuki belgeleri</h1><p>Gizlilik, kullanım, abonelik ve iade belgelerine buradan ulaş.</p></header>
+            <ul class="cv-card cv-link-list cv-legal-list">
+              <?php foreach (COVISCA_PUBLIC_LEGAL_TITLES as $key => $title): ?>
+                <li><a href="/hukuki/<?= view_e($key) ?>"><?= view_e($title) ?></a></li>
+              <?php endforeach; ?>
+            </ul>
+          </div>
+        <?php }, $db, '/hukuki', 'Covisca gizlilik, KVKK, çerez, kullanım koşulları, abonelik, teslimat ve iade belgelerine ulaş.');
+        return;
+    }
+
+    if (!isset(COVISCA_PUBLIC_LEGAL_TITLES[$kind])) {
         http_response_code(404);
-        app_public_shell('Bulunamadı', '', static function () { ?>
-          <div class="card"><h1>Sayfa bulunamadı</h1></div>
-        <?php });
+        app_public_shell('Belge bulunamadı', '', static function () { ?>
+          <div class="cv-public-page"><h1>Belge bulunamadı</h1><a href="/hukuki">Hukuki belgelere dön</a></div>
+        <?php }, $db, noindex: true);
         return;
     }
     $row = legal_current($db, $kind);
-    $titles = ['privacy' => 'Gizlilik Politikası', 'kvkk' => 'KVKK Aydınlatma Metni',
-               'terms' => 'Kullanım Koşulları', 'subscription' => 'Abonelik Sözleşmesi',
-               'refund' => 'İptal / İade Politikası', 'cookie' => 'Çerez Politikası',
-               'distance_sales' => 'Mesafeli Satış Sözleşmesi', 'digital_delivery' => 'Dijital Teslimat Koşulları'];
-    app_public_shell($titles[$kind], '', static function () use ($row, $kind, $titles) { ?>
-      <div class="card">
-        <h1 style="margin:0 0 4px;font-size:24px"><?= view_e($titles[$kind]) ?></h1>
-        <?php if ($row !== null): ?>
-          <p class="small muted" style="margin:0">
-            Sürüm: <?= view_e((string)$row['version']) ?> ·
-            <?= (int)$row['is_current'] === 1 ? 'yürürlükte' : 'arşiv' ?>
-            <?php if (legal_is_draft($row)): ?>
-              · <strong style="color:#f0b429">TASLAK — hukuki uzman onayı bekliyor</strong>
-            <?php endif; ?>
-          </p>
-        <?php else: ?>
-          <p class="small muted" style="margin:0">Bu metin için yayınlanmış sürüm yok.</p>
-        <?php endif; ?>
-        <div style="white-space:pre-wrap;line-height:1.75;margin-top:14px">
-<?= $row !== null ? view_e((string)$row['body']) : 'Metin hazırlanıyor.' ?>
-        </div>
-      </div>
-    <?php }, $db);
+    $title = COVISCA_PUBLIC_LEGAL_TITLES[$kind];
+    $draft = $row !== null && legal_is_draft($row);
+    app_public_shell($title, '', static function () use ($title, $row, $draft) { ?>
+      <article class="cv-public-page cv-document">
+        <a href="/hukuki">← Hukuki belgeler</a>
+        <header class="cv-document-heading">
+          <h1><?= view_e($title) ?></h1>
+          <?php if ($row !== null): ?>
+            <p>Sürüm <?= view_e($row['version']) ?><?php if ($draft): ?> · <strong>Taslak</strong><?php endif; ?></p>
+          <?php else: ?>
+            <p>Bu belge için yayımlanmış bir sürüm bulunmuyor.</p>
+          <?php endif; ?>
+        </header>
+        <?php if ($row !== null): ?><div class="cv-document-text"><?= view_e($row['body']) ?></div><?php endif; ?>
+      </article>
+    <?php }, $db, '/hukuki/' . $kind, 'Covisca ' . $title . ' belgesinin güncel sürümünü incele.', noindex: $row === null || $draft);
 }

@@ -25,7 +25,7 @@ function app_public_sitemap(): void {
     header('Content-Type: application/xml; charset=utf-8');
     echo "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
     echo "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n";
-    $paths = ['/', '/fiyat', '/yardim', '/iletisim', '/hakkimizda', COVISCA_PROFIT_GUIDE_PATH, COVISCA_GUIDES_PATH];
+    $paths = ['/', '/fiyat', '/yardim', '/iletisim', '/hakkimizda', '/hukuki', COVISCA_PROFIT_GUIDE_PATH, COVISCA_GUIDES_PATH];
     foreach (app_seller_guide_catalog() as $group) {
         foreach (array_keys($group['articles']) as $slug) {
             $paths[] = COVISCA_GUIDES_PATH . '/' . $slug;
