@@ -80,6 +80,26 @@ if (str_starts_with($route, '/assets/')) {
     exit;
 }
 
+require_once __DIR__ . '/../app/public_seo.php';
+
+if ($method === 'GET' || $method === 'HEAD') {
+    if ($route === '/robots.txt') {
+        header('Content-Type: text/plain; charset=utf-8');
+        echo "User-agent: *\nAllow: /\nSitemap: " . COVISCA_SEO_ORIGIN . "/sitemap.xml\n";
+        exit;
+    }
+    if ($route === '/sitemap.xml') {
+        app_public_sitemap();
+        exit;
+    }
+}
+
+$privateRoutes = ['/giris', '/cikis', '/dogrula', '/sifremi-unuttum', '/sifre-sifirla', '/healthz'];
+if (in_array($route, $privateRoutes, true)
+    || preg_match('#^/(admin|panel|api|odeme|webhook)(/|$)#', $route)) {
+    header('X-Robots-Tag: noindex');
+}
+
 $db = covisca_db();
 
 /* Hata izleme: fatal/warning/exception → error_events (admin: /admin/hatalar). */
@@ -167,6 +187,11 @@ if ($route === '/') {
     if (covisca_current_user() !== null) { header('Location: /panel'); exit; }
     require_once __DIR__ . '/../app/pages/public_info.php';
     app_home_page($db);
+    exit;
+}
+if ($route === COVISCA_PROFIT_GUIDE_PATH) {
+    require_once __DIR__ . '/../app/pages/public_info.php';
+    app_profit_guide_page($db);
     exit;
 }
 if ($route === '/hakkimizda') {

@@ -10,19 +10,49 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/../layout.php';
+require_once __DIR__ . '/../public_seo.php';
 require_once __DIR__ . '/../profit_composition.php';
 require_once __DIR__ . '/../../lib/experience.php';
 
 /** Public kabuk: panel dışı; header + footer + hukuki bağlantılar. */
-function app_public_shell(string $title, string $active, callable $content, ?PDO $db = null): void {
+function app_public_shell(
+    string $title,
+    string $active,
+    callable $content,
+    ?PDO $db = null,
+    ?string $canonicalPath = null,
+    string $description = ''
+): void {
     if (!headers_sent()) header('Content-Type: text/html; charset=utf-8');
+    $pageTitle = $title . ' · Covisca';
+    $canonical = $canonicalPath === null ? null : COVISCA_SEO_ORIGIN . $canonicalPath;
     $ci = ($db instanceof PDO) ? company_info($db) : [];
     $band = ($db instanceof PDO) ? payment_logos_html($db) : '';
     ?>
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#0B1220">
-<title><?= view_e($title) ?> · Covisca</title>
+<title><?= view_e($pageTitle) ?></title>
+<?php if ($description !== ''): ?>
+<meta name="description" content="<?= view_e($description) ?>">
+<meta property="og:description" content="<?= view_e($description) ?>">
+<?php endif; ?>
+<?php if ($canonical !== null): ?>
+<link rel="canonical" href="<?= view_e($canonical) ?>">
+<meta property="og:type" content="website">
+<meta property="og:title" content="<?= view_e($pageTitle) ?>">
+<meta property="og:url" content="<?= view_e($canonical) ?>">
+<meta property="og:site_name" content="Covisca">
+<meta property="og:locale" content="tr_TR">
+<?php endif; ?>
+<?php if ($canonicalPath === '/'): ?>
+<script type="application/ld+json"><?= json_encode([
+    '@context' => 'https://schema.org',
+    '@type' => 'WebSite',
+    'name' => 'Covisca',
+    'url' => $canonical,
+], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?></script>
+<?php endif; ?>
 <link rel="stylesheet" href="/assets/tokens.css?v=<?= (int)@filemtime(__DIR__ . '/../../public/assets/tokens.css') ?>">
 <link rel="stylesheet" href="/assets/app.css?v=<?= (int)@filemtime(__DIR__ . '/../../public/assets/app.css') ?>">
 <?php app_brand_link(); ?>
@@ -50,7 +80,7 @@ function app_public_shell(string $title, string $active, callable $content, ?PDO
     <?php if ($band !== ''): ?><div class="cv-band" style="margin-top:12px;background:#fff;border-radius:10px;padding:10px 14px;display:inline-block"><?= $band ?></div><?php endif; ?>
   </div>
   <div><h4>ÜRÜN</h4>
-    <a href="/fiyat">Fiyatlandırma</a><a href="/yardim">Yardım Merkezi</a><a href="/giris">Giriş / Kayıt</a><a href="/panel/destek">Destek</a>
+    <a href="<?= COVISCA_PROFIT_GUIDE_PATH ?>">Trendyol kâr hesaplama</a><a href="/fiyat">Fiyatlandırma</a><a href="/yardim">Yardım Merkezi</a><a href="/giris">Giriş / Kayıt</a><a href="/panel/destek">Destek</a>
   </div>
   <div><h4>HUKUKİ</h4>
     <a href="/hukuki/privacy">Gizlilik Politikası</a><a href="/hukuki/kvkk">KVKK Aydınlatma Metni</a><a href="/hukuki/cookie">Çerez Politikası</a>
@@ -115,12 +145,12 @@ function app_home_page(PDO $db): void {
     try {
         $plans = $db->query('SELECT name, price_monthly, price_yearly FROM plans WHERE is_public = 1 AND is_active = 1 AND price_monthly > 0 ORDER BY sort_order, id LIMIT 4')->fetchAll(PDO::FETCH_ASSOC);
     } catch (Throwable $e) {}
-    app_public_shell('Trendyol satıcıları için net kâr analizi', 'anasayfa', static function () use ($plans, $db) { ?>
+    app_public_shell('Trendyol Satıcıları İçin Net Kâr Analizi', 'anasayfa', static function () use ($plans, $db) { ?>
   <section class="cv-hero cv-home-hero">
     <div class="cv-hero-grid">
       <div class="cv-hero-copy">
         <p class="cv-eyebrow">Trendyol satıcıları için</p>
-        <h1>Satış yaptıktan sonra elinde ne kalıyor?</h1>
+        <h1>Trendyol satışlarının net kârını gör</h1>
         <p>Ürün maliyeti, kargo, komisyon ve reklam giderlerini tek yerde gör. Hangi ürünün kazandırdığını ve hangi kampanya fiyatının kâr bıraktığını hesapla.</p>
         <div class="cv-actions">
           <a class="cv-btn" href="/giris?kayit=1">Ücretsiz dene</a>
@@ -145,12 +175,13 @@ function app_home_page(PDO $db): void {
   </section>
 
   <section class="cv-section cv-setup" id="nasil">
-    <h2>İlk raporuna ulaş</h2>
+    <h2>İlk kârlılık raporuna ulaş</h2>
     <ol class="cv-steps">
       <li class="cv-step"><b>Trendyol mağazanı bağla</b><p>Satıcı bilgilerini gir. Ürün ve sipariş verileri mağazandan alınır.</p></li>
       <li class="cv-step"><b>Ürün maliyetlerini ekle</b><p>Maliyetleri ürün bazında ya da Excel dosyasıyla toplu gir.</p></li>
       <li class="cv-step"><b>Kârını incele</b><p>Mağaza Özetini açarak sipariş kârı, dönem giderleri ve net sonucu gör.</p></li>
     </ol>
+    <p><a href="<?= COVISCA_PROFIT_GUIDE_PATH ?>">Örnek siparişle Trendyol kâr hesaplamasını incele</a></p>
   </section>
 
   <?php if ($plans): ?>
@@ -167,7 +198,8 @@ function app_home_page(PDO $db): void {
       <a class="cv-btn ghost" href="/fiyat">Paketleri karşılaştır</a>
     </section>
   <?php endif; ?>
-<?php }, $db);
+<?php }, $db, '/',
+    'Trendyol mağazanı bağla. Sipariş bazında net kârı, komisyon ve kargo kesintilerini, ürün maliyetlerini ve reklam giderlerini Covisca’da takip et.');
 }
 
 /** /hakkimizda — iyzico başvuru gereksinimi. */
@@ -201,7 +233,8 @@ function app_about_page(PDO $db): void {
     <p class="small" style="margin-top:14px">Destek ve iş modeli: <a href="/iletisim">İletişim</a> ·
        Fiyatlar: <a href="/fiyat">Fiyatlandırma</a></p>
   </div>
-<?php }, $db);
+<?php }, $db, '/hakkimizda',
+    'Covisca’nın Trendyol satıcıları için sipariş, maliyet ve kârlılık verilerini nasıl bir araya getirdiğini öğren.');
 }
 
 /** /iletisim — iyzico başvuru gereksinimi (unvan, adres, telefon, e-posta, sicil). */
@@ -229,7 +262,8 @@ function app_contact_page(PDO $db): void {
     <p class="small" style="margin-top:10px">Destek talepleri için oturum açtıktan sonra
       <a href="/panel/destek">Destek</a> ekranını kullanabilirsiniz.</p>
   </div>
-<?php }, $db);
+<?php }, $db, '/iletisim',
+    'Covisca ekibine abonelik, Trendyol mağaza bağlantısı, ödeme ve destek taleplerin için ulaş.');
 }
 
 /** /fiyat — paket/fiyat verisi tek kaynak: DB. Statik fiyat yazılmaz. (Panel routes'ta pricing_margin.php önceliklidir.) */
@@ -245,7 +279,7 @@ function app_pricing_page(PDO $db): void {
             $featuresByPlan[(int)$p['id']] = $st->fetchAll(PDO::FETCH_COLUMN);
         }
     } catch (Throwable $e) {}
-    app_public_shell('Fiyatlandırma', 'fiyat', static function () use ($plans, $featuresByPlan) { ?>
+    app_public_shell('Trendyol Kâr Takip Paketleri ve Fiyatları', 'fiyat', static function () use ($plans, $featuresByPlan) { ?>
   <header class="cv-page-heading">
     <div>
       <h1>Paketler ve fiyatlar</h1>
@@ -302,7 +336,8 @@ function app_pricing_page(PDO $db): void {
     });
   })();
   </script>
-<?php }, $db);
+<?php }, $db, '/fiyat',
+    'Covisca’nın Trendyol satıcıları için aylık ve yıllık abonelik paketlerini, kârlılık raporlarını ve paket özelliklerini karşılaştır.');
 }
 }
 
@@ -323,11 +358,11 @@ function app_help_page(PDO $db, string $slug = ''): void {
             <h1 style="margin:6px 0"><?= view_e((string)$article['title']) ?></h1>
             <div style="white-space:pre-wrap;line-height:1.75"><?= view_e((string)$article['body']) ?></div>
           </div>
-        <?php });
+        <?php }, canonicalPath: '/yardim/' . rawurlencode((string)$article['slug']));
         return;
     }
     $articles = help_articles_public($db);
-    app_public_shell('Yardım Merkezi', 'yardim', static function () use ($articles) { ?>
+    app_public_shell('Yardım Merkezi ve Kullanım Rehberleri', 'yardim', static function () use ($articles) { ?>
       <div class="card">
         <h1 style="margin:0 0 6px;font-size:26px">Yardım Merkezi</h1>
         <p class="small muted" style="margin:0">İçerikler sistem yöneticileri tarafından güncellenir.</p>
@@ -341,7 +376,8 @@ function app_help_page(PDO $db, string $slug = ''): void {
           <?php endforeach; ?>
         </ul>
       </div>
-    <?php }, $db);
+    <?php }, $db, '/yardim',
+    'Covisca kullanımıyla ilgili yardım yazılarına göz at ve mağaza bağlantısı, ürün maliyetleri ve kârlılık takibi hakkında bilgi al.');
 }
 
 /** /hukuki/{kind} — sürümlü hukuki metinler. */
@@ -377,4 +413,46 @@ function app_legal_page(PDO $db, string $kind): void {
         </div>
       </div>
     <?php }, $db);
+}
+
+/** /trendyol-kar-hesaplama — sipariş kârlılığı için örnek hesap. */
+function app_profit_guide_page(PDO $db): void {
+    app_public_shell('Trendyol Kâr Hesaplama Rehberi', '', static function () { ?>
+    <article class="cv-card">
+      <h1>Trendyol kârı nasıl hesaplanır?</h1>
+      <p>Trendyol’da bir siparişten ne kadar kazandığını bulmak için satış tutarından ürün maliyetini,
+        komisyonu, kargoyu ve siparişe yansıyan diğer kesintileri düş. Kampanya fiyatını değerlendirirken
+        aynı hesabı indirimden sonraki tutarla tekrar yap.</p>
+
+      <h2>Örnek Trendyol sipariş hesabı</h2>
+      <p>Bu örnekte tüm tutarlar aynı hesaplama bazında verilmiştir. Komisyon ve diğer kesintiler örnek tutarlardır.</p>
+      <table class="data">
+        <thead><tr><th scope="col">Kalem</th><th scope="col">Tutar</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Satış tutarı</th><td>600 TL</td></tr>
+          <tr><th scope="row">Ürün maliyeti</th><td>−250 TL</td></tr>
+          <tr><th scope="row">Komisyon</th><td>−90 TL</td></tr>
+          <tr><th scope="row">Kargo</th><td>−65 TL</td></tr>
+          <tr><th scope="row">Diğer sipariş kesintileri</th><td>−15 TL</td></tr>
+        </tbody>
+        <tfoot><tr><th scope="row">Örnek sipariş kârı</th><td><strong>180 TL</strong></td></tr></tfoot>
+      </table>
+      <p>180 TL’yi 600 TL satış tutarına böldüğünde örnek siparişin kâr marjı %30 çıkar.
+        Kendi hesabın için komisyon ve kargo tutarlarını satıcı panelindeki ilgili siparişten kontrol et.</p>
+
+      <h2>Kampanya fiyatı kârı nasıl etkiler?</h2>
+      <p>Aynı ürünün satıcı indirimi sonrası satış tutarı 550 TL’ye, komisyonu 82,50 TL’ye düşerse
+        diğer kalemler aynı kaldığında sipariş kârı 137,50 TL’ye iner. Bu örnekte 50 TL’lik fiyat düşüşü,
+        komisyon da azaldığı için kârı 42,50 TL azaltır.</p>
+
+      <h2>Sipariş kârı ile mağaza kârını birlikte takip et</h2>
+      <p>Ay sonunda sipariş sonuçlarını toplarken iadelerin etkisini, reklam harcamalarını ve dönem giderlerini
+        de hesaba kat. Covisca’da sipariş kârını, ürün kârlılığını ve dönem giderlerini Mağaza Özeti’nde inceleyebilirsin.</p>
+      <div class="cv-actions">
+        <a class="cv-btn" href="/giris?kayit=1">Covisca’yı ücretsiz dene</a>
+        <a class="cv-btn ghost" href="/fiyat">Paketleri karşılaştır</a>
+      </div>
+    </article>
+    <?php }, $db, COVISCA_PROFIT_GUIDE_PATH,
+        'Trendyol sipariş kârını satış fiyatı, komisyon, kargo ve ürün maliyetiyle hesapla. Örnek sipariş ve kampanya üzerinden kâr marjını incele.');
 }
