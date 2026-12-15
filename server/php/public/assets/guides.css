@@ -154,3 +154,65 @@
 @media (max-width: 450px) {
     .profit-offers { grid-template-columns: minmax(0, 1fr); }
 }
+
+.resource-topics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 10px 0 28px;
+}
+
+.resource-topics a {
+    display: inline-block;
+    padding: 8px 13px;
+    border: 1px solid #ded8f7;
+    border-radius: 999px;
+    background: #eeebfb;
+    color: #3d31a9;
+    text-decoration: none;
+}
+
+.resource-topics a:hover {
+    background: #e5e0fa;
+    text-decoration: underline;
+}
+
+.resource-group {
+    margin: 0 0 32px;
+    scroll-margin-top: 150px;
+}
+
+.resource-group > h2 {
+    font-size: 22px;
+    margin: 0 0 10px;
+}
+
+.resource-tile h3 {
+    font-size: 17px;
+    line-height: 1.4;
+}
+
+.resource-article section p {
+    line-height: 1.7;
+    max-width: 72ch;
+}
+
+.resource-action {
+    margin-block: 24px;
+}
+
+.resource-sources {
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+}
+
+.resource-sources h2 {
+    font-size: 16px;
+    margin: 0 0 8px;
+}
+
+.resource-sources ul {
+    margin: 0;
+    padding-left: 1.2rem;
+    line-height: 1.65;
+}

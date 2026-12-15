@@ -39,7 +39,7 @@ function app_public_shell(
 <?php endif; ?>
 <?php if ($canonical !== null): ?>
 <link rel="canonical" href="<?= view_e($canonical) ?>">
-<meta property="og:type" content="website">
+<meta property="og:type" content="<?= str_starts_with($canonicalPath, COVISCA_GUIDES_PATH . '/') ? 'article' : 'website' ?>">
 <meta property="og:title" content="<?= view_e($pageTitle) ?>">
 <meta property="og:url" content="<?= view_e($canonical) ?>">
 <meta property="og:site_name" content="Covisca">
@@ -73,7 +73,7 @@ function app_public_shell(
   <nav class="cv-nav" aria-label="Site menüsü">
     <a href="/#nasil">Nasıl çalışır</a>
     <a href="/fiyat"<?= $active === 'fiyat' ? ' class="cv-on" aria-current="page"' : '' ?>>Paketler</a>
-    <a href="<?= COVISCA_GUIDES_PATH ?>"<?= $active === 'rehberler' ? ' class="cv-on"' : '' ?>>Rehberler</a>
+    <a href="<?= COVISCA_GUIDES_PATH ?>"<?= $active === 'rehberler' ? ' class="cv-on"' : '' ?><?= $canonicalPath === COVISCA_GUIDES_PATH ? ' aria-current="page"' : '' ?>>Rehberler</a>
     <a href="/yardim"<?= $active === 'yardim' ? ' class="cv-on" aria-current="page"' : '' ?>>Yardım</a>
     <a href="/iletisim"<?= $active === 'iletisim' ? ' class="cv-on" aria-current="page"' : '' ?>>İletişim</a>
   </nav>

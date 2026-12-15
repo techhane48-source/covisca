@@ -189,7 +189,8 @@ if ($route === '/') {
     app_home_page($db);
     exit;
 }
-if ($route === COVISCA_PROFIT_GUIDE_PATH || $route === COVISCA_GUIDES_PATH || $route === COVISCA_PRICE_BAND_GUIDE_PATH) {
+if ($route === COVISCA_PROFIT_GUIDE_PATH || $route === COVISCA_GUIDES_PATH
+    || str_starts_with($route, COVISCA_GUIDES_PATH . '/')) {
     require_once __DIR__ . '/../app/pages/seller_guides.php';
     app_seller_resource_page($db, $route);
     exit;

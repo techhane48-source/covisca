@@ -4,20 +4,37 @@ declare(strict_types=1);
 require_once __DIR__ . '/public_info.php';
 
 function app_seller_resource_page(PDO $db, string $route): void {
-    match ($route) {
-        COVISCA_PROFIT_GUIDE_PATH => app_public_shell(
+    if ($route === COVISCA_PROFIT_GUIDE_PATH) {
+        app_public_shell(
             'Trendyol Kâr Hesaplama Aracı', 'hesaplayici', 'app_profit_calculator_content', $db, $route,
             'Trendyol sipariş kârını ücretsiz hesapla. Satış fiyatı, komisyon, kargo ve ürün maliyetini gir; iki fiyat teklifinin kârını karşılaştır.'
-        ),
-        COVISCA_GUIDES_PATH => app_public_shell(
+        );
+        return;
+    }
+
+    if ($route === COVISCA_GUIDES_PATH) {
+        app_public_shell(
             'Trendyol Satıcı Rehberleri', 'rehberler', 'app_seller_guides_content', $db, $route,
-            'Trendyol satıcıları için komisyon tarifesi, fiyat teklifi ve sipariş kârlılığı rehberleri. Örnek hesaplarla fiyat kararını değerlendir.'
-        ),
-        COVISCA_PRICE_BAND_GUIDE_PATH => app_public_shell(
-            'Trendyol Komisyon Tarifesinde Kârlılık', 'rehberler', 'app_price_band_guide_content', $db, $route,
-            'Trendyol komisyon tarifesinde iki fiyat bandını örnek bir siparişle karşılaştır. Düşük komisyonun kâra ve gereken satış adedine etkisini gör.'
-        ),
-    };
+            'Trendyol satıcıları için komisyon, iade, kargo, reklam, finans ve ürün maliyeti rehberlerini örneklerle incele.'
+        );
+        return;
+    }
+
+    $guide = app_seller_guide($route);
+    if ($guide === null) {
+        http_response_code(404);
+        app_public_shell('Rehber bulunamadı', 'rehberler', static function () { ?>
+          <div class="cv-resource">
+            <h1>Rehber bulunamadı</h1>
+            <a href="<?= COVISCA_GUIDES_PATH ?>">Tüm satıcı rehberlerine dön</a>
+          </div>
+        <?php }, $db);
+        return;
+    }
+
+    app_public_shell($guide['title'], 'rehberler', static function () use ($guide) {
+        app_seller_guide_content($guide);
+    }, $db, $route, $guide['description']);
 }
 
 function app_profit_calculator_content(): void { ?>
@@ -43,7 +60,7 @@ function app_profit_calculator_content(): void { ?>
             <div class="profit-offers">
               <?php foreach (['current' => 'Mevcut fiyat', 'offer' => 'Teklif edilen fiyat'] as $key => $title): ?>
                 <fieldset<?= $key === 'offer' ? ' id="profit-offer" hidden disabled' : '' ?>>
-                  <legend><?= view_e($title) ?></legend>
+                  <legend><?= view_e($guide['title']) ?></legend>
                   <?php foreach ([
                       'price' => ['Satış fiyatı (₺)', '600', ' required'],
                       'rate' => ['Komisyon (%)', '15', ' required'],
@@ -91,55 +108,69 @@ function app_profit_calculator_content(): void { ?>
     </div>
 <?php }
 
-function app_seller_guides_content(): void { ?>
+function app_seller_guides_content(): void {
+    $catalog = app_seller_guide_catalog();
+    ?>
     <div class="cv-resource">
       <header class="resource-intro">
         <h1>Trendyol satıcı rehberleri</h1>
-        <p>Komisyon, fiyat ve sipariş kârlılığı kararlarını örneklerle incele.</p>
+        <p>Fiyat, promosyon ve mağaza kârlılığı hakkında örnek hesaplar ve uygulama adımları.</p>
+        <a class="cv-btn" href="<?= COVISCA_PROFIT_GUIDE_PATH ?>">Trendyol kârını hesapla</a>
       </header>
-      <div class="resource-grid">
-        <article class="cv-card resource-tile">
-          <h2><a href="<?= COVISCA_PRICE_BAND_GUIDE_PATH ?>">Trendyol komisyon tarifesinde hangi fiyat bandı daha kârlı?</a></h2>
-          <p>Bir perde siparişinde düşük komisyonun kâra ve satış adedine etkisini karşılaştır.</p>
-          <a href="<?= COVISCA_PRICE_BAND_GUIDE_PATH ?>">Komisyon tarifesi rehberini oku</a>
-        </article>
-        <article class="cv-card resource-tile">
-          <h2><a href="<?= COVISCA_PROFIT_GUIDE_PATH ?>">Trendyol kâr hesaplama aracı</a></h2>
-          <p>Ürün maliyetini ve kesintileri gir. Tek siparişin kârını gör veya iki fiyat teklifini karşılaştır.</p>
-          <a href="<?= COVISCA_PROFIT_GUIDE_PATH ?>">Sipariş kârını hesapla</a>
-        </article>
-      </div>
+
+      <nav class="resource-topics" aria-label="Rehber konuları">
+        <?php foreach ($catalog as $id => $group): ?>
+          <a href="#<?= view_e($id) ?>"><?= view_e($group['title']) ?></a>
+        <?php endforeach; ?>
+      </nav>
+
+      <?php foreach ($catalog as $id => $group): ?>
+        <section class="resource-group" id="<?= view_e($id) ?>" aria-labelledby="<?= view_e($id) ?>-baslik">
+          <h2 id="<?= view_e($id) ?>-baslik"><?= view_e($group['title']) ?></h2>
+          <div class="resource-grid">
+            <?php foreach ($group['articles'] as $slug => $guide): ?>
+              <article class="cv-card resource-tile">
+                <h3><a href="<?= COVISCA_GUIDES_PATH . '/' . view_e($slug) ?>"><?= view_e($guide['title']) ?></a></h3>
+                <p><?= view_e($guide['description']) ?></p>
+              </article>
+            <?php endforeach; ?>
+          </div>
+        </section>
+      <?php endforeach; ?>
     </div>
 <?php }
 
-function app_price_band_guide_content(): void { ?>
+function app_seller_guide_content(array $guide): void {
+    [$actionUrl, $actionLabel] = match ($guide['next_step']) {
+        'ornek' => [COVISCA_PROFIT_GUIDE_PATH . '?ornek=perde#hesaplayici', 'Perde örneğini hesaplayıcıda aç'],
+        'hesap' => [COVISCA_PROFIT_GUIDE_PATH, 'Kendi sipariş kârını hesapla'],
+        'magaza' => ['/giris?kayit=1', 'Mağazanı bağla'],
+    };
+    ?>
     <article class="cv-resource resource-article">
       <a href="<?= COVISCA_GUIDES_PATH ?>">Tüm satıcı rehberleri</a>
       <header class="resource-intro">
-        <h1>Trendyol komisyon tarifesinde hangi fiyat bandı daha kârlı?</h1>
-        <p>İki teklifi değerlendirirken sipariş başına kalan tutarı ve aynı toplam kâr için gereken satış adedini karşılaştır.</p>
+        <h1><?= view_e($guide['title']) ?></h1>
+        <p><?= view_e($guide['description']) ?></p>
       </header>
 
-      <h2>Bir perde siparişinde iki teklif</h2>
-      <p>Temsili örnekte perde maliyeti 250 ₺, kargo 65 ₺ ve diğer kesintiler 15 ₺. İki fiyat da aynı giderler ve aynı KDV bazıyla hesaplanmıştır.</p>
-      <div class="table-wrap">
-        <table class="data">
-          <thead><tr><th scope="col">Kalem</th><th scope="col">Mevcut</th><th scope="col">Teklif</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Satış fiyatı</th><td>600 ₺</td><td>550 ₺</td></tr>
-            <tr><th scope="row">Komisyon</th><td>%15 / 90 ₺</td><td>%12 / 66 ₺</td></tr>
-            <tr><th scope="row">Sipariş kârı</th><td>180 ₺</td><td>154 ₺</td></tr>
-          </tbody>
-        </table>
+      <?php foreach ($guide['sections'] as $heading => $body): ?>
+        <section>
+          <h2><?= view_e($heading) ?></h2>
+          <p><?= view_e($body) ?></p>
+        </section>
+      <?php endforeach; ?>
+
+      <div class="resource-action">
+        <a class="cv-btn" href="<?= view_e($actionUrl) ?>"><?= view_e($actionLabel) ?></a>
       </div>
-
-      <h2>Farkı kapatmak için kaç sipariş gerekir?</h2>
-      <p>Mevcut fiyatta 100 sipariş 18.000 ₺ kâr bırakır. Hedefi teklifin sipariş kârı olan 154 ₺’ye böl ve yukarı yuvarla.
-        Aynı kâr seviyesine ulaşmak için 117 sipariş gerekir. Bu sayı satış tahmini yerine karşılaştırma için gereken adedi verir.</p>
-
-      <h2>Kendi ürününe uygula</h2>
-      <p>Satıcı panelindeki teklif fiyatını ve komisyonunu gir. Kampanya kargo tutarını ya da başka bir kesintiyi değiştiriyorsa teklif sütununa o tutarı yaz.
-         Sonucu değerlendirirken benzer bir dönemdeki satış adedini ve iade etkisini de dikkate al.</p>
-      <a class="cv-btn" href="<?= COVISCA_PROFIT_GUIDE_PATH ?>?ornek=perde#hesaplayici">Perde örneğini hesaplayıcıda aç</a>
+      <aside class="resource-sources" aria-label="Kaynaklar">
+        <h2>Trendyol Akademi kaynakları</h2>
+        <ul>
+          <?php foreach ($guide['sources'] as $slug => $label): ?>
+            <li><a href="https://akademi.trendyol.com/satici-bilgi-merkezi/detay/<?= rawurlencode($slug) ?>"><?= view_e($label) ?></a></li>
+          <?php endforeach; ?>
+        </ul>
+      </aside>
     </article>
 <?php }
