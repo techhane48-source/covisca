@@ -57,6 +57,12 @@ function app_public_shell(
 <link rel="stylesheet" href="/assets/app.css?v=<?= (int)@filemtime(__DIR__ . '/../../public/assets/app.css') ?>">
 <?php app_brand_link(); ?>
 <link rel="stylesheet" href="/assets/site.css?v=<?= (int)filemtime(__DIR__ . '/../../public/assets/site.css') ?>">
+<?php if ($active === 'hesaplayici' || $active === 'rehberler'): ?>
+<link rel="stylesheet" href="/assets/guides.css?v=<?= (int)filemtime(__DIR__ . '/../../public/assets/guides.css') ?>">
+<?php endif; ?>
+<?php if ($active === 'hesaplayici'): ?>
+<script src="/assets/profit-calculator.js?v=<?= (int)filemtime(__DIR__ . '/../../public/assets/profit-calculator.js') ?>" defer></script>
+<?php endif; ?>
 <?php if ($active === 'anasayfa'): ?>
 <script src="/assets/finance-chart.js?v=<?= (int)filemtime(__DIR__ . '/../../public/assets/finance-chart.js') ?>" defer></script>
 <?php endif; ?></head>
@@ -67,6 +73,7 @@ function app_public_shell(
   <nav class="cv-nav" aria-label="Site menüsü">
     <a href="/#nasil">Nasıl çalışır</a>
     <a href="/fiyat"<?= $active === 'fiyat' ? ' class="cv-on" aria-current="page"' : '' ?>>Paketler</a>
+    <a href="<?= COVISCA_GUIDES_PATH ?>"<?= $active === 'rehberler' ? ' class="cv-on"' : '' ?>>Rehberler</a>
     <a href="/yardim"<?= $active === 'yardim' ? ' class="cv-on" aria-current="page"' : '' ?>>Yardım</a>
     <a href="/iletisim"<?= $active === 'iletisim' ? ' class="cv-on" aria-current="page"' : '' ?>>İletişim</a>
   </nav>
@@ -80,7 +87,7 @@ function app_public_shell(
     <?php if ($band !== ''): ?><div class="cv-band" style="margin-top:12px;background:#fff;border-radius:10px;padding:10px 14px;display:inline-block"><?= $band ?></div><?php endif; ?>
   </div>
   <div><h4>ÜRÜN</h4>
-    <a href="<?= COVISCA_PROFIT_GUIDE_PATH ?>">Trendyol kâr hesaplama</a><a href="/fiyat">Fiyatlandırma</a><a href="/yardim">Yardım Merkezi</a><a href="/giris">Giriş / Kayıt</a><a href="/panel/destek">Destek</a>
+    <a href="<?= COVISCA_PROFIT_GUIDE_PATH ?>">Trendyol kâr hesaplama</a><a href="<?= COVISCA_GUIDES_PATH ?>">Satıcı rehberleri</a><a href="/fiyat">Fiyatlandırma</a><a href="/yardim">Yardım Merkezi</a><a href="/giris">Giriş / Kayıt</a><a href="/panel/destek">Destek</a>
   </div>
   <div><h4>HUKUKİ</h4>
     <a href="/hukuki/privacy">Gizlilik Politikası</a><a href="/hukuki/kvkk">KVKK Aydınlatma Metni</a><a href="/hukuki/cookie">Çerez Politikası</a>
@@ -181,7 +188,7 @@ function app_home_page(PDO $db): void {
       <li class="cv-step"><b>Ürün maliyetlerini ekle</b><p>Maliyetleri ürün bazında ya da Excel dosyasıyla toplu gir.</p></li>
       <li class="cv-step"><b>Kârını incele</b><p>Mağaza Özetini açarak sipariş kârı, dönem giderleri ve net sonucu gör.</p></li>
     </ol>
-    <p><a href="<?= COVISCA_PROFIT_GUIDE_PATH ?>">Örnek siparişle Trendyol kâr hesaplamasını incele</a></p>
+    <p><a href="<?= COVISCA_PROFIT_GUIDE_PATH ?>">Trendyol kârını ücretsiz hesapla</a></p>
   </section>
 
   <?php if ($plans): ?>
@@ -413,46 +420,4 @@ function app_legal_page(PDO $db, string $kind): void {
         </div>
       </div>
     <?php }, $db);
-}
-
-/** /trendyol-kar-hesaplama — sipariş kârlılığı için örnek hesap. */
-function app_profit_guide_page(PDO $db): void {
-    app_public_shell('Trendyol Kâr Hesaplama Rehberi', '', static function () { ?>
-    <article class="cv-card">
-      <h1>Trendyol kârı nasıl hesaplanır?</h1>
-      <p>Trendyol’da bir siparişten ne kadar kazandığını bulmak için satış tutarından ürün maliyetini,
-        komisyonu, kargoyu ve siparişe yansıyan diğer kesintileri düş. Kampanya fiyatını değerlendirirken
-        aynı hesabı indirimden sonraki tutarla tekrar yap.</p>
-
-      <h2>Örnek Trendyol sipariş hesabı</h2>
-      <p>Bu örnekte tüm tutarlar aynı hesaplama bazında verilmiştir. Komisyon ve diğer kesintiler örnek tutarlardır.</p>
-      <table class="data">
-        <thead><tr><th scope="col">Kalem</th><th scope="col">Tutar</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">Satış tutarı</th><td>600 TL</td></tr>
-          <tr><th scope="row">Ürün maliyeti</th><td>−250 TL</td></tr>
-          <tr><th scope="row">Komisyon</th><td>−90 TL</td></tr>
-          <tr><th scope="row">Kargo</th><td>−65 TL</td></tr>
-          <tr><th scope="row">Diğer sipariş kesintileri</th><td>−15 TL</td></tr>
-        </tbody>
-        <tfoot><tr><th scope="row">Örnek sipariş kârı</th><td><strong>180 TL</strong></td></tr></tfoot>
-      </table>
-      <p>180 TL’yi 600 TL satış tutarına böldüğünde örnek siparişin kâr marjı %30 çıkar.
-        Kendi hesabın için komisyon ve kargo tutarlarını satıcı panelindeki ilgili siparişten kontrol et.</p>
-
-      <h2>Kampanya fiyatı kârı nasıl etkiler?</h2>
-      <p>Aynı ürünün satıcı indirimi sonrası satış tutarı 550 TL’ye, komisyonu 82,50 TL’ye düşerse
-        diğer kalemler aynı kaldığında sipariş kârı 137,50 TL’ye iner. Bu örnekte 50 TL’lik fiyat düşüşü,
-        komisyon da azaldığı için kârı 42,50 TL azaltır.</p>
-
-      <h2>Sipariş kârı ile mağaza kârını birlikte takip et</h2>
-      <p>Ay sonunda sipariş sonuçlarını toplarken iadelerin etkisini, reklam harcamalarını ve dönem giderlerini
-        de hesaba kat. Covisca’da sipariş kârını, ürün kârlılığını ve dönem giderlerini Mağaza Özeti’nde inceleyebilirsin.</p>
-      <div class="cv-actions">
-        <a class="cv-btn" href="/giris?kayit=1">Covisca’yı ücretsiz dene</a>
-        <a class="cv-btn ghost" href="/fiyat">Paketleri karşılaştır</a>
-      </div>
-    </article>
-    <?php }, $db, COVISCA_PROFIT_GUIDE_PATH,
-        'Trendyol sipariş kârını satış fiyatı, komisyon, kargo ve ürün maliyetiyle hesapla. Örnek sipariş ve kampanya üzerinden kâr marjını incele.');
 }

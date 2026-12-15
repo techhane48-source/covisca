@@ -189,9 +189,9 @@ if ($route === '/') {
     app_home_page($db);
     exit;
 }
-if ($route === COVISCA_PROFIT_GUIDE_PATH) {
-    require_once __DIR__ . '/../app/pages/public_info.php';
-    app_profit_guide_page($db);
+if ($route === COVISCA_PROFIT_GUIDE_PATH || $route === COVISCA_GUIDES_PATH || $route === COVISCA_PRICE_BAND_GUIDE_PATH) {
+    require_once __DIR__ . '/../app/pages/seller_guides.php';
+    app_seller_resource_page($db, $route);
     exit;
 }
 if ($route === '/hakkimizda') {

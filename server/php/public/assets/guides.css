@@ -1,0 +1,156 @@
+.cv-resource {
+    max-width: 1100px;
+    margin-inline: auto;
+}
+
+.cv-resource [hidden] {
+    display: none !important;
+}
+
+.resource-intro {
+    margin: 0 0 28px;
+}
+
+.resource-intro h1 {
+    margin: 0 0 10px;
+    font-size: clamp(2rem, 5vw, 3.4rem);
+    line-height: 1.12;
+    letter-spacing: -.045em;
+}
+
+.resource-intro p,
+.resource-reading p,
+.resource-tile p,
+.resource-article > p {
+    max-width: 68ch;
+    margin: 0 0 14px;
+    line-height: 1.65;
+}
+
+.profit-workbench {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 18px;
+    scroll-margin-top: 140px;
+}
+
+.profit-input.cv-card,
+.profit-result {
+    padding: clamp(18px, 4vw, 28px);
+}
+
+.profit-options {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin: 16px 0;
+}
+
+.profit-options label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+.profit-options input {
+    width: 1em;
+    height: 1em;
+    margin: 0;
+    accent-color: var(--brand-accent);
+}
+
+.resource-text-button {
+    border: 0;
+    background: none;
+    color: #4338ac;
+    padding: 0;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.profit-offers,
+.resource-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.profit-offers:has(fieldset[hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.profit-offers fieldset {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+.profit-offers legend {
+    padding-inline: 5px;
+    font-weight: 700;
+}
+
+.profit-field {
+    display: grid;
+    gap: 4px;
+    margin-bottom: 10px;
+}
+
+.profit-field label,
+.profit-note {
+    font-size: 13px;
+}
+
+.profit-field input {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--brand-ink);
+    padding: 8px 10px;
+    font-size: 16px;
+    min-height: 40px;
+}
+
+.profit-note { margin: 12px 0; }
+.profit-submit { cursor: pointer; }
+
+.profit-result {
+    background: #1e1d3c;
+    color: #f6f3ff;
+    border-radius: 16px;
+}
+
+.profit-result h2 { color: inherit; margin: 0 0 12px; }
+.profit-breakdown { display: grid; gap: 12px; }
+.profit-breakdown > div { border-bottom: 1px solid #454363; padding-bottom: 9px; }
+.profit-breakdown dt { color: #dedaf6; font-size: 13px; }
+.profit-breakdown dd { margin: 4px 0; font-size: clamp(1.45rem, 4vw, 2rem); font-weight: 750; overflow-wrap: anywhere; }
+.profit-breakdown .profit-meta { font-size: 13px; font-weight: 500; }
+.profit-difference { line-height: 1.6; }
+.profit-result .cv-btn { background: #dcd6ff; color: #20194b !important; }
+
+.resource-reading { margin-top: 30px; }
+.resource-article { max-width: 790px; }
+.resource-article .resource-intro { margin-top: 14px; }
+.resource-article h2 { margin-top: 23px; }
+.resource-article .table-wrap { margin-block: 16px; }
+.resource-tile h2 { line-height: 1.35; }
+.resource-tile a { text-underline-offset: .16em; }
+
+@media (max-width: 760px) {
+    .profit-workbench,
+    .resource-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 450px) {
+    .profit-offers { grid-template-columns: minmax(0, 1fr); }
+}
